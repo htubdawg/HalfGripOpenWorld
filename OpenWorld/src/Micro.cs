@@ -2825,8 +2825,12 @@ namespace HalfGripOpenWorld
 						deferred[g] = T;
 						continue;
 					}
-					if (T - since < 3.0)
+					if (T - since < 3.0 || (T - since < 5.0 && PassingOverlap(g)))
 					{
+						// And not while those cars would be placed in one another or in a micro car: the meso spaces them by the time they
+						// hold its conflict areas, so at two junctions whose boxes touch two can be in each other's way for a moment
+						// (they were placed so once, one standing in the other). Two seconds more at most: a player coming at speed on
+						// the highway is then still out of sight of it.
 						continue;
 					}
 				}
@@ -2855,6 +2859,64 @@ namespace HalfGripOpenWorld
 				if (v.Mode == Meso.Mode.Driving && !v.Micro && v.Conn >= 0 && M.Now < v.Entered && groupOf[Lanes.Connectors[v.Conn].Node] == g)
 				{
 					return true;
+				}
+			}
+			return false;
+		}
+
+		/// <summary>Whether the meso's cars going through group <paramref name="g"/>'s boxes, placed where the meso has them, would be in one another or in a micro car.</summary>
+		private bool PassingOverlap(int g)
+		{
+			List<TrafficParking.Spot> placed = new List<TrafficParking.Spot>();
+			for (int i = 0; i < M.Cars.Length; i++)
+			{
+				Meso.Vehicle v = M.Cars[i];
+				if (v.Mode != Meso.Mode.Driving || v.Micro || v.Conn < 0 || M.Now >= v.Entered || groupOf[Lanes.Connectors[v.Conn].Node] != g)
+				{
+					continue;
+				}
+				M.Where(i, out int _, out int _, out double d);
+				Line(new Agent { Conn = v.Conn, X = d }, out double x, out double z, out double hx, out double hz);
+				TrafficParking.Spot me = new TrafficParking.Spot { X = x, Z = z, Hx = hx, Hz = hz };
+				foreach (TrafficParking.Spot o in placed)
+				{
+					if (TrafficParking.Overlap(me, o, 0.0))
+					{
+						return true;
+					}
+				}
+				foreach (int j in Active)
+				{
+					Pose(j, out double ox, out double oz, out double ohx, out double ohz);
+					if (Math.Abs(ox - x) < 30.0 && Math.Abs(oz - z) < 30.0 && TrafficParking.Overlap(me, new TrafficParking.Spot { X = ox, Z = oz, Hx = ohx, Hz = ohz }, 0.0))
+					{
+						return true;
+					}
+				}
+				placed.Add(me);
+			}
+			if (placed.Count == 0)
+			{
+				return false;
+			}
+			// The cars on its lanes in, placed at most at their stop lines (one at the start of a stretch too short to stop on, between two
+			// junctions, was placed in the way of a car going through the next box).
+			for (int i = 0; i < M.Cars.Length; i++)
+			{
+				Meso.Vehicle v = M.Cars[i];
+				if (v.Mode != Meso.Mode.Driving || v.Micro || v.Lane < 0 || (v.Conn >= 0 && M.Now < v.Entered) || groupOf[Lanes.All[v.Lane].To] != g)
+				{
+					continue;
+				}
+				M.Where(i, out int _, out int _, out double along);
+				Line(new Agent { Lane = v.Lane, X = Math.Min(along, StopLine(v.Lane)), ChangeFrom = -1 }, out double x, out double z, out double hx, out double hz);
+				TrafficParking.Spot me = new TrafficParking.Spot { X = x, Z = z, Hx = hx, Hz = hz };
+				foreach (TrafficParking.Spot o in placed)
+				{
+					if (TrafficParking.Overlap(me, o, 0.0))
+					{
+						return true;
+					}
 				}
 			}
 			return false;
