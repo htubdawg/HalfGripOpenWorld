@@ -53,6 +53,39 @@ namespace HalfGripOpenWorld
 		internal int BodiesNow, Strays, LostCars, Rejoins;
 
 		/// <summary>
+		/// Whether body reading <paramref name="r"/> is clear of every other micro car with a little room (a unit each), now and as each goes on
+		/// as it is for the next second and a half: an astray body is back on its line only then. The drivers don't see an astray body as in
+		/// their way; one counted back right beside a car on a connector merging with its own was run into by it half a second later.
+		/// </summary>
+		private bool ClearOfCars(int i, Reading r)
+		{
+			double rv = Math.Sqrt(r.Vx * r.Vx + r.Vz * r.Vz);
+			foreach (int j in Active)
+			{
+				if (j == i)
+				{
+					continue;
+				}
+				Pose(j, out double ox, out double oz, out double ohx, out double ohz);
+				if (Math.Abs(ox - r.X) > 60.0 || Math.Abs(oz - r.Z) > 60.0)
+				{
+					continue;
+				}
+				double ov = Agents[j].V;
+				for (double t = 0.0; t <= 1.5; t += 0.25)
+				{
+					TrafficParking.Spot me = new TrafficParking.Spot { X = r.X + r.Hx * rv * t, Z = r.Z + r.Hz * rv * t, Hx = r.Hx, Hz = r.Hz };
+					TrafficParking.Spot o = new TrafficParking.Spot { X = ox + ohx * ov * t, Z = oz + ohz * ov * t, Hx = ohx, Hz = ohz };
+					if (TrafficParking.Overlap(me, o, 1.0))
+					{
+						return false;
+					}
+				}
+			}
+			return true;
+		}
+
+		/// <summary>
 		/// Car <paramref name="i"/> is driven by a body from now on (its first reading given with it): its place and speed read from the body.
 		/// <paramref name="fromAside"/>: the body lies off its line (a knocked parked car setting off from where it ended up), so it is astray
 		/// at its first reading off the line, not a second later. False if it isn't a micro car.
@@ -169,7 +202,7 @@ namespace HalfGripOpenWorld
 					Log(Kind.Astray, i);
 				}
 			}
-			else if (Math.Abs(side) < BackOff && facing > BackFacing && r.Upright)
+			else if (Math.Abs(side) < BackOff && facing > BackFacing && r.Upright && ClearOfCars(i, r))
 			{
 				a.Astray = false;
 				a.StrayedFor = 0.0;
