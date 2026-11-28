@@ -34,8 +34,8 @@ namespace HalfGripOpenWorld
 		/// <summary>A painted bay's width and length (as <see cref="Buildings"/> paints them: 2.7 m by 4.8 m).</summary>
 		internal const double BayWidth = 9.0, BayLength = 16.0;
 
-		/// <summary>Spacing of cars parked one behind the other along a kerb (a car and a gap: about 5.8 m, room to pull in and out).</summary>
-		internal const double KerbSpacing = 19.0;
+		/// <summary>Spacing of cars parked one behind the other along a kerb (a car and a gap: about 6.7 m, a parallel bay's length; at 5.8 m a car backing into a space between two parked cars took seven moves and touched them).</summary>
+		internal const double KerbSpacing = 22.0;
 
 		/// <summary>How far in from the edge of the paving the middle of a car at the kerb is, on a road wide enough; and the room left between it and a car driving past in the lane.</summary>
 		internal const double KerbIn = 3.5, KerbClear = 0.4;
@@ -143,6 +143,24 @@ namespace HalfGripOpenWorld
 			public long[][] Keys;
 			public HashSet<long> Kerb;
 			public Dictionary<long, List<Spot>> Fixed;
+			/// <summary>Per lot, its bays taken as residents' (from the back of its list).</summary>
+			public int[] Reserved;
+		}
+
+		/// <summary>The homes' spaces to be worked out again (the households have moved into their car parks' residents' bays).</summary>
+		internal static void ResetHomes()
+		{
+			lock (homesGate)
+			{
+				homes = null;
+			}
+		}
+
+		/// <summary>How many of lot <paramref name="li"/>'s bays are residents' (not the public's).</summary>
+		internal static int Reserved(int li)
+		{
+			int[] r = EnsureHomes().Reserved;
+			return r != null && li < r.Length ? r[li] : 0;
 		}
 
 		private static Homes homes;
@@ -175,18 +193,37 @@ namespace HalfGripOpenWorld
 					{
 						h.Spots[i][k] = new Spot { Away = true };
 						// Taken one after another, each clear of those before (two neighbours' pads can meet between their houses).
-						if (work.OffRoad(i, k, out Spot s))
+						if (hh[i].Lot < 0 && work.OffRoad(i, k, out Spot s))
 						{
 							h.Spots[i][k] = s;
 							work.Keep(s);
 						}
 					}
 				}
+				// A household in a car park's residents' bays: the bays from the back of its list (the public have the front), one a car.
+				h.Reserved = new int[Town.Lots.Count];
+				var bays = new List<(double u, double v, double nu, double nv)>();
+				for (int i = 0; i < hh.Count; i++)
+				{
+					int li = hh[i].Lot;
+					if (li < 0)
+					{
+						continue;
+					}
+					Town.Lot lot = Town.Lots[li];
+					Spaces(lot, bays);
+					bays.RemoveAll(sp => !Clear(LotSpot(lot, sp), -1));
+					for (int k = 0; k < hh[i].Cars && h.Reserved[li] < bays.Count; k++)
+					{
+						h.Spots[i][k] = LotSpot(lot, bays[bays.Count - 1 - h.Reserved[li]]);
+						h.Reserved[li]++;
+					}
+				}
 				for (int k = 0; k < 4; k++)
 				{
 					for (int i = 0; i < hh.Count; i++)
 					{
-						if (k < hh[i].Cars && h.Spots[i][k].Away && work.TakeKerb(hh[i].Home, out Spot s, out long key, resident: true))
+						if (hh[i].Lot < 0 && k < hh[i].Cars && h.Spots[i][k].Away && work.TakeKerb(hh[i].Home, out Spot s, out long key, resident: true))
 						{
 							h.Spots[i][k] = s;
 							h.Keys[i][k] = key;
@@ -269,20 +306,9 @@ namespace HalfGripOpenWorld
 				{
 					return new Spot { Away = true };
 				}
-				if (d.Lot >= 0)
+				if (d.Lot >= 0 && LotBay(car, place, out Spot bay))
 				{
-					List<(double u, double v, double nu, double nv)> spaces = LotSpaces(place);
-					List<bool> t = taken[place];
-					for (int k = 0; k < spaces.Count; k++)
-					{
-						if (!t[k])
-						{
-							t[k] = true;
-							held[car] = new Hold { Kind = 1, Of = place, K = k };
-							spot[car] = LotSpot(Town.Lots[d.Lot], spaces[k]);
-							return spot[car];
-						}
-					}
+					return bay;
 				}
 				return Kerb(car, d.At, wayX, wayZ);
 			}
@@ -290,6 +316,15 @@ namespace HalfGripOpenWorld
 			// house in its garden, a cottage or a farm, on the household's own ground beside its cars (up a drive there is no kerb).
 			bool visit = st.Kind == Schedules.StopKind.Visit && st.Host >= 0;
 			Traffic.Anchor at = visit ? Traffic.Households[st.Host].Home : st.At;
+			if (visit && Traffic.Households[st.Host].Lot >= 0)
+			{
+				// Visiting a household whose home is its car park's residents' bays: one of the car park's own bays.
+				int lotPlace = Traffic.Destinations.FindIndex(dd => dd.Lot == Traffic.Households[st.Host].Lot);
+				if (lotPlace >= 0 && LotBay(car, lotPlace, out Spot vb))
+				{
+					return vb;
+				}
+			}
 			Spot kerb = Kerb(car, at, wayX, wayZ, visit);
 			if (kerb.Away && visit && OffRoad(st.Host, 0, out Spot v, true))
 			{
@@ -299,6 +334,26 @@ namespace HalfGripOpenWorld
 				return v;
 			}
 			return kerb;
+		}
+
+		/// <summary>The lowest free space of destination <paramref name="place"/>'s lot, taken for car <paramref name="car"/> (held until <see cref="Leave"/>); false if none is free.</summary>
+		private bool LotBay(int car, int place, out Spot bay)
+		{
+			List<(double u, double v, double nu, double nv)> spaces = LotSpaces(place);
+			List<bool> t = taken[place];
+			for (int k = 0; k < spaces.Count; k++)
+			{
+				if (!t[k])
+				{
+					t[k] = true;
+					held[car] = new Hold { Kind = 1, Of = place, K = k };
+					spot[car] = LotSpot(Town.Lots[Traffic.Destinations[place].Lot], spaces[k]);
+					bay = spot[car];
+					return true;
+				}
+			}
+			bay = new Spot { Away = true };
+			return false;
 		}
 
 		/// <summary>The way car <paramref name="c"/> sets off from its stop <paramref name="stop"/> along the stretch it is on (its next leg's first edge); 0, 0 if not known.</summary>
@@ -370,9 +425,9 @@ namespace HalfGripOpenWorld
 		/// Only the town streets and the secondary roads have parking at the kerb: a main road keeps its traffic moving, a narrow lane has no
 		/// room for a car to pass one parked. Given the way a car comes (<paramref name="wayX"/>, <paramref name="wayZ"/>), the side it comes
 		/// along first (its spaces face that way) rather than the anchor's. A home's own space (<paramref name="resident"/>) may also be at
-		/// the kerb of a main road or a lane in front of its terrace (the houses stand at the back of the sidewalk, with no ground of their
-		/// own): a main road is wide enough for a car at its kerb clear of the lane, a lane's car stands up on the sidewalk to the terraces'
-		/// fronts, clear of the cars passing in it.
+		/// the kerb of a lane in front of its terrace (the houses stand at the back of the sidewalk, with no ground of their own): its car
+		/// stands up on the sidewalk to the terraces' fronts, clear of the cars passing in it. Not on a main road even so: there the cars
+		/// reversing into their spaces held up the traffic and were run into.
 		/// </summary>
 		private bool TakeKerb(Traffic.Anchor a, out Spot s, out long key, double wayX = 0.0, double wayZ = 0.0, bool resident = false)
 		{
@@ -384,7 +439,7 @@ namespace HalfGripOpenWorld
 			}
 			Traffic.Edge e = Traffic.Edges[a.Edge];
 			Network.Road road = Network.Roads[e.Road];
-			if (road.Kind != RoadKind.Secondary && road.Kind != RoadKind.Street && !(resident && (road.Kind == RoadKind.Primary || road.Kind == RoadKind.Lane)))
+			if (road.Kind != RoadKind.Secondary && road.Kind != RoadKind.Street && !(resident && road.Kind == RoadKind.Lane))
 			{
 				return false;
 			}
@@ -452,12 +507,20 @@ namespace HalfGripOpenWorld
 			return false;
 		}
 
-		/// <summary>Where a stretch's kerb may hold cars: from a car's half length past the junction box at one end to the same short of the other.</summary>
+		/// <summary>
+		/// Where a stretch's kerb may hold cars: from 10 m (the Highway Code's "not within 10 metres of a junction") past the junction box at one
+		/// end to the same short of the other, a car's middle half a space further: cars turning in and out sweep the kerb by the box (a
+		/// space against it had cars driving into it and the cars turning through it). A dead end's end is no junction.
+		/// </summary>
 		private static void KerbLimits(Traffic.Edge e, out double lo, out double hi)
 		{
-			lo = Math.Min(e.Sa, e.Sb) + Traffic.Nodes[e.Sa <= e.Sb ? e.A : e.B].Box + KerbSpacing * 0.5;
-			hi = Math.Max(e.Sa, e.Sb) - Traffic.Nodes[e.Sa <= e.Sb ? e.B : e.A].Box - KerbSpacing * 0.5;
+			int first = e.Sa <= e.Sb ? e.A : e.B, last = e.Sa <= e.Sb ? e.B : e.A;
+			lo = Math.Min(e.Sa, e.Sb) + Traffic.Nodes[first].Box + (Traffic.Links[first].Count > 1 ? JunctionClear : 0.0) + KerbSpacing * 0.5;
+			hi = Math.Max(e.Sa, e.Sb) - Traffic.Nodes[last].Box - (Traffic.Links[last].Count > 1 ? JunctionClear : 0.0) - KerbSpacing * 0.5;
 		}
+
+		/// <summary>No parking within 10 m of a junction (33 units).</summary>
+		private const double JunctionClear = 33.0;
 
 		/// <summary>A car at the kerb of <paramref name="road"/> at road distance <paramref name="s"/> on side <paramref name="side"/>, facing the way traffic on that side goes (driving on the right).</summary>
 		private static Spot OnKerb(Network.Road road, double s, int side)
@@ -817,6 +880,8 @@ namespace HalfGripOpenWorld
 			Town.Lot lot = Town.Lots[Traffic.Destinations[d].Lot];
 			Spaces(lot, list);
 			list.RemoveAll(sp => !Clear(LotSpot(lot, sp), -1));
+			// Its residents' bays (the back of the list) aren't the public's.
+			list.RemoveRange(list.Count - Math.Min(list.Count, Reserved(Traffic.Destinations[d].Lot)), Math.Min(list.Count, Reserved(Traffic.Destinations[d].Lot)));
 			lotSpaces[d] = list;
 			taken[d] = new List<bool>(new bool[list.Count]);
 			return list;

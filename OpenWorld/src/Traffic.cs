@@ -464,8 +464,14 @@ namespace HalfGripOpenWorld
 		internal static int MainPart;
 		/// <summary>Towns and villages with a high street, offices or church but no car park to park at (the meshcheck and trafficsim fail on any).</summary>
 		internal static int Unparked;
+		/// <summary>Households whose home is their residents' bays in a car park (for the log).</summary>
+		internal static int Residents;
+		/// <summary>How far from its door a household's residents' bays may be (about 150 m).</summary>
+		private const double ResidentsReach = 500.0;
 		/// <summary>Cars the households would own but have nowhere to stand at home, so are not kept (for the log).</summary>
 		internal static int NoRoom;
+		/// <summary>Per household, the cars not kept for want of room at home (for trafficsim).</summary>
+		internal static readonly Dictionary<int, int> NotKept = new Dictionary<int, int>();
 		/// <summary>Households and places left out because their road is not joined to the main part.</summary>
 		internal static int CutOff;
 
@@ -618,6 +624,8 @@ namespace HalfGripOpenWorld
 			public int Workers;
 			/// <summary>The place it belongs to (null out in the country) and its index in <see cref="Places.All"/>.</summary>
 			public int Place = -1;
+			/// <summary>The car park (its lot in <see cref="Town.Lots"/>) whose residents' bays its cars stand in, its cars not all fitting at its door (its home is there); -1 none.</summary>
+			public int Lot = -1;
 			public ulong Hash;
 		}
 
@@ -690,17 +698,63 @@ namespace HalfGripOpenWorld
 					// A household or place on a road cut off from the rest (a town street joined to nothing but footpaths) has no way
 					// anywhere: left out, so every trip has a route.
 					CutOff = Households.RemoveAll(h => !OnMain(h.Home.Edge)) + Destinations.RemoveAll(d => !OnMain(d.At.Edge));
-					// A household keeps only the cars it has somewhere to stand at home (TrafficParking.Homes: on its own ground or at the
-					// kerb near its door): a car with no space would come out of nothing as it sets off and vanish as it comes home. Only
-					// terraces on streets whose kerbs are full end to end lose any.
+					// A household whose cars don't all fit at its door (a terrace on a main road, a street full end to end) has residents' bays
+					// in the nearest car park with room, within about 150 m: its home is there.
+					int[] left = new int[Town.Lots.Count];
+					for (int li = 0; li < Town.Lots.Count; li++)
+					{
+						Town.Lot lot = Town.Lots[li];
+						left[li] = lot.Kind == LotKind.CarPark ? Math.Min(lot.Residents, TrafficParking.Usable(lot) - 4) : 0;
+					}
+					for (int h = 0; h < Households.Count; h++)
+					{
+						Household hh = Households[h];
+						if (TrafficParking.Room(h) >= hh.Cars)
+						{
+							continue;
+						}
+						int best = -1;
+						double bestD = ResidentsReach * ResidentsReach;
+						for (int li = 0; li < Town.Lots.Count; li++)
+						{
+							Town.Lot lot = Town.Lots[li];
+							double dx = lot.X - hh.Home.X, dz = lot.Z - hh.Home.Z, d = dx * dx + dz * dz;
+							if (left[li] >= hh.Cars && d < bestD && LotAnchor(lot, out Anchor a) && OnMain(a.Edge))
+							{
+								best = li;
+								bestD = d;
+							}
+						}
+						if (best >= 0 && LotAnchor(Town.Lots[best], out Anchor at))
+						{
+							left[best] -= hh.Cars;
+							hh.Home = at;
+							hh.Lot = best;
+							Residents++;
+						}
+					}
+					// Their homes' spaces worked out again with them in their car parks (the kerbs they would have taken are left to others).
+					TrafficParking.ResetHomes();
+					// A household keeps only the cars it has somewhere to stand at home (TrafficParking.Homes: on its own ground, at the kerb
+					// near its door, or its residents' bays): a car with no space would come out of nothing as it sets off and vanish as it
+					// comes home.
 					for (int h = 0; h < Households.Count; h++)
 					{
 						int room = TrafficParking.Room(h);
 						if (room < Households[h].Cars)
 						{
 							NoRoom += Households[h].Cars - room;
+							NotKept[h] = Households[h].Cars - room;
 							Households[h].Cars = room;
 							Households[h].Workers = Math.Min(Households[h].Workers, Math.Max(room, 1));
+						}
+					}
+					// A car park parks for the public what its residents' bays leave.
+					foreach (Destination d in Destinations)
+					{
+						if (d.Lot >= 0 && Town.Lots[d.Lot].Kind == LotKind.CarPark)
+						{
+							d.Spaces = Math.Max(1, TrafficParking.Usable(Town.Lots[d.Lot]) - TrafficParking.Reserved(d.Lot));
 						}
 					}
 					BuildMs = watch.Elapsed.TotalMilliseconds;
@@ -710,7 +764,7 @@ namespace HalfGripOpenWorld
 						cars += h.Cars;
 					}
 					Report = Nodes.Count + " junctions, " + Edges.Count + " stretches of road, " + Households.Count + " households with " + cars + " cars, "
-						+ Destinations.Count + " places that draw trips (" + CutOff + " left out on roads cut off from the rest); " + NoRoom + " cars not kept for want of room at home, " + Unparked + " places with no car park; " + BuildMs.ToString("0") + " ms";
+						+ Destinations.Count + " places that draw trips (" + CutOff + " left out on roads cut off from the rest); " + NoRoom + " cars not kept for want of room at home, " + Residents + " households in their car parks' residents' bays, " + Unparked + " places with no car park; " + BuildMs.ToString("0") + " ms";
 					built = true;
 				}
 			}

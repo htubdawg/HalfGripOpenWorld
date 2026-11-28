@@ -187,3 +187,19 @@ owner has reported on it.
    - Wreck a parked car with the guns: it burns and explodes as the moving ones do, and is gone from its day.
    Send `LogOutput.log` (it has a `Traffic: car ... a contact car` line for each) and say if any car jumps, drops or bounces when it turns
    real, or if a car you never touched is shoved.
+75. Parking that exists (`traffic-rework-branch`, not released; the world changed: car parks in every town and village took some house
+   plots, so everyone in a room needs the same build; alone only).
+   - Every town and village has a car park (two to six in Kingsbridge): tarmac with aisles running back from the road and painted bays
+     either side, a kerb round it. Say if one looks wrong, floats, sinks or cuts into a road, a house or a field edge.
+   - Watch cars come into one and leave: they turn off the road into an aisle, drive down it and swing forwards into a bay; leaving,
+     they back out on one arc to face the road, drive up the aisle and turn onto the road. Say if one backs a long way, drives through a
+     parked car, or a queue on the road stands still while a car waits to turn in.
+   - Houses in their gardens have their cars on the grass beside or in front of the house; terraces have theirs at the kerb (on back
+     lanes up on the sidewalk), never on a main road, within about 10 m of a junction nor across a car park's or shop's entrance; a
+     dead-end street is parked down one side only. Terraces whose cars don't fit at the door (main roads, full streets) keep them in
+     the nearest car park: the town car parks are fuller at night than by day. Say if a car stands in a house, a hedge, the road or
+     another car.
+   - The car that vanished in front of you at a junction (0.33.0) should not happen: stand near a high street, the offices in
+     Kingsbridge's middle and a village church for a few minutes of race, and say if any car disappears or appears from nothing.
+   - The log's `traffic's map` line now says how many cars were not kept for want of room at home (about 25) and how many households
+     live in car parks' residents' bays (about 190): send `LogOutput.log`.

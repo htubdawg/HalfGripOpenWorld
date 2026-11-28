@@ -118,11 +118,53 @@ internal static partial class Program
 					Traffic.At(rd, ss, out double ex, out double ez, out double _);
 					if ((ex - qx) * (ex - qx) + (ez - qz) * (ez - qz) < 30.0 * 30.0)
 					{
+						for (int nn = 0; nn < Traffic.Nodes.Count; nn++)
+						{
+							double ndx = Traffic.Nodes[nn].X - qx, ndz = Traffic.Nodes[nn].Z - qz;
+							if (ndx * ndx + ndz * ndz < 150.0 * 150.0)
+							{
+								Console.WriteLine("    node " + nn + " at " + Traffic.Nodes[nn].X.ToString("0") + ", " + Traffic.Nodes[nn].Z.ToString("0") + " box " + Traffic.Nodes[nn].Box.ToString("0") + " links " + string.Join(",", Traffic.Links[nn].Select(l => l + ":" + Network.Roads[Traffic.Edges[l].Road].Kind)));
+							}
+						}
 						Console.WriteLine("    near " + at + ": edge " + e + " road " + ed.Road + " " + rd.Kind + " length " + ed.Length.ToString("0") + ", node A " + ed.A + " (" + Traffic.Links[ed.A].Count + " stretches) node B " + ed.B + " (" + Traffic.Links[ed.B].Count + " stretches)");
 						break;
 					}
 				}
 			}
+		}
+		Dictionary<string, int> notKept = new Dictionary<string, int>();
+		foreach (var kv in Traffic.NotKept)
+		{
+			Traffic.Household hh = Traffic.Households[kv.Key];
+			string key = (hh.Place >= 0 ? Places.All[hh.Place].Name : "country") + " " + hh.Kind + " on " + Network.Roads[Traffic.Edges[hh.Home.Edge].Road].Kind;
+			notKept[key] = (notKept.TryGetValue(key, out int n) ? n : 0) + kv.Value;
+		}
+		foreach (var kv in notKept.OrderByDescending(kv => kv.Value))
+		{
+			Console.WriteLine("    not kept: " + kv.Value + " " + kv.Key);
+		}
+		Dictionary<string, int> terr = new Dictionary<string, int>();
+		var plotList = new List<Plots.Plot>();
+		for (int r = 0; r < Network.Roads.Count; r++)
+		{
+			Network.Road rd = Network.Roads[r];
+			for (int i = 0; i + 1 < rd.Count; i++)
+			{
+				plotList.Clear();
+				Plots.Along(r, rd, i, plotList);
+				foreach (Plots.Plot pl in plotList)
+				{
+					if (pl.Terrace && !pl.Towers && Plots.Fits(pl))
+					{
+						string key = pl.Place.Name + " " + rd.Kind;
+						terr[key] = (terr.TryGetValue(key, out int n) ? n : 0) + 1;
+					}
+				}
+			}
+		}
+		foreach (var kv in terr.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+		{
+			Console.WriteLine("    terraces: " + kv.Value + " " + kv.Key);
 		}
 		Console.WriteLine("parking, seed " + seed + (plans.Weekend ? " (a weekend day)" : " (a weekday)") + ": by kind of place, places / drawn lot bays / kerb spaces on their stretch / the meso's count / the most cars there at once (summed over places) / places where more cars come at once than lot and kerb hold, and the cars over");
 		List<(int bays, int kerb, int meso, int most)> rows = new List<(int, int, int, int)>();

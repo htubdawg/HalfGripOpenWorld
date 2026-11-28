@@ -98,6 +98,10 @@ when one is done, delete it here.
   cars physics cars, ways out of spots and into them; the owner has tested up to the physics cars); phase 6 (rooms) begun: every
   machine runs the same simulation in lockstep on the host's bundles of each step's inputs, a late joiner given the whole state
   (`TrafficState`, done).
+- **Parking that exists (the owner, 2026-11-28):** every parked car stands in a drawn space; the fix for cars vanishing at their stop is
+  parking built for them (car parks at the high streets, offices and churches sized to what they need, spaces at home), not cars
+  rerouted round it. Done on `traffic-rework-branch` (car parks, home spaces, the vanish check); still to do: residents' bays for the
+  cars on full terrace streets, which are not kept for now (see `docs/HANDOFF.md`).
 - Eight short town streets (three in Kingsbridge, five in Westhaven, about 110 houses) are joined to nothing but footpaths, so traffic
   leaves their houses out (the old trafficview listed them). Join each to the nearest road in `TownPlan`, or don't lay it; add a meshcheck
   check.

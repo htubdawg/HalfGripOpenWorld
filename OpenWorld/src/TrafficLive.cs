@@ -132,6 +132,7 @@ namespace HalfGripOpenWorld
 			Mi.PullOutClear = PullOutClear;
 			m.Room = HasRoom;
 			m.Facing = FacingAt;
+			m.ArriveFacing = HomeFacing;
 			int n = plans.Cars.Count;
 			man = new Manoeuvre[n];
 			manSince = new double[n];
@@ -833,6 +834,24 @@ namespace HalfGripOpenWorld
 			}
 			Traffic.Heading(Network.Roads[Traffic.Edges[v.ParkedAt.Edge].Road], v.ParkedAt.S, out double tx, out double tz);
 			return spots[car].Hx * tx + spots[car].Hz * tz >= 0.0 ? 0 : 1;
+		}
+
+		/// <summary>For the meso (<see cref="Meso.ArriveFacing"/>): the way car <paramref name="v"/>'s own space at home at the kerb faces, if <paramref name="to"/> is its home; -1 otherwise.</summary>
+		private int HomeFacing(Meso.Vehicle v, Traffic.Anchor to)
+		{
+			Schedules.Car c = M.Day[v.Car];
+			if (c.Through || c.Household < 0 || to.Edge < 0)
+			{
+				return -1;
+			}
+			Traffic.Anchor home = Traffic.Households[c.Household].Home;
+			TrafficParking.Spot s = Parking.HomeOf(v.Car);
+			if (home.Edge != to.Edge || home.S != to.S || s.Away || !s.AtKerb)
+			{
+				return -1;
+			}
+			Traffic.Heading(Network.Roads[Traffic.Edges[to.Edge].Road], to.S, out double tx, out double tz);
+			return s.Hx * tx + s.Hz * tz >= 0.0 ? 0 : 1;
 		}
 
 		/// <summary>Car <paramref name="car"/> pulls up at its stop: where it stands, to drive into its spot from once the meso parks it.</summary>

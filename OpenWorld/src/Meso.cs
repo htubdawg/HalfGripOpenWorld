@@ -1402,6 +1402,12 @@ namespace HalfGripOpenWorld
 		/// </summary>
 		internal Func<Vehicle, int> Facing;
 
+		/// <summary>
+		/// Set by the game's traffic: which way along its stretch (as <see cref="Facing"/>) car <paramref>v</paramref>'s space at the kerb at
+		/// <paramref>to</paramref> faces, so it comes along that side and pulls straight in; -1 either.
+		/// </summary>
+		internal Func<Vehicle, Traffic.Anchor, int> ArriveFacing;
+
 		/// <summary>What turning round in the street to set off the other way is reckoned to cost a car leaving the kerb (seconds: on a street parked up both sides it is a turn of several moves, about half a minute), so it goes round the block where that is quicker.</summary>
 		private const double TurnRound = 35.0;
 
@@ -1580,6 +1586,7 @@ namespace HalfGripOpenWorld
 		{
 			System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
 			Routes++;
+			int arrive = ArriveFacing != null ? ArriveFacing(v, to) : -1;
 			v.Path.Clear();
 			v.Next = 0;
 			try
@@ -1632,7 +1639,7 @@ namespace HalfGripOpenWorld
 				else
 				{
 					// A car parked at the kerb facing one way turns round in the street to set off the other: that costs it.
-					int facing = Facing != null ? Facing(v) : -1;
+					int facing = Facing != null && fromLane < 0 ? Facing(v) : -1;
 					for (int k = 0; k < 2; k++)
 					{
 						int cw = 2 * edge + k;
@@ -1668,7 +1675,8 @@ namespace HalfGripOpenWorld
 					}
 					if (u >> 1 == to.Edge)
 					{
-						double inner = Along(u, to.S) / Lanes.All[cwLanes[u][0]].Limit;
+						// Coming along the other side of the road from its space at the kerb, it would cross over and turn round to get in.
+						double inner = Along(u, to.S) / Lanes.All[cwLanes[u][0]].Limit + (arrive >= 0 && (u & 1) != arrive ? TurnRound : 0.0);
 						if (c + inner < best)
 						{
 							best = c + inner;

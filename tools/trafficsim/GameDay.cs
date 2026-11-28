@@ -29,7 +29,7 @@ internal static partial class Program
 		{
 			return "wrap";
 		}
-		return "mode " + v.Mode + (v.Micro ? " micro" : " meso") + (a != null ? " agent" : "") + (v.Conn >= 0 ? " on a connector" : v.Lane >= 0 ? " on a lane" : " nowhere")
+		return "mode " + v.Mode + (v.Micro ? " micro" : " meso") + (a != null ? " agent" : "") + (a != null && a.Conn >= 0 ? " on connector " + a.Conn + " at node " + Lanes.Connectors[a.Conn].Node + " turn " + Lanes.Connectors[a.Conn].Turn : v.Conn >= 0 ? " on a connector" : v.Lane >= 0 ? " on a lane" : " nowhere")
 			+ (live.Manoeuvring(i) ? " manoeuvring" : "") + (v.Mode == Meso.Mode.Parked ? (live.SpotOf(i).Away ? " spot away" : " spot drawn") : "");
 	}
 
@@ -587,6 +587,9 @@ internal static partial class Program
 		int hits = 0, longest = 0, standingAfter = 0, mesoBehind = 0;
 		string firstHit = null;
 		double end = race + 120.0;
+		// The cars that came up behind the block (within 40 of it, not stopping short of it at their own stop) at least 10 s before it went:
+		// a queue can't be longer than that (one arriving as it goes is still rolling to a stop).
+		HashSet<int> came = new HashSet<int>();
 		while (race < end + 120.0)
 		{
 			race += frame;
@@ -609,6 +612,23 @@ internal static partial class Program
 				{
 					queue++;
 				}
+				if (live.HasBody && race < end - 10.0 && a.Conn < 0 && Meso.CarriagewayOf(a.Lane) == cw && a.X < mid && a.X > mid - 40.0 && !live.M.Cars[c].Ends)
+				{
+					// Coming towards it, not stopping short of it at its own stop.
+					came.Add(c);
+				}
+			}
+			if (live.HasBody && Environment.GetEnvironmentVariable("TRAFFICSIM_BLOCK_TRACE") == "1" && ((int)(race * 30) % 150) == 0)
+			{
+				foreach (int c in live.Mi.Active)
+				{
+					Micro.Agent a = live.Mi.Agents[c];
+					live.Mi.Pose(c, out double x, out double z, out double _, out double _);
+					if ((x - bx) * (x - bx) + (z - bz) * (z - bz) < 250.0 * 250.0)
+					{
+						Console.WriteLine("    block " + race.ToString("0") + " s: car " + c + " lane " + a.Lane + " conn " + a.Conn + " X " + a.X.ToString("0") + " V " + a.V.ToString("0.0") + " why " + a.Reason + " " + a.ReasonCar + " at " + x.ToString("0") + ", " + z.ToString("0") + " (block lane " + lane + " mid " + mid.ToString("0") + ")");
+					}
+				}
 			}
 			if (live.HasBody)
 			{
@@ -625,11 +645,13 @@ internal static partial class Program
 				standingAfter = Math.Max(standingAfter, queue);
 			}
 		}
-		Console.WriteLine("  game, " + where + " (lane " + lane + ", " + count[lane] + " cars through in the minute before): " + hits + " car-frames in it, longest queue behind it " + longest
+		Console.WriteLine("  game, " + where + " (lane " + lane + ", " + count[lane] + " cars through in the minute before, " + came.Count + " came up behind it while it was there): " + hits + " car-frames in it, longest queue behind it " + longest
 			+ " standing, two minutes after it went " + standingAfter + " still standing on that road" + (firstHit != null ? "; first: " + firstHit : ""));
 		Check(hits == 0, "game block", where + ": cars drove into the player's car (" + firstHit + ")");
-		// A queue of two at least where the lane is in use; at night, with no car through in the minute before, the one that came standing will do.
-		Check(longest >= (count[lane] > 0 ? 2 : 1), "game block", where + ": no queue formed behind it (" + longest + " standing)");
+		// A queue of two at least, or of every car that came towards it if fewer did (at night none may come in the two minutes: then there is
+		// nothing to queue, only the hits to check). Once this asked for two wherever cars had come through in the minute before, and failed
+		// when the one car that came was all there was.
+		Check(longest >= Math.Min(2, came.Count), "game block", where + ": no queue formed behind it (" + longest + " standing of " + came.Count + " that came)");
 		Check(standingAfter <= 2, "game block", where + ": " + standingAfter + " still standing two minutes after it went");
 	}
 

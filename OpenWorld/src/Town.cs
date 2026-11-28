@@ -58,6 +58,8 @@ namespace HalfGripOpenWorld
 			public double Grade;
 			public ulong Hash;
 			public string Place;
+			/// <summary>A car park's bays kept for the households near it whose cars don't all fit at their door (its share of its place's residents' bays, <see cref="CarParks"/>); the traffic reserves them as it needs (<see cref="Traffic"/>).</summary>
+			public int Residents;
 			/// <summary>
 			/// Where the foot of the road's verge runs in front of the lot, as v (0 at the lot's front, less in front of it), every
 			/// <see cref="FrontStep"/> along from the left edge of its pad: the lot's surface reaches forward to it.
@@ -310,6 +312,7 @@ namespace HalfGripOpenWorld
 		{
 			// The plots along every road, counted by place: towers and high-street shops (whether a house then fits doesn't matter here).
 			Dictionary<Places.Place, (int towers, int high)> counts = new Dictionary<Places.Place, (int, int)>();
+			Dictionary<Places.Place, double> residents = new Dictionary<Places.Place, double>();
 			List<Plots.Plot> plots = new List<Plots.Plot>();
 			for (int r = 0; r < Network.Roads.Count; r++)
 			{
@@ -325,6 +328,11 @@ namespace HalfGripOpenWorld
 							counts.TryGetValue(p.Place, out (int towers, int high) c);
 							counts[p.Place] = (c.towers + (p.Towers ? 1 : 0), c.high + (p.High ? 1 : 0));
 						}
+						if (p.Terrace && !p.Towers)
+						{
+							residents.TryGetValue(p.Place, out double rn);
+							residents[p.Place] = rn + ResidentsOf(road.Kind);
+						}
 					}
 				}
 			}
@@ -335,7 +343,10 @@ namespace HalfGripOpenWorld
 					continue;
 				}
 				counts.TryGetValue(place, out (int towers, int high) c);
-				int need = Math.Max(12, (int)Math.Ceiling(CarParkDemand(place, c.towers, c.high) * 1.5));
+				residents.TryGetValue(place, out double res);
+				int day = Math.Max(12, (int)Math.Ceiling(CarParkDemand(place, c.towers, c.high) * 1.5)), forResidents = (int)Math.Ceiling(res * 1.15);
+				int need = day + forResidents;
+				List<Lot> mine = new List<Lot>();
 				// The spots to try: along the place's paved roads near its middle, a spot every 20, both sides, nearest the middle first.
 				double reach = place.Radius * (place.Kind == PlaceKind.Town ? 0.45 : 0.8);
 				List<(double d, int r, double s, int side)> spots = new List<(double, int, double, int)>();
@@ -367,7 +378,7 @@ namespace HalfGripOpenWorld
 				}
 				spots.Sort((a, b) => a.d != b.d ? a.d.CompareTo(b.d) : a.r != b.r ? a.r.CompareTo(b.r) : a.s != b.s ? a.s.CompareTo(b.s) : a.side.CompareTo(b.side));
 				int have = 0;
-				for (int n = 0; n < 8 && have < need; n++)
+				for (int n = 0; n < 12 && have < need; n++)
 				{
 					int left = need - have;
 					Lot lot = null;
@@ -417,7 +428,32 @@ namespace HalfGripOpenWorld
 					}
 					lot.Place = place.Name;
 					found.Add(lot);
+					mine.Add(lot);
 				}
+				// The residents' bays shared out over the place's car parks by their size (no more than leaves the day's need).
+				int residentsHere = Math.Max(0, Math.Min(forResidents, have - day));
+				for (int k = 0; k < mine.Count && have > 0; k++)
+				{
+					CarParkRows(mine[k], out int aisles, out int per);
+					mine[k].Residents = residentsHere * 2 * aisles * per / have;
+				}
+			}
+		}
+
+		/// <summary>
+		/// The cars at home a terrace house on a road of <paramref name="kind"/> may have no room for at its door, worked out from the traffic's
+		/// homes: on a main road all of them (no kerb parking there: 1.9, a household's cars), on a full town street about half, on a back lane
+		/// most (the kerb up on the sidewalk, but narrow), on a secondary road a few; they are the residents a place's car parks keep bays for.
+		/// </summary>
+		private static double ResidentsOf(RoadKind kind)
+		{
+			switch (kind)
+			{
+				case RoadKind.Primary: return 1.9;
+				case RoadKind.Lane: return 0.8;
+				case RoadKind.Street: return 0.6;
+				case RoadKind.Secondary: return 0.5;
+				default: return 0.0;
 			}
 		}
 
