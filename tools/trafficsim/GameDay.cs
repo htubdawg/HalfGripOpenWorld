@@ -827,6 +827,14 @@ internal static partial class Program
 		int[] lost = { lostParked, lostWay, lostDriving };
 		int drawnAgain = 0, departures = live.M.Departures, bad = 0;
 		until = race + 300.0;
+		// The cars due to set off in the next five minutes of race (at night, after the knocked car's own trip, there may be none: then the
+		// day can't be seen going on, and isn't asked to).
+		double from = live.DayAt(race), to = live.DayAt(until) - 10.0;
+		int due = 0;
+		foreach (Meso.Vehicle v in live.M.Cars)
+		{
+			due += v.Mode == Meso.Mode.Parked && v.LeaveAt >= from && v.LeaveAt < to ? 1 : 0;
+		}
 		while (race < until)
 		{
 			race += frame;
@@ -854,10 +862,10 @@ internal static partial class Program
 			bad += queued != driving ? 1 : 0;
 		}
 		Console.WriteLine("  game, " + where + ": cars " + parked + " (parked) and " + way + " (on its way) held still a minute, moved " + moved.ToString("0.00") + ", let go with a jump of "
-			+ jump.ToString("0.0") + "; knocked out of the day " + string.Join(", ", lost) + ", " + (live.M.Departures - departures) + " departures after");
+			+ jump.ToString("0.0") + "; knocked out of the day " + string.Join(", ", lost) + ", " + (live.M.Departures - departures) + " departures after (" + due + " due, from " + TrafficLive.Clock(from) + ")");
 		Check(drawnAgain == 0, "game contact", where + ": a car knocked out of its day came back (" + drawnAgain + " frames)");
 		Check(bad == 0, "game contact", where + ": the queues don't hold every car driving after cars were knocked out (" + bad + " frames)");
-		Check(live.M.Departures > departures, "game contact", where + ": the day stopped after cars were knocked out");
+		Check(due == 0 || live.M.Departures > departures, "game contact", where + ": the day stopped after cars were knocked out (" + due + " were due to set off)");
 	}
 
 	/// <summary>

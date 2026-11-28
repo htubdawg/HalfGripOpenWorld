@@ -1408,8 +1408,8 @@ namespace HalfGripOpenWorld
 		/// </summary>
 		internal Func<Vehicle, Traffic.Anchor, int> ArriveFacing;
 
-		/// <summary>What turning round in the street to set off the other way is reckoned to cost a car leaving the kerb (seconds: on a street parked up both sides it is a turn of several moves, about half a minute), so it goes round the block where that is quicker.</summary>
-		private const double TurnRound = 35.0;
+		/// <summary>What turning round in the street to set off the other way is reckoned to cost a car leaving the kerb (seconds: on a street parked up both sides it is a turn of several moves, half a minute and more, and holds up the street), so it goes round the block unless that takes over a minute.</summary>
+		private const double TurnRound = 60.0;
 
 		/// <summary>
 		/// Car <paramref name="v"/> reaches its stop, <paramref name="along"/> its lane (NaN: at <see cref="Vehicle.DestAlong"/>; taken out of
