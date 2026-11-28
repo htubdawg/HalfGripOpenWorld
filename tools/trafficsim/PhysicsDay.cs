@@ -525,13 +525,12 @@ internal static partial class Program
 		double dx = tx - b.X, dz = tz - b.Z, tl = Math.Max(1e-6, Math.Sqrt(dx * dx + dz * dz));
 		double sin = (b.Hx * dz - b.Hz * dx) / tl, cos = (b.Hx * dx + b.Hz * dz) / tl;
 		double alpha = Math.Atan2(sin, cos);
-		double target = back ? -Micro.RejoinBack : Math.Min(Micro.RejoinSpeed, b.V + Math.Max(0.0, want) * 2.0);
-		if (!back && want < 0.0)
-		{
-			target = Math.Max(0.0, b.V + want * dt);
-		}
-		double acc = Math.Max(-Driver.MaxBrake, Math.Min(Driver.Accel, 1.5 * (target - b.V)));
-		b.V += acc * dt;
+		// As TrafficBody.Rejoin: forwards, the driver's acceleration but no faster than the crawl (braking as hard as the driver asks; this
+		// once braked at a frame's worth of the driver's asking and a body ran into the car it was told to stop behind).
+		double acc = back ? Math.Max(-Driver.MaxBrake, Math.Min(Driver.Accel, 1.5 * (-Micro.RejoinBack - b.V)))
+			: Math.Max(-Driver.MaxBrake, Math.Min(Driver.Accel, Math.Min(want, 1.5 * (Micro.RejoinSpeed - b.V))));
+		// Brakes stop a car; they don't drive it backwards.
+		b.V = back ? b.V + acc * dt : Math.Max(Math.Min(b.V, 0.0), b.V + acc * dt);
 		// Forward: pure pursuit, no tighter than a car turns; back: full lock the other way (the nose comes round towards the point).
 		double curv = back ? -Math.Sign(alpha) / 12.0 : cos < Micro.RejoinLock ? Math.Sign(alpha) / 12.0 : Math.Max(-1.0 / 12.0, Math.Min(1.0 / 12.0, 2.0 * Math.Sin(alpha) / Math.Max(tl, 6.0)));
 		double turn = b.V * curv * dt;

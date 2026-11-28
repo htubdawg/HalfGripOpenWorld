@@ -1418,6 +1418,11 @@ namespace HalfGripOpenWorld
 				Lanes.Lane to = Lanes.All[cn.To];
 				double left = cn.Length - a.X;
 				Take(Bends(i, a, -1, left), Why.Bend, -1);
+				if (!v.Through && v.Next >= v.Path.Count)
+				{
+					// Its stop on the lane after (its route's last connector), just past the junction: slowing for it from here.
+					Take(Driver.StopAt(a.V, cn.Limit, left + SoonStop(v, cn.To, a.Conn) - Meso.JoinAt(a.Conn)), Why.Stop, -1);
+				}
 				if (LaneMicro[cn.To] && !v.Ends)
 				{
 					int next = NextConn(i, cn.To);
@@ -1505,6 +1510,11 @@ namespace HalfGripOpenWorld
 				{
 					double toLine = Meso.Reach(lane) - a.X;
 					Take(Bends(i, a, lane, toLine), Why.Bend, -1);
+					if (!v.Through && v.Next == v.Path.Count - 1)
+					{
+						// Its stop is on the lane after the junction ahead: slowing for it from here, so it can pull up there and not well past.
+						Take(Driver.StopAt(a.V, l.Limit, toLine + Lanes.Connectors[c].Length + SoonStop(v, Lanes.Connectors[c].To, c) - Meso.JoinAt(c)), Why.Stop, -1);
+					}
 					if (Lanes.Connectors[c].From == lane)
 					{
 						Junction(i, a, lane, c, toLine - l.Hold, l.Limit, ref acc, ref why, ref whyCar, true);
@@ -1512,6 +1522,17 @@ namespace HalfGripOpenWorld
 				}
 			}
 			Set(a, acc, why, whyCar);
+		}
+
+		/// <summary>
+		/// The soonest along lane <paramref name="lane"/> (its carriageway's distance) car <paramref name="v"/> may pull up for its stop on it, come
+		/// off connector <paramref name="c"/>: a car and a half short of the stop (where it pulls up for its spot may be that much before it,
+		/// TrafficLive.Beside), never short of a car's length onto the lane (it doesn't stop in the junction).
+		/// </summary>
+		private static double SoonStop(Meso.Vehicle v, int lane, int c)
+		{
+			double stop = Math.Min(Meso.Reach(lane), Meso.Along(Meso.CarriagewayOf(lane), v.Target.S));
+			return Math.Max(Meso.JoinAt(c) + Traffic.CarLength, stop - 1.5 * Traffic.CarLength);
 		}
 
 		/// <summary>Car <paramref name="i"/>'s quickest way on from the end of lane <paramref name="lane"/> as it is (true if that starts from this lane).</summary>
@@ -2454,10 +2475,16 @@ namespace HalfGripOpenWorld
 		private void Arrive(int i)
 		{
 			Agent a = Agents[i];
+			if (M.Resend(M.Cars[i], a.X))
+			{
+				// Its place full: it drives on from where it stands to the next with room.
+				a.Dest = double.NaN;
+				return;
+			}
 			Arriving?.Invoke(i);
 			Log(Kind.Arrived, i);
 			Remove(i, a.Lane);
-			M.Arrive(M.Cars[i]);
+			M.Arrive(M.Cars[i], a.X);
 		}
 
 		/// <summary>The headway between two cars over a stop line at a light, the second having stood: the saturation flow micro drives at.</summary>

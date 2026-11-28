@@ -59,9 +59,9 @@ namespace HalfGripOpenWorld
 		/// name="ehz"/>), clear of the cars parked round it (<paramref name="parked"/>; may be null), joining the lane no further back than
 		/// <paramref name="laneBack"/> behind where it is to stand (the stretch the cars coming leave it).
 		/// </summary>
-		internal static Manoeuvre Out(double sx, double sz, double shx, double shz, double ex, double ez, double ehx, double ehz, List<TrafficParking.Spot> parked = null, double laneBack = 0.0)
+		internal static Manoeuvre Out(double sx, double sz, double shx, double shz, double ex, double ez, double ehx, double ehz, List<TrafficParking.Spot> parked = null, double laneBack = 0.0, TrafficParking.Spot bay = default)
 		{
-			return Plan(sx, sz, shx, shz, ex, ez, ehx, ehz, parked, false, laneBack);
+			return Plan(sx, sz, shx, shz, ex, ez, ehx, ehz, parked, false, laneBack, bay);
 		}
 
 		/// <summary>
@@ -70,9 +70,9 @@ namespace HalfGripOpenWorld
 		/// ground covered, forwards and reverse swapped): a space it would back out of it drives into, one at the kerb it draws up past and
 		/// reverses into.
 		/// </summary>
-		internal static Manoeuvre In(double ex, double ez, double ehx, double ehz, double sx, double sz, double shx, double shz, List<TrafficParking.Spot> parked = null)
+		internal static Manoeuvre In(double ex, double ez, double ehx, double ehz, double sx, double sz, double shx, double shz, List<TrafficParking.Spot> parked = null, TrafficParking.Spot bay = default)
 		{
-			return Plan(sx, sz, shx, shz, ex, ez, ehx, ehz, parked, true, 0.0);
+			return Plan(sx, sz, shx, shz, ex, ez, ehx, ehz, parked, true, 0.0, bay);
 		}
 
 		/// <summary>How far behind its middle a car's rear axle is, which it turns about (its nose swings out, its tail follows in).</summary>
@@ -132,12 +132,13 @@ namespace HalfGripOpenWorld
 		/// on, or drawing up in it and backing in); then each of those from the spot backed straight up a little first; then turning in the
 		/// road in as many moves as it takes (<see cref="Shuffled"/>). Else the quickest (trafficsim counts those).
 		/// </summary>
-		private static Manoeuvre Plan(double sx, double sz, double shx, double shz, double ex, double ez, double ehx, double ehz, List<TrafficParking.Spot> parked, bool into, double laneBack)
+		private static Manoeuvre Plan(double sx, double sz, double shx, double shz, double ex, double ez, double ehx, double ehz, List<TrafficParking.Spot> parked, bool into, double laneBack, TrafficParking.Spot bay)
 		{
 			long started = System.Diagnostics.Stopwatch.GetTimestamp();
 			int collections = GC.CollectionCount(2);
 			budget = Budget;
-			Manoeuvre m = Planned(sx, sz, shx, shz, ex, ez, ehx, ehz, parked, into, laneBack);
+			Manoeuvre m = (bay.Ax != 0.0 || bay.Az != 0.0 ? Bay(sx, sz, shx, shz, ex, ez, ehx, ehz, parked, into, laneBack, bay) : null)
+				?? Planned(sx, sz, shx, shz, ex, ez, ehx, ehz, parked, into, laneBack);
 			double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 			lock (Costs)
 			{
@@ -152,9 +153,131 @@ namespace HalfGripOpenWorld
 			return m;
 		}
 
+		/// <summary>
+		/// The way between a car park's bay (the spot, middle (sx, sz) nose (shx, shz)) and the lane (e), as a driver takes it there: in,
+		/// turning off the lane into the bay's aisle (<see cref="TrafficParking.Spot.Ax"/>), down it, and on one arc into the bay (then a
+		/// little straight on); out, backing out of the bay on one arc so the car faces the road, up the aisle and onto the lane. A few
+		/// radii and straights into the bay are tried; null if none is clear of the parked cars (the planner then looks as for any spot).
+		/// </summary>
+		private static Manoeuvre Bay(double sx, double sz, double shx, double shz, double ex, double ez, double ehx, double ehz, List<TrafficParking.Spot> parked, bool into, double laneBack, TrafficParking.Spot bay)
+		{
+			Unit(ref shx, ref shz);
+			Unit(ref ehx, ref ehz);
+			Pose p = new Pose(sx - shx * RearAxle, sz - shz * RearAxle, shx, shz), l = new Pose(ex - ehx * RearAxle, ez - ehz * RearAxle, ehx, ehz);
+			double dx = bay.Ax, dz = bay.Az, lx = -dz, lz = dx;
+			lock (Costs)
+			{
+				Costs.Bays++;
+			}
+			Manoeuvre made = BayWay(p, l, dx, dz, lx, lz, parked, into, laneBack, bay);
+			lock (Costs)
+			{
+				Costs.BayMade += made != null ? 1 : 0;
+			}
+			return made;
+		}
+
+		/// <summary>Counts a reason a car park bay's set way was not made (trafficsim prints them).</summary>
+		private static void Why(ref int counter)
+		{
+			lock (Costs)
+			{
+				counter++;
+			}
+		}
+
+		/// <summary>The set way of <see cref="Bay"/> for rear axle poses p (the bay) and l (the lane), the aisle's way back (dx, dz) and its left (lx, lz).</summary>
+		private static Manoeuvre BayWay(Pose p, Pose l, double dx, double dz, double lx, double lz, List<TrafficParking.Spot> parked, bool into, double laneBack, TrafficParking.Spot bay)
+		{
+			// Which side of the aisle the bay is (its nose to the aisle's left: +1), and how far either side of the aisle's middle a car may run.
+			double t = dx * p.Hz - dz * p.Hx >= 0.0 ? 1.0 : -1.0, room = Town.CarParkAisle * 0.5 - TrafficParking.CarWide * 0.5 - 0.3;
+			foreach (double k in new[] { 1.25, 1.0, 1.6 })
+			{
+				double r = TurnRadius * k;
+				foreach (double s in new[] { 1.5, 0.0, 3.0, 5.0 })
+				{
+					Pose qa = p.Moved(-s, 0.0);
+					if (into)
+					{
+						// The arc's start: a quarter turn back from the bay, facing down the aisle.
+						Pose a = new Pose(qa.X - r * dx - r * t * lx, qa.Z - r * dz - r * t * lz, dx, dz);
+						double lat = (a.X - bay.Mx) * lx + (a.Z - bay.Mz) * lz, along = (a.X - bay.Mx) * dx + (a.Z - bay.Mz) * dz;
+						if (Math.Abs(lat) > room)
+						{
+							Why(ref Costs.BayRoom);
+							continue;
+						}
+						Pose e = along > 0.0 ? new Pose(a.X - dx * along, a.Z - dz * along, dx, dz) : a;
+						Manoeuvre down = FromWord(new[] { new ReedsShepp.Seg { Kind = 'S', Length = Math.Max(0.0, along) / r }, new ReedsShepp.Seg { Kind = t > 0.0 ? 'L' : 'R', Length = Math.PI * 0.5 }, new ReedsShepp.Seg { Kind = 'S', Length = s / r } }, r, e.X, e.Z, e.Hx, e.Hz);
+						if (down == null || !EndsAt(down, p))
+						{
+							Why(ref Costs.BayEnd);
+							continue;
+						}
+						if (!down.ClearOf(parked))
+						{
+							Why(ref Costs.BayClear);
+							continue;
+						}
+						Manoeuvre turnIn = FirstClear(Words(l, e), parked, double.MaxValue);
+						if (turnIn != null)
+						{
+							return Join(turnIn, down);
+						}
+						Why(ref Costs.BayLane);
+					}
+					else
+					{
+						// Backed out of the bay on a quarter turn the way that leaves it facing the road, then up the aisle to its mouth.
+						foreach (char kind in new[] { 'L', 'R' })
+						{
+							double x = 0.0, y = 0.0, th = DetMath.Atan2(p.Hz, p.Hx);
+							ReedsShepp.Step('S', -s / r, ref x, ref y, ref th);
+							ReedsShepp.Step(kind, -Math.PI * 0.5, ref x, ref y, ref th);
+							double ox = p.X + x * r, oz = p.Z + y * r;
+							if (DetMath.Cos(th) * dx + DetMath.Sin(th) * dz > -0.999)
+							{
+								continue;
+							}
+							double lat = (ox - bay.Mx) * lx + (oz - bay.Mz) * lz, along = (ox - bay.Mx) * dx + (oz - bay.Mz) * dz;
+							if (Math.Abs(lat) > room || along < 0.0)
+							{
+								Why(ref Costs.BayRoom);
+								continue;
+							}
+							Manoeuvre up = FromWord(new[] { new ReedsShepp.Seg { Kind = 'S', Length = -s / r }, new ReedsShepp.Seg { Kind = kind, Length = -Math.PI * 0.5 }, new ReedsShepp.Seg { Kind = 'S', Length = along / r } }, r, p.X, p.Z, p.Hx, p.Hz);
+							if (up == null || !up.ClearOf(parked))
+							{
+								Why(ref Costs.BayClear);
+								continue;
+							}
+							Manoeuvre onto = ToLane(new Pose(ox - dx * along, oz - dz * along, -dx, -dz), l, parked, double.MaxValue, laneBack);
+							if (onto != null)
+							{
+								return Join(up, onto);
+							}
+							Why(ref Costs.BayLane);
+						}
+					}
+				}
+			}
+			return null;
+		}
+
+		/// <summary>Whether way <paramref name="m"/> ends with the rear axle at pose <paramref name="p"/> (to a hair).</summary>
+		private static bool EndsAt(Manoeuvre m, Pose p)
+		{
+			Leg last = m.Legs[m.Legs.Count - 1];
+			int n = last.X.Length - 1;
+			double x = last.X[n] - last.Hx[n] * RearAxle, z = last.Z[n] - last.Hz[n] * RearAxle;
+			return Math.Abs(x - p.X) < 0.05 && Math.Abs(z - p.Z) < 0.05 && last.Hx[n] * p.Hx + last.Hz[n] * p.Hz > 0.9999;
+		}
+
 		/// <summary>What planning ways has cost (for trafficsim): how many, their total and the worst, in milliseconds.</summary>
 		internal sealed class Cost
 		{
+			/// <summary>Car park bays' ways: planned, made the set way, and why not (aisle room, the end, the aisle part not clear, no way on or off the lane).</summary>
+			public int Bays, BayMade, BayRoom, BayEnd, BayClear, BayLane;
 			public int Plans;
 			public double Ms, Worst;
 		}

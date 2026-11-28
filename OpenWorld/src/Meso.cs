@@ -1389,29 +1389,33 @@ namespace HalfGripOpenWorld
 			Lose(v);
 		}
 
-		internal void Arrive(Vehicle v)
+		/// <summary>
+		/// Set by the game's traffic (<see cref="TrafficLive"/>): whether car <paramref>v</paramref> arriving now at its place has a space the
+		/// game can draw it in there (null: the meso's count alone, trafficsim's meso). The game gives a car its space as it draws up, the meso
+		/// counts it once parked: two cars coming for a lot's last space, the one with no space is sent on, not parked in none.
+		/// </summary>
+		internal Func<Vehicle, bool> Room;
+
+		/// <summary>
+		/// Set by the game's traffic: which way along its stretch (0 the way the road runs, 1 against it) car <paramref>v</paramref>, parked at
+		/// the kerb, faces; -1 either (off the road, or the meso alone). Setting off the other way it turns round in the street first.
+		/// </summary>
+		internal Func<Vehicle, int> Facing;
+
+		/// <summary>What turning round in the street to set off the other way is reckoned to cost a car leaving the kerb (seconds: on a street parked up both sides it is a turn of several moves, about half a minute), so it goes round the block where that is quicker.</summary>
+		private const double TurnRound = 35.0;
+
+		/// <summary>
+		/// Car <paramref name="v"/> reaches its stop, <paramref name="along"/> its lane (NaN: at <see cref="Vehicle.DestAlong"/>; taken out of
+		/// the lane's queue): parks, or, its place full, goes on from there to the next place with room (<see cref="SendOn"/>).
+		/// </summary>
+		internal void Arrive(Vehicle v, double along = double.NaN)
 		{
-			if (v.TargetPlace >= 0)
+			double at = double.IsNaN(along) ? v.DestAlong : along;
+			if (SendOn(v, at))
 			{
-				Traffic.Destination d = Traffic.Destinations[v.TargetPlace];
-				if (d.Spaces > 0 && Parked[v.TargetPlace] >= d.Spaces)
-				{
-					int next = NextPlace(v);
-					if (next >= 0)
-					{
-						Redirects++;
-						(v.Full ??= new List<int>()).Add(v.TargetPlace);
-						Traffic.Anchor here = v.Target;
-						v.Target = Traffic.Destinations[next].At;
-						v.TargetPlace = next;
-						if (Route(v, here.Edge, here.S, v.Target, -1))
-						{
-							int cw = v.Path.Count > 0 ? cwOf[Lanes.Connectors[v.Path[0]].From] : FirstCw;
-							Enter(v, ExitLane(v, cw), -1, Along(cw, here.S), Now);
-							return;
-						}
-					}
-				}
+				Enter(v, v.Lane, -1, at, Now);
+				return;
 			}
 			Arrivals++;
 			double lost = Now - v.TripStart - v.TripFree;
@@ -1419,6 +1423,74 @@ namespace HalfGripOpenWorld
 			Trips?.Add((v.Car, v.Stop, Now - v.TripStart, Now, v.Full != null));
 			WorstDelay = Math.Max(WorstDelay, lost);
 			Park(v, v.Stop, v.Target, v.TargetPlace, Now, false);
+		}
+
+		/// <summary>Whether car <paramref name="v"/> finds its place full: by the meso's count, or with no space the game can draw it in (<see cref="Room"/>).</summary>
+		private bool Full(Vehicle v)
+		{
+			if (v.TargetPlace < 0)
+			{
+				return false;
+			}
+			Traffic.Destination d = Traffic.Destinations[v.TargetPlace];
+			return (d.Spaces > 0 && Parked[v.TargetPlace] >= d.Spaces) || (Room != null && !Room(v));
+		}
+
+		/// <summary>
+		/// Car <paramref name="v"/>, at its stop <paramref name="along"/> its lane, finding its place full, sent on to the nearest place drawing
+		/// its stop's purpose with room (<see cref="NextPlace"/>): its new target and its way there from where it stands, on along the same
+		/// lane if the place is ahead on it, else routed from the lane's end (not from the place's road anew, which put it on another lane,
+		/// even the other carriageway, in a step: a car seen jumping). False, nothing changed, if its place has room, there is no place with
+		/// room or no way to it: it parks.
+		/// </summary>
+		private bool SendOn(Vehicle v, double along)
+		{
+			if (v.Lane < 0 || !Full(v))
+			{
+				return false;
+			}
+			int next = NextPlace(v);
+			if (next < 0)
+			{
+				return false;
+			}
+			Traffic.Anchor was = v.Target;
+			int wasPlace = v.TargetPlace;
+			v.Target = Traffic.Destinations[next].At;
+			v.TargetPlace = next;
+			int lane = v.Lane, cw = cwOf[lane];
+			v.Path.Clear();
+			v.Next = 0;
+			if ((v.Target.Edge == cw >> 1 && Along(cw, v.Target.S) > along + 1.0 && Along(cw, v.Target.S) <= reach[lane]) || Route(v, -1, 0.0, v.Target, lane))
+			{
+				Redirects++;
+				(v.Full ??= new List<int>()).Add(wasPlace);
+				return true;
+			}
+			v.Target = was;
+			v.TargetPlace = wasPlace;
+			v.Path.Clear();
+			v.Next = 0;
+			return false;
+		}
+
+		/// <summary>
+		/// For the micro: car <paramref name="v"/>, pulled up <paramref name="along"/> its lane at its stop, sent on if its place is full
+		/// (<see cref="SendOn"/>). It stays the micro's car where it stands, its way and its stop on its lane set as <see cref="Enter"/> would;
+		/// handed back to the meso it would be drawn where the meso has it and placed back by the micro: a jump. False: it parks.
+		/// </summary>
+		internal bool Resend(Vehicle v, double along)
+		{
+			if (!SendOn(v, along))
+			{
+				return false;
+			}
+			v.Ends = !v.Through && v.Next >= v.Path.Count;
+			if (v.Ends)
+			{
+				v.DestAlong = Math.Max(along, Math.Min(reach[v.Lane], Along(cwOf[v.Lane], v.Target.S)));
+			}
+			return true;
 		}
 
 		/// <summary>The nearest place (straight line) drawing the stop's purpose with room, not one already found full; -1: none, park where it is.</summary>
@@ -1559,6 +1631,8 @@ namespace HalfGripOpenWorld
 				}
 				else
 				{
+					// A car parked at the kerb facing one way turns round in the street to set off the other: that costs it.
+					int facing = Facing != null ? Facing(v) : -1;
 					for (int k = 0; k < 2; k++)
 					{
 						int cw = 2 * edge + k;
@@ -1570,7 +1644,7 @@ namespace HalfGripOpenWorld
 						double at = Along(cw, s);
 						foreach (int l in cwLanes[cw])
 						{
-							double t = LaneTime(l, Math.Max(0.0, reach[l] - at));
+							double t = LaneTime(l, Math.Max(0.0, reach[l] - at)) + (facing >= 0 && facing != k ? TurnRound : 0.0);
 							foreach (int c in Lanes.All[l].Out)
 							{
 								Lanes.Connector cn = Lanes.Connectors[c];

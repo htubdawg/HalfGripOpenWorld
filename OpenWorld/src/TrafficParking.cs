@@ -4,15 +4,19 @@ using System.Collections.Generic;
 namespace HalfGripOpenWorld
 {
 	/// <summary>
-	/// Where each parked car of the live traffic (<see cref="TrafficLive"/>) stands and which way it faces: a household's own cars on its drive
-	/// pad, by a cottage's drive or in a farmyard, a terrace's first car at the kerb by its door; a visitor at the kerb by the house it visits;
-	/// at a shop or the retail park in the painted bays (the same arithmetic <see cref="Buildings"/> paints them with), at a workshop, filling
-	/// station, market or course's yard in rows on its surface, then along the kerb. A place's spaces are given out as cars arrive (the lowest
-	/// free one) and come free as they leave, so two cars never stand in one spot.
+	/// Where each parked car of the live traffic (<see cref="TrafficLive"/>) stands and which way it faces: a household's own cars on the
+	/// grass by a house in its garden, by a cottage's drive or in a farmyard, a terrace's at the kerb near its door (on a main road or a lane
+	/// too: the houses stand at the back of the sidewalk); a visitor at the kerb by the house it visits; at a shop, the retail park or a car
+	/// park in the painted bays (the same arithmetic <see cref="Buildings"/> paints them with), at a workshop, filling station, market or
+	/// course's yard in rows on its surface, then along the kerb. Every car has somewhere drawn to stand at home (<see cref="Homes"/>: a
+	/// household owns only the cars it has room for), and a place parks only as many as it has spaces (the meso asks, <see cref="Meso.Room"/>),
+	/// so no car stops being drawn where it parks. A place's spaces are given out as cars arrive (the lowest free one) and come free as they
+	/// leave, so two cars never stand in one spot.
 	///
 	/// <para>The arithmetic of the spots is carried over from the old traffic's parking (<c>traffic-test-branch</c>); the giving out is new: the
-	/// meso parks a car at its stop's anchor on the road, and this only says where along the kerb or in the lot it stands, so nothing here
-	/// changes where the simulation has a car. It needn't be deterministic (each machine draws its own). No Unity types.</para>
+	/// meso parks a car at its stop's anchor on the road, and this says where along the kerb or in the lot it stands. Whether a car finds a
+	/// space sends it on (<see cref="Meso.Room"/>), so this is part of the simulation: the same on every machine from the same state. No Unity
+	/// types.</para>
 	/// </summary>
 	internal sealed class TrafficParking
 	{
@@ -23,6 +27,8 @@ namespace HalfGripOpenWorld
 			public double X, Z, Hx, Hz;
 			public bool Away, AtKerb;
 			public int Road;
+			/// <summary>A car park's bay: its aisle's way back from the road (unit; 0, 0 for any other spot) and the aisle's mouth (its middle at the strip along the car park's front), for the way between the bay and the lane (<see cref="Manoeuvre"/>).</summary>
+			public double Ax, Az, Mx, Mz;
 		}
 
 		/// <summary>A painted bay's width and length (as <see cref="Buildings"/> paints them: 2.7 m by 4.8 m).</summary>
@@ -37,13 +43,20 @@ namespace HalfGripOpenWorld
 		/// <summary>A car's footprint for the overlap tests (about 14 by 5.4 units).</summary>
 		internal const double CarLong = 14.0, CarWide = 5.4;
 
-		/// <summary>How many kerb spaces either way from the door a car looks along before it is parked round the corner, out of sight.</summary>
+		/// <summary>How many kerb spaces either way from where it stops a visitor to a place looks along before it finds none.</summary>
 		private const int KerbTries = 7;
+
+		/// <summary>
+		/// The same for a home's own space at the kerb: further (about 58 m either way), so a terrace street's cars all have their spaces
+		/// on it; no further, so the space stays within the stretch of lane its driver looks along for a way in and out (TrafficLive.Beside,
+		/// 200 either way).
+		/// </summary>
+		private const int KerbTriesHome = 10;
 
 		/// <summary>Each car's plans as the meso drives them (<see cref="Meso.Day"/>: the next day's once a car begins it).</summary>
 		private readonly Schedules.Car[] cars;
 
-		/// <summary>Per car: its own space at home (off the road or at the kerb; <see cref="Spot.Away"/> round the back).</summary>
+		/// <summary>Per car: its own space at home (off the road or at the kerb; <see cref="Spot.Away"/> none, a through car).</summary>
 		private readonly Spot[] home;
 
 		/// <summary>Per car with its space at home at the kerb: that space's key (<see cref="kerbTaken"/>), so it can move across the road.</summary>
@@ -55,10 +68,11 @@ namespace HalfGripOpenWorld
 
 		private struct Hold
 		{
-			/// <summary>0 nothing; 1 a place's space <see cref="K"/> of destination <see cref="Of"/>; 2 a kerb space (<see cref="Key"/>).</summary>
+			/// <summary>0 nothing; 1 a place's space <see cref="K"/> of destination <see cref="Of"/>; 2 a kerb space (<see cref="Key"/>); 3 a visitor's space on the host's own ground (<see cref="At"/>).</summary>
 			public byte Kind;
 			public int Of, K;
 			public long Key;
+			public Spot At;
 		}
 
 		/// <summary>Per destination with a lot: its spaces on the lot (lot-frame u, v and the way the nose faces along v), and which are taken.</summary>
@@ -72,24 +86,30 @@ namespace HalfGripOpenWorld
 		private readonly Dictionary<long, List<Spot>> fixedSpots = new Dictionary<long, List<Spot>>();
 		private const double CellSize = 32.0;
 
-		/// <summary>For the log: cars with a space at home off the road, at the kerb, and round the back.</summary>
+		/// <summary>For the log: cars with a space at home off the road, at the kerb, and none (0: every household owns only the cars it has room for).</summary>
 		internal int OwnSpaces, KerbHomes, RoundTheBack;
 
 		/// <summary>
-		/// The homes' spaces, made once the race's cars are known: each household's own cars' spaces off the road, then the first car of a
-		/// household with none at the kerb by its door (any more round the back, out of sight: a terrace street lined with every household's
-		/// every car is far busier than a real one).
+		/// The homes' spaces, fixed with the world (<see cref="Homes"/>), given to the race's cars: each household's car its own space at home,
+		/// off the road or at the kerb by its door.
 		/// </summary>
 		internal TrafficParking(Schedules.Car[] cars)
 		{
 			this.cars = cars;
-			EnsureHouses();
+			Homes h = EnsureHomes();
+			foreach (KeyValuePair<long, List<Spot>> kv in h.Fixed)
+			{
+				fixedSpots[kv.Key] = new List<Spot>(kv.Value);
+			}
+			foreach (long key in h.Kerb)
+			{
+				kerbTaken.Add(key);
+			}
 			int n = cars.Length;
 			home = new Spot[n];
 			homeKey = new long[n];
 			spot = new Spot[n];
 			held = new Hold[n];
-			bool[] own = new bool[n];
 			for (int c = 0; c < n; c++)
 			{
 				Schedules.Car car = cars[c];
@@ -98,33 +118,108 @@ namespace HalfGripOpenWorld
 				{
 					continue;
 				}
-				// Taken one after another, each clear of those before (two neighbours' pads can meet between their houses).
-				if (OffRoad(car.Household, car.Index, out Spot s))
+				if (car.Household >= h.Spots.Length || car.Index >= h.Spots[car.Household].Length || h.Spots[car.Household][car.Index].Away)
 				{
-					home[c] = s;
-					own[c] = true;
-					Keep(s);
-					OwnSpaces++;
-				}
-			}
-			for (int c = 0; c < n; c++)
-			{
-				Schedules.Car car = cars[c];
-				if (car.Household < 0 || own[c])
-				{
+					RoundTheBack++;
 					continue;
 				}
-				if (car.Index == 0 && TakeKerb(Traffic.Households[car.Household].Home, out Spot s, out long key))
+				home[c] = h.Spots[car.Household][car.Index];
+				homeKey[c] = h.Keys[car.Household][car.Index];
+				if (home[c].AtKerb)
 				{
-					home[c] = s;
-					homeKey[c] = key;
 					KerbHomes++;
 				}
 				else
 				{
-					RoundTheBack++;
+					OwnSpaces++;
 				}
 			}
+		}
+
+		/// <summary>The homes' own spaces, fixed with the world: per household, per car (in order), its space (<see cref="Spot.Away"/>: none) and its kerb key (0 off the road).</summary>
+		internal sealed class Homes
+		{
+			public Spot[][] Spots;
+			public long[][] Keys;
+			public HashSet<long> Kerb;
+			public Dictionary<long, List<Spot>> Fixed;
+		}
+
+		private static Homes homes;
+		private static readonly object homesGate = new object();
+
+		/// <summary>
+		/// The homes' spaces, worked out once (every race has every household's every car): each household's cars' spaces off the road, on the
+		/// grass by a house in its garden, by a cottage's drive, in a farmyard; then the cars with none at the kerb by their door, every
+		/// household's first car before any second. A household's spaces are always its first cars' (each car tries where the one before did,
+		/// and more is taken), so <see cref="Traffic"/> keeps a household only the cars it has room for (<see cref="Room"/>). Runs inside
+		/// <see cref="Traffic.Ensure"/>, once the households are known; pure arithmetic on the world, the same on every machine.
+		/// </summary>
+		internal static Homes EnsureHomes()
+		{
+			lock (homesGate)
+			{
+				if (homes != null)
+				{
+					return homes;
+				}
+				EnsureHouses();
+				TrafficParking work = new TrafficParking();
+				List<Traffic.Household> hh = Traffic.Households;
+				Homes h = new Homes { Spots = new Spot[hh.Count][], Keys = new long[hh.Count][] };
+				for (int i = 0; i < hh.Count; i++)
+				{
+					h.Spots[i] = new Spot[hh[i].Cars];
+					h.Keys[i] = new long[hh[i].Cars];
+					for (int k = 0; k < hh[i].Cars; k++)
+					{
+						h.Spots[i][k] = new Spot { Away = true };
+						// Taken one after another, each clear of those before (two neighbours' pads can meet between their houses).
+						if (work.OffRoad(i, k, out Spot s))
+						{
+							h.Spots[i][k] = s;
+							work.Keep(s);
+						}
+					}
+				}
+				for (int k = 0; k < 4; k++)
+				{
+					for (int i = 0; i < hh.Count; i++)
+					{
+						if (k < hh[i].Cars && h.Spots[i][k].Away && work.TakeKerb(hh[i].Home, out Spot s, out long key, resident: true))
+						{
+							h.Spots[i][k] = s;
+							h.Keys[i][k] = key;
+						}
+					}
+				}
+				h.Kerb = work.kerbTaken;
+				h.Fixed = work.fixedSpots;
+				homes = h;
+				return h;
+			}
+		}
+
+		/// <summary>How many of household <paramref name="h"/>'s cars have a space at home (its first ones).</summary>
+		internal static int Room(int h)
+		{
+			Spot[] s = EnsureHomes().Spots[h];
+			int n = 0;
+			while (n < s.Length && !s[n].Away)
+			{
+				n++;
+			}
+			return n;
+		}
+
+		/// <summary>A blank to work the homes' spaces out in.</summary>
+		private TrafficParking()
+		{
+			cars = new Schedules.Car[0];
+			home = new Spot[0];
+			homeKey = new long[0];
+			spot = new Spot[0];
+			held = new Hold[0];
 		}
 
 		/// <summary>
@@ -147,7 +242,7 @@ namespace HalfGripOpenWorld
 				}
 				Spot h = home[car];
 				if (h.AtKerb && !h.Away && (wayX != 0.0 || wayZ != 0.0) && h.Hx * wayX + h.Hz * wayZ < 0.0
-					&& TakeKerb(Traffic.Households[c.Household].Home, out Spot other, out long key, wayX, wayZ))
+					&& TakeKerb(Traffic.Households[c.Household].Home, out Spot other, out long key, wayX, wayZ, true))
 				{
 					if (other.Hx * wayX + other.Hz * wayZ > 0.0)
 					{
@@ -191,9 +286,19 @@ namespace HalfGripOpenWorld
 				}
 				return Kerb(car, d.At, wayX, wayZ);
 			}
-			// A visit (or a lot that sent it on to the kerb): along the kerb by the door.
-			Traffic.Anchor at = st.Kind == Schedules.StopKind.Visit && st.Host >= 0 ? Traffic.Households[st.Host].Home : st.At;
-			return Kerb(car, at, wayX, wayZ);
+			// A visit (or a lot that sent it on to the kerb): along the kerb by the door, as the household's own cars may park there; else, at a
+			// house in its garden, a cottage or a farm, on the household's own ground beside its cars (up a drive there is no kerb).
+			bool visit = st.Kind == Schedules.StopKind.Visit && st.Host >= 0;
+			Traffic.Anchor at = visit ? Traffic.Households[st.Host].Home : st.At;
+			Spot kerb = Kerb(car, at, wayX, wayZ, visit);
+			if (kerb.Away && visit && OffRoad(st.Host, 0, out Spot v, true))
+			{
+				Keep(v);
+				held[car] = new Hold { Kind = 3, At = v };
+				spot[car] = v;
+				return v;
+			}
+			return kerb;
 		}
 
 		/// <summary>The way car <paramref name="c"/> sets off from its stop <paramref name="stop"/> along the stretch it is on (its next leg's first edge); 0, 0 if not known.</summary>
@@ -217,6 +322,12 @@ namespace HalfGripOpenWorld
 			z = tz * sign;
 		}
 
+		/// <summary>Car <paramref name="car"/>'s own space at home (<see cref="Spot.Away"/>: it has none drawn).</summary>
+		internal Spot HomeOf(int car)
+		{
+			return home[car];
+		}
+
 		/// <summary>Car <paramref name="car"/> leaves the space it took away from home (its own space at home is always kept).</summary>
 		internal void Leave(int car)
 		{
@@ -229,12 +340,20 @@ namespace HalfGripOpenWorld
 			{
 				kerbTaken.Remove(h.Key);
 			}
+			else if (h.Kind == 3 && fixedSpots.TryGetValue(Cell(h.At.X, h.At.Z), out List<Spot> list))
+			{
+				int i = list.FindIndex(f => f.X == h.At.X && f.Z == h.At.Z && f.Hx == h.At.Hx && f.Hz == h.At.Hz);
+				if (i >= 0)
+				{
+					list.RemoveAt(i);
+				}
+			}
 			held[car] = default;
 		}
 
-		private Spot Kerb(int car, Traffic.Anchor at, double wayX, double wayZ)
+		private Spot Kerb(int car, Traffic.Anchor at, double wayX, double wayZ, bool resident = false)
 		{
-			if (TakeKerb(at, out Spot s, out long key, wayX, wayZ))
+			if (TakeKerb(at, out Spot s, out long key, wayX, wayZ, resident))
 			{
 				held[car] = new Hold { Kind = 2, Key = key };
 				spot[car] = s;
@@ -250,9 +369,12 @@ namespace HalfGripOpenWorld
 		/// road and then the other, clear of the junctions at the stretch's ends, the homes' own spaces, the houses, other roads and the water.
 		/// Only the town streets and the secondary roads have parking at the kerb: a main road keeps its traffic moving, a narrow lane has no
 		/// room for a car to pass one parked. Given the way a car comes (<paramref name="wayX"/>, <paramref name="wayZ"/>), the side it comes
-		/// along first (its spaces face that way) rather than the anchor's.
+		/// along first (its spaces face that way) rather than the anchor's. A home's own space (<paramref name="resident"/>) may also be at
+		/// the kerb of a main road or a lane in front of its terrace (the houses stand at the back of the sidewalk, with no ground of their
+		/// own): a main road is wide enough for a car at its kerb clear of the lane, a lane's car stands up on the sidewalk to the terraces'
+		/// fronts, clear of the cars passing in it.
 		/// </summary>
-		private bool TakeKerb(Traffic.Anchor a, out Spot s, out long key, double wayX = 0.0, double wayZ = 0.0)
+		private bool TakeKerb(Traffic.Anchor a, out Spot s, out long key, double wayX = 0.0, double wayZ = 0.0, bool resident = false)
 		{
 			s = new Spot { Away = true };
 			key = 0;
@@ -262,7 +384,7 @@ namespace HalfGripOpenWorld
 			}
 			Traffic.Edge e = Traffic.Edges[a.Edge];
 			Network.Road road = Network.Roads[e.Road];
-			if (road.Kind != RoadKind.Secondary && road.Kind != RoadKind.Street)
+			if (road.Kind != RoadKind.Secondary && road.Kind != RoadKind.Street && !(resident && (road.Kind == RoadKind.Primary || road.Kind == RoadKind.Lane)))
 			{
 				return false;
 			}
@@ -278,9 +400,23 @@ namespace HalfGripOpenWorld
 				Traffic.Heading(road, a.S, out double tx, out double tz);
 				first = tx * wayX + tz * wayZ >= 0.0 ? -1 : 1;
 			}
+			// A dead end is parked on one side only, its cars facing the dead end (they drive straight in), the other side left clear for
+			// turning round in when they leave: parked up both sides, a turn there took nine moves.
+			int only = 0;
+			bool deadA = Traffic.Links[e.A].Count == 1, deadB = Traffic.Links[e.B].Count == 1;
+			if (deadA != deadB)
+			{
+				double deadS = deadA ? e.Sa : e.Sb, openS = deadA ? e.Sb : e.Sa;
+				// A car on the left of the road's way faces against it (OnKerb).
+				only = deadS > openS ? -1 : 1;
+			}
 			foreach (int side in new[] { first, -first })
 			{
-				for (int k = 0; k < 2 * KerbTries + 1; k++)
+				if (only != 0 && side != only)
+				{
+					continue;
+				}
+				for (int k = 0; k < 2 * (resident ? KerbTriesHome : KerbTries) + 1; k++)
 				{
 					double sAt = a.S + Spread(k) * KerbSpacing;
 					if (sAt < lo || sAt > hi)
@@ -302,7 +438,8 @@ namespace HalfGripOpenWorld
 					Spot here = OnKerb(road, sAt, side);
 					here.AtKerb = true;
 					here.Road = e.Road;
-					if (Blocked(here) || !Clear(here, e.Road))
+					// Not across a lot's way in (a car park's aisles, a shop's or a yard's front): its cars turn in and out there.
+					if (Blocked(here) || !Clear(here, e.Road) || Town.Fronting(here.X, here.Z, road.Half * 2.0 + Network.Verge + 2.0, CarLong))
 					{
 						continue;
 					}
@@ -328,9 +465,10 @@ namespace HalfGripOpenWorld
 			Traffic.At(road, s, out double x, out double z, out double _);
 			Traffic.Heading(road, s, out double tx, out double tz);
 			// Left of the road's way is (-tz, tx); a car on the left faces against the road's way. Far enough out that a car driving past in
-			// the lane clears it: on a town street two wheels up on the sidewalk. Never past the sidewalk's back, where a terrace's front stands.
+			// the lane clears it: on a town street two wheels up on the sidewalk, on a lane all four. Never past a terrace's front, which stands
+			// at the back of the sidewalk (half a unit behind it).
 			double half = Network.Widened(road, s), wide = half - road.Half;
-			double off = Math.Min(Math.Max(half - KerbIn, Traffic.LaneOffset(road) + wide + CarWide + KerbClear), half + Network.Verge - CarWide * 0.5 - 0.1);
+			double off = Math.Min(Math.Max(half - KerbIn, Traffic.LaneOffset(road) + wide + CarWide + KerbClear), half + Network.Verge + 0.45 - CarWide * 0.5);
 			return new Spot { X = x - tz * off * side, Z = z + tx * off * side, Hx = tx * -side, Hz = tz * -side };
 		}
 
@@ -404,11 +542,12 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>
-		/// Space <paramref name="k"/> at household <paramref name="h"/>'s home off the road: on a house's drive pad, by a cottage's drive, in a
-		/// farm's yard; the first of a few places to try that is clear of every road's paving, the water, the lots' buildings and the houses.
-		/// False if none is (the car goes to the kerb), and always for a terrace.
+		/// Space <paramref name="k"/> at household <paramref name="h"/>'s home off the road: on the grass by a house in its garden, by a cottage's
+		/// drive, in a farm's yard; the first of a few places to try that is clear of every road's paving, the water, the lots' buildings, the
+		/// houses and the spaces already kept. False if none is (the car goes to the kerb), and always for a terrace. A
+		/// <paramref name="visitor"/>'s is the next free one, however many cars the household has.
 		/// </summary>
-		private bool OffRoad(int h, int k, out Spot s)
+		private bool OffRoad(int h, int k, out Spot s, bool visitor = false)
 		{
 			Traffic.Household hh = Traffic.Households[h];
 			Traffic.Anchor a = hh.Home;
@@ -421,17 +560,34 @@ namespace HalfGripOpenWorld
 			{
 				case Traffic.HomeKind.House:
 				{
-					if (k >= hh.Cars)
+					if (k >= hh.Cars && !visitor)
 					{
 						return false;
 					}
-					// On the pad beside the house, nose in, its tail clear of the street and its sidewalk; a second car beside the first,
-					// further from the house. Beside the house on the other side if that one is taken by a road, the water or a house.
+					// On the grass beside the house, nose in, its tail clear of the street and its sidewalk: the first car on the pad by the
+					// house, the others beside it (further from the house), then on the other side of the house, then along the front garden
+					// behind the sidewalk where it is deep enough. Not one behind another: the car in front would hem the one behind in.
+					// Every car of a house in its garden stands on its own ground.
 					double back = Math.Max(off, road.Half + Network.Shoulder + CarLong * 0.5 + 1.0);
 					foreach (double u0 in new[] { along, -along })
 					{
-						double u = u0 + Math.Sign(u0) * BayWidth * 1.1 * k;
-						s = new Spot { X = px + tx * u + nx * back, Z = pz + tz * u + nz * back, Hx = nx, Hz = nz };
+						for (int m = 0; m < 3; m++)
+						{
+							double u = u0 + Math.Sign(u0) * BayWidth * 1.1 * m;
+							s = new Spot { X = px + tx * u + nx * back, Z = pz + tz * u + nz * back, Hx = nx, Hz = nz };
+							if (Clear(s, -1) && !Blocked(s))
+							{
+								return true;
+							}
+						}
+					}
+					// Along the front garden, facing the road's way on this side (driving on the right), its side clear of the sidewalk.
+					double front = road.Half + Network.Verge + 0.5 + CarWide * 0.5, centre = 0.0;
+					double fhx = tx * -sideSign, fhz = tz * -sideSign;
+					for (int m = 0; m < 5; m++)
+					{
+						double u = centre + Spread(m) * (CarLong + 2.0);
+						s = new Spot { X = px + tx * u + nx * front, Z = pz + tz * u + nz * front, Hx = fhx, Hz = fhz };
 						if (Clear(s, -1) && !Blocked(s))
 						{
 							return true;
@@ -453,13 +609,17 @@ namespace HalfGripOpenWorld
 					dx /= d;
 					dz /= d;
 					d = Math.Max(d, CarLong * 0.5 + CarWide * 0.5 + 4.0);
+					// Each car the first place along the row that is free (the household's earlier cars are kept, so they are not).
 					foreach (double sd in new[] { 1.0, -1.0 })
 					{
-						double u = Spread(k) * BayWidth * 1.2;
-						s = new Spot { X = px + dx * d * sd + tx * u, Z = pz + dz * d * sd + tz * u, Hx = dx * sd, Hz = dz * sd };
-						if (Clear(s, -1) && !Blocked(s))
+						for (int m = 0; m < 7; m++)
 						{
-							return true;
+							double u = Spread(m) * BayWidth * 1.2;
+							s = new Spot { X = px + dx * d * sd + tx * u, Z = pz + dz * d * sd + tz * u, Hx = dx * sd, Hz = dz * sd };
+							if (Clear(s, -1) && !Blocked(s))
+							{
+								return true;
+							}
 						}
 					}
 					return false;
@@ -479,13 +639,16 @@ namespace HalfGripOpenWorld
 						fx /= d;
 						fz /= d;
 					}
-					foreach (double extra in new[] { 14.0, 32.0, 50.0 })
+					foreach (double extra in new[] { 14.0, 32.0, 50.0, 68.0 })
 					{
-						double o = road.Half + Network.Shoulder + extra, u = Spread(k) * BayWidth * 1.2;
-						s = new Spot { X = px + fx * o + tx * u, Z = pz + fz * o + tz * u, Hx = fx, Hz = fz };
-						if (Clear(s, -1) && !Blocked(s))
+						for (int m = 0; m < 7; m++)
 						{
-							return true;
+							double o = road.Half + Network.Shoulder + extra, u = Spread(m) * BayWidth * 1.2;
+							s = new Spot { X = px + fx * o + tx * u, Z = pz + fz * o + tz * u, Hx = fx, Hz = fz };
+							if (Clear(s, -1) && !Blocked(s))
+							{
+								return true;
+							}
 						}
 					}
 					return false;
@@ -614,13 +777,33 @@ namespace HalfGripOpenWorld
 
 		// ---- the lots ------------------------------------------------------------------------------------------------------------
 
+		/// <summary>How many of a lot's spaces are clear to park in (those a road's paving, the water or a building reaches into left out): what the meso counts it as holding.</summary>
+		internal static int Usable(Town.Lot lot)
+		{
+			EnsureHouses();
+			var list = new List<(double u, double v, double nu, double nv)>();
+			Spaces(lot, list);
+			list.RemoveAll(sp => !Clear(LotSpot(lot, sp), -1));
+			return list.Count;
+		}
+
 		/// <summary>A lot-frame space as a spot in the world.</summary>
 		private static Spot LotSpot(Town.Lot lot, (double u, double v, double nu, double nv) s)
 		{
 			Town.World(lot, s.u, s.v, out double x, out double z);
 			// Along the lot is (Dx, Dz), away from the road (-Dz, Dx).
 			double hx = lot.Dx * s.nu - lot.Dz * s.nv, hz = lot.Dz * s.nu + lot.Dx * s.nv;
-			return new Spot { X = x, Z = z, Hx = hx, Hz = hz };
+			Spot spot = new Spot { X = x, Z = z, Hx = hx, Hz = hz };
+			if (lot.Kind == LotKind.CarPark)
+			{
+				// Its aisle is behind it (its nose away from it): the aisle's middle half an aisle and the bay's length back across, its mouth at
+				// the middle of the strip along the front.
+				double au = s.u - s.nu * (Town.CarParkAisle * 0.5 + BayLength * 0.5);
+				Town.World(lot, au, Town.CarParkFront * 0.5, out spot.Mx, out spot.Mz);
+				spot.Ax = -lot.Dz;
+				spot.Az = lot.Dx;
+			}
+			return spot;
 		}
 
 		/// <summary>A destination's spaces on its lot, made when first asked for (those a road's paving, the water or a building reaches into left out).</summary>
@@ -706,6 +889,30 @@ namespace HalfGripOpenWorld
 				case LotKind.Paddock:
 					Row(list, half, 0.0, Math.Max(BayLength, lot.D * 0.35), 1.0);
 					break;
+				case LotKind.CarPark:
+				{
+					// The bays as Buildings paints them: down each aisle a column either side, noses away from the aisle; the ones nearest the
+					// road first, and every other one before its neighbours, across all the columns.
+					Town.CarParkRows(lot, out int aisles, out int per);
+					var bays = new List<(int order, (double u, double v, double nu, double nv) bay)>();
+					for (int k = 0; k < aisles; k++)
+					{
+						double u0 = Town.CarParkAisleU(lot, k);
+						for (int i = 0; i < per; i++)
+						{
+							double v = Town.CarParkFront + BayWidth * (i + 0.5);
+							int order = (i % 2) * 100000 + i * 100 + k * 2;
+							bays.Add((order, (u0 + BayLength * 0.5, v, -1.0, 0.0)));
+							bays.Add((order + 1, (u0 + Town.CarParkUnit - BayLength * 0.5, v, 1.0, 0.0)));
+						}
+					}
+					bays.Sort((a, b) => a.order.CompareTo(b.order));
+					foreach (var b in bays)
+					{
+						list.Add(b.bay);
+					}
+					break;
+				}
 			}
 		}
 

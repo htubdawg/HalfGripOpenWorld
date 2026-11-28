@@ -130,6 +130,8 @@ namespace HalfGripOpenWorld
 			Mi.Arriving = Arriving;
 			Mi.ArriveAlong = ArriveAlong;
 			Mi.PullOutClear = PullOutClear;
+			m.Room = HasRoom;
+			m.Facing = FacingAt;
 			int n = plans.Cars.Count;
 			man = new Manoeuvre[n];
 			manSince = new double[n];
@@ -388,16 +390,18 @@ namespace HalfGripOpenWorld
 					{
 						if (!wayIn.TryGetValue(i, out Manoeuvre way))
 						{
-							way = Manoeuvre.In(upX[i], upZ[i], upHx[i], upHz[i], s.X, s.Z, s.Hx, s.Hz, ParkedNear(s.X, s.Z, i));
+							way = Manoeuvre.In(upX[i], upZ[i], upHx[i], upHz[i], s.X, s.Z, s.Hx, s.Hz, ParkedNear(s.X, s.Z, i), s);
 							wayIn[i] = way;
 						}
-						if (M.Now - upAt[i] >= WaitIn || SweptClear(way, i))
+						bool clear = SweptClear(way, i);
+						if (M.Now - upAt[i] >= WaitIn || clear)
 						{
+							ForcedIn += clear ? 0 : 1;
 							List<TrafficParking.Spot> around = ParkedNear(s.X, s.Z, i);
 							if (!way.ClearOf(around))
 							{
 								// A neighbour has parked since it was worked out.
-								way = Manoeuvre.In(upX[i], upZ[i], upHx[i], upHz[i], s.X, s.Z, s.Hx, s.Hz, around);
+								way = Manoeuvre.In(upX[i], upZ[i], upHx[i], upHz[i], s.X, s.Z, s.Hx, s.Hz, around, s);
 							}
 							pulledUp[i] = false;
 							wayIn.Remove(i);
@@ -459,10 +463,13 @@ namespace HalfGripOpenWorld
 			}
 			int cw = Meso.CarriagewayOf(lane);
 			double lo = Meso.StartOf(lane), hi = Meso.Reach(lane), proj = double.NaN, bestD = double.MaxValue;
+			// A car park's bay is driven to and from down its aisle: beside the aisle's mouth.
+			bool aisle = s.Ax != 0.0 || s.Az != 0.0;
+			double tx = aisle ? s.Mx : s.X, tz = aisle ? s.Mz : s.Z;
 			for (double a = Math.Max(lo, along - 200.0); a <= Math.Min(hi, along + 200.0); a += 2.0)
 			{
 				Lanes.Point(Lanes.All[lane], Meso.RoadS(cw, a - Lanes.Axle), out double x, out double z, out double _, out double _, out double _);
-				double d = (x - s.X) * (x - s.X) + (z - s.Z) * (z - s.Z);
+				double d = (x - tx) * (x - tx) + (z - tz) * (z - tz);
 				if (d < bestD)
 				{
 					bestD = d;
@@ -492,7 +499,7 @@ namespace HalfGripOpenWorld
 					near = new List<TrafficParking.Spot>(around);
 					near.AddRange(ParkedNear(ex, ez, self));
 				}
-				Manoeuvre m = into ? Manoeuvre.In(ex, ez, ehx, ehz, s.X, s.Z, s.Hx, s.Hz, near) : Manoeuvre.Out(s.X, s.Z, s.Hx, s.Hz, ex, ez, ehx, ehz, near, LaneBack(s));
+				Manoeuvre m = into ? Manoeuvre.In(ex, ez, ehx, ehz, s.X, s.Z, s.Hx, s.Hz, near, s) : Manoeuvre.Out(s.X, s.Z, s.Hx, s.Hz, ex, ez, ehx, ehz, near, LaneBack(s), s);
 				double cost = m.Duration + (m.MinRadius < Manoeuvre.TurnRadius || m.Hemmed ? 60.0 : 0.0);
 				if (cost < bestCost)
 				{
@@ -530,6 +537,9 @@ namespace HalfGripOpenWorld
 
 		/// <summary>The longest a car that has pulled up at its stop waits for its way into its spot to clear (seconds).</summary>
 		private const double WaitIn = 20.0;
+
+		/// <summary>For trafficsim: ways into a spot started after <see cref="WaitIn"/> with the way not clear.</summary>
+		[NonSerialized] internal int ForcedIn;
 
 		/// <summary>
 		/// Whether way <paramref name="m"/>, driven from now, keeps clear of the micro cars (but <paramref name="self"/>) and the cars driving
@@ -648,7 +658,7 @@ namespace HalfGripOpenWorld
 			else
 			{
 				TrafficParking.Spot s = spots[car];
-				way = Manoeuvre.Out(s.X, s.Z, s.Hx, s.Hz, ex, ez, ehx, ehz, ParkedNear(s.X, s.Z, car), LaneBack(s));
+				way = Manoeuvre.Out(s.X, s.Z, s.Hx, s.Hz, ex, ez, ehx, ehz, ParkedNear(s.X, s.Z, car), LaneBack(s), s);
 				planned[car] = (way, ex, ez);
 			}
 			return SweptClear(way, car);
@@ -760,7 +770,7 @@ namespace HalfGripOpenWorld
 			}
 			planned.Remove(car);
 			asked.Remove(car);
-			m ??= Manoeuvre.Out(sx, sz, shx, shz, ex, ez, ehx, ehz, ParkedNear(sx, sz, car), man[car] == null ? LaneBack(s) : 0.0);
+			m ??= Manoeuvre.Out(sx, sz, shx, shz, ex, ez, ehx, ehz, ParkedNear(sx, sz, car), man[car] == null ? LaneBack(s) : 0.0, man[car] == null ? s : default);
 			// Held a whole number of steps (it stands at the end meanwhile), so its body is gone from the step it pulls away in.
 			m.Duration = Math.Ceiling(m.Duration / Meso.Step - 1e-9) * Meso.Step;
 			StartWay(car, m, Mi.T, false, s);
@@ -790,6 +800,39 @@ namespace HalfGripOpenWorld
 			}
 			early[car] = true;
 			return Beside(car, spots[car], lane, along, true, out Manoeuvre _);
+		}
+
+		/// <summary>
+		/// For the meso (<see cref="Meso.Room"/>): whether car <paramref name="v"/> arriving at its place now has a space there it is drawn in,
+		/// given it now if it hasn't one yet (a lot's bay, else the kerb by it). A road out of the map's cars leave it unseen.
+		/// </summary>
+		private bool HasRoom(Meso.Vehicle v)
+		{
+			int car = v.Car;
+			Schedules.Car c = M.Day[car];
+			if (c.Through || v.TargetPlace < 0 || Traffic.Destinations[v.TargetPlace].Kind == Traffic.DestinationKind.Edge || c.Stops == null || v.Stop >= c.Stops.Length)
+			{
+				return true;
+			}
+			if (parkedStop[car] != v.Stop || parkedPlace[car] != v.TargetPlace)
+			{
+				spots[car] = Parking.Park(car, v.Stop, v.TargetPlace);
+				parkedStop[car] = v.Stop;
+				parkedPlace[car] = v.TargetPlace;
+			}
+			return !spots[car].Away;
+		}
+
+		/// <summary>For the meso (<see cref="Meso.Facing"/>): the way along its stretch car <paramref name="v"/>'s spot at the kerb faces (0 the way its road runs), -1 off the road.</summary>
+		private int FacingAt(Meso.Vehicle v)
+		{
+			int car = v.Car;
+			if (parkedStop[car] < 0 || parkedStop[car] != v.Stop || !spots[car].AtKerb || spots[car].Away || v.ParkedAt.Edge < 0)
+			{
+				return -1;
+			}
+			Traffic.Heading(Network.Roads[Traffic.Edges[v.ParkedAt.Edge].Road], v.ParkedAt.S, out double tx, out double tz);
+			return spots[car].Hx * tx + spots[car].Hz * tz >= 0.0 ? 0 : 1;
 		}
 
 		/// <summary>Car <paramref name="car"/> pulls up at its stop: where it stands, to drive into its spot from once the meso parks it.</summary>
