@@ -47,6 +47,9 @@ Last written 2026-11-28 (eighth session that day).
   - The block check asked for a queue of two wherever cars had come through in the minute before; it now asks for two, or as many as
     came up behind the block at least 10 s before it went (on seeds 4, 5 and 9 one car or none came). The contact check's "the day
     stopped" asked for a departure in a five-minute window that now falls at night; it now asks only if a car was due to leave in it.
+  - Two faults the new traffic patterns brought out, fixed in the simulation: a junction group turning micro placed two of the meso's
+    cars in one another at two junctions whose boxes touch (`Micro.PassingOverlap`: it waits up to 2 s more); a shoved body counted
+    back on its line right beside a car on a merging connector, which ran into it (`MicroPhysics.ClearOfCars`).
   - meshcheck didn't compile on this branch (it still built `TrafficCars.cs` and `TrafficPhysics.cs`, which need Unity): they are now left
     out of it, and it passes.
 - Still open from before: the item 74 in-game test; the inputs as bundles and `TrafficRoom` (below).
@@ -80,10 +83,10 @@ Last written 2026-11-28 (eighth session that day).
 
 - `tools/check.sh` (HalfGripRefs' game, the stub HalfGripTools built from `tools/halfgriptools-stub`): compiles (one unused-field
   warning).
-- `trafficsim` `TRAFFICSIM_GAME=only` seeds 1 to 10: RESULT_GAME.
-- The full trafficsim on 1 to 32: RESULT_FULL.
-- `TRAFFICSIM_STATE=only` seeds 1 to 10: RESULT_STATE.
-- meshcheck: RESULT_MESH. preview: RESULT_PREVIEW.
+- `trafficsim` `TRAFFICSIM_GAME=only` seeds 1 to 10: all checks pass.
+- The full trafficsim on 1 to 32: all checks pass (its game day for seed 1 rerun after the last physics change: passes).
+- `TRAFFICSIM_STATE=only` seeds 1 to 10: all checks pass.
+- meshcheck: all checks pass. preview: passes (52 car parks, 1,392 bays); farview passes.
 - The stub HalfGripTools: `dotnet build tools/halfgriptools-stub/HalfGripTools.csproj -c Release -p:GameDir=<game> -o <dir>`.
 - Tools look for `../halfgriprefs/game`; with the repo cloned as `HalfGripRefs`, a symlink `halfgriprefs -> HalfGripRefs` does it.
 - In game: nothing of the last five sessions tested.
