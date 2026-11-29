@@ -66,7 +66,13 @@ Last written 2026-11-29.
 
 1. Done: the owner passed items 74, 75 and 76 in game (2026-11-29). The log: 123 to 138 fps, the traffic 0.6 to 1.4 ms a frame, the
    worst frame (25.5 ms) an origin shift with tiles loading.
-2. **Next: the inputs as bundles**. `TrafficLive` takes every change from outside
+2. **Next: the inputs as bundles** (not started; a fresh session). Found so far, the changes the game makes from outside
+   (`TrafficCars.cs`, `TrafficPhysics.cs`): `live.PlayerX`/`PlayerZ`/`HasPlayer`/`PlayerBody`/`HasBody` and `live.OtherBodies` (set every
+   frame, read in `Mi.Move` at the step: already "the latest before the step"); `live.Mi.Read` (every frame before `Advance`, the last one
+   counts); `live.SkipAhead` (`TrafficCars` ~741); and the ones applied at once mid-frame, which are the real work: `Mi.TakeBody` (4
+   calls, its bool used at once: lines ~349, 460, 784, 916), `Mi.GiveBody` (2), `Mi.LoseCar` (2), `live.LoseCar` (4), `live.Freeze` (3),
+   `live.LetGoByBody` (2), `live.TookBody` (2), `live.WindBack` (1). Some are followed in the same frame by queries on what they changed
+   (`Frozen`, `ByBody`, `TookBody` then `Freeze(false)`, `LetGoByBody` then `TakeBody(.., true)`): read those call sites first. `TrafficLive` takes every change from outside
    through one queue applied at the start of a step (`Mi.Read`, `TakeBody`, `GiveBody`, `LoseCar`, `Freeze`, `LetGoByBody`,
    `TookBody`, `WindBack`, `SkipAhead`, the players' places and bodies, `OtherBodies`); a change's result (`TakeBody`'s bool) is known
    only after that step, so `TrafficPhysics` waits for it. The micro's `PX`/`PZ` then take every player. trafficsim's physics checks must
