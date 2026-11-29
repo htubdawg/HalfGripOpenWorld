@@ -12,7 +12,7 @@ Last written 2026-11-29.
   `docs/TRAFFIC_REWORK.md` first**. The old traffic is on `traffic-test-branch` (kept, not to be worked on, but **read it for what it
   already solved**). `traffic-rework-vanish` holds a tried-and-dropped kerb reroute; what was worth keeping is on this branch; it can go.
 - Phases 0 to 5 built; phase 6 (rooms): `TrafficState`, the inputs queued, `TrafficRoom` (lockstep), and now **physics cars in a room**.
-- **The owner can't test with a second machine for now**: work on rooms is checked in trafficsim only. Everything room-only is off alone
+- Rooms have passed a real two-machine test (item 78). Everything room-only is off alone
   (`room` is null unless `EventLink.InRoom`); keep it that way so item 77 alone stays the guard.
 - **This session: physics cars in a room** (the old room's rules, `traffic-test-branch`'s `TrafficRoom.cs` and `TrafficShared.cs`).
   - `TrafficInputs` (pure, part of the simulation): `Input.Hand` (the driver hands a body to machine `Who`: applied only if it still
@@ -42,7 +42,7 @@ Last written 2026-11-29.
 
 ## Next
 
-1. In game: item 77 (alone; nothing should look different) and, when a second machine is available, item 78 (the owner).
+1. Item 78 passed in a real two-machine test (the owner, 2026-11-29).
 2. The rest of rooms from the list above if item 78 shows them (the contact sweep ahead on a client first).
 3. Phase 7 (density and polish) per `docs/TRAFFIC_REWORK.md`.
 4. Later: the last 24 cars without room at home; visitors to a car park household aren't counted in its public bays by the meso;

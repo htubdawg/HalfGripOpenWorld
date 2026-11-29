@@ -222,7 +222,7 @@ owner has reported on it.
      says, a wreck still lies in the road with the cars stopping behind it.
    - The weather's debug skip forward: the traffic still follows it.
    - Send `LogOutput.log` (no `The traffic stopped` warning).
-78. The traffic in a room (`traffic-rework-branch`, not released). Needs two machines in a Multiplayer room, both on this build (the owner
+78. **Passed (the owner, 2026-11-29: a real two-machine test, everything worked).** The traffic in a room (`traffic-rework-branch`, not released). Needs two machines in a Multiplayer room, both on this build (the owner
    has only one for now: item 77 alone covers what this build changes alone, which should be nothing). Every machine runs the same
    traffic from the room's host's bundles of each step's inputs (lockstep); the player nearest a car drives it as a physics car and hands
    it to another player once they are clearly nearer; the other machines draw it as a stand-in from its driver's states.
