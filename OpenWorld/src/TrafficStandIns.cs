@@ -285,13 +285,14 @@ namespace HalfGripOpenWorld
 				{
 					// Handed here: the stand-in drives from here, from where it is and at its newest speed.
 					remoteDone.Add(c);
+					ulong was = b.RemoteFrom;
 					b.FromRemote();
 					b.Ways = live.Mi.WayAhead(c, 4.0, b.WayX, b.WayZ, out bool _);
 					b.Want = (float)a.A;
 					bodies[c] = b;
 					madePhysical++;
 					handedIn++;
-					Mod.Info("Traffic: car " + c + " handed here by " + EventLink.Name(b.RemoteFrom) + " (" + PhysicsCount + " physics cars here)");
+					Mod.Info("Traffic: car " + c + " handed here by " + EventLink.Name(was) + " (" + PhysicsCount + " physics cars here)");
 					continue;
 				}
 				ulong now2 = OtherWithBody(c);
