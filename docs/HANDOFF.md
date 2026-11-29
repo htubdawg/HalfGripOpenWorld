@@ -43,18 +43,20 @@ Last written 2026-11-29.
 ## Next
 
 0. **Player cars choppy to the other player in a room** (the owner, 2026-11-29, after the two-machine test; driving felt fine on each
-   machine). Not settled whether it is our traffic's network load or the Multiplayer mod's own smoothing. The Multiplayer mod sends each
-   car 20 a second at about 70 bytes (about 1.4 KB/s); our traffic in a room, with up to 60 physics cars a machine, is about 50 to 70
-   KB/s each way: inputs to the host 8 a second with every physics car's reading (37 bytes each), the host's bundles 4 a second carrying
-   both machines' (in pieces past 3,800 bytes), and stand-in states 15 a second for every body (40 bytes each). Ours is mostly reliable on
-   the same Steam connection, so in bursts it could hold up the player cars' packets. (trafficsim's room measured far less: its pretend
-   players drive only a couple of bodies each.)
-   - **The test for the owner:** the same room with `ShowTraffic` off (no physics cars, so almost nothing sent). Still choppy: the
-     Multiplayer mod's smoothing. Smooth: our load.
-   - **Cuts to make either way** (nothing visible should change): stand-in states only for cars within 500 of another player (today every
-     body's state goes out, most to nobody near: the biggest saving); inputs once a step instead of twice (only the newest reading
-     counts); readings packed smaller (37 bytes to about 20: positions as offsets, the heading and velocity as halves). Should bring it to
-     a few KB/s in most play. Extend trafficsim's room check to drive many bodies a machine and report the bytes a second each way.
+   machine). Not settled whether it was our traffic's network load (estimated 50 to 70 KB/s each way with 60 physics cars a machine) or
+   the Multiplayer mod's own smoothing. The owner isn't testing now. **The cuts are made** (this session, nothing visible should change):
+   - Stand-in states only for bodies within `TrafficRoom.StatesNear` (600) of another machine's player (`TrafficLive.OtherPlayerWithin`):
+     stand-ins are only made within 500 anyway, so most states went to nobody.
+   - A machine's physics cars' readings go once a bundle come from the host (`TrafficRoom.readsDue`), or with any change (a give-back
+     keeps its last reading); the player's place still goes twice a step.
+   - Readings packed (`WritePacked`): the car as a varint, its place as 1/64-unit offsets from its machine's player (floats past 512),
+     heading and velocity in shorts, time from the message's first: about 19 bytes from 37. `Version` 3.
+   - Estimate with 60 physics cars: inputs about 5 KB/s (was about 18), the bundles' readings likewise; states only where players meet.
+   - trafficsim: `readings packed`/`repack`/`size` checks (61 readings in 1,192 bytes, off by under 0.01 units); the room run prints bytes a
+     second by kind each way (its pretend players drive few bodies: about 230 B/s inputs, 750 B/s bundles); `room hits` now allows for
+     fewer stand-ins (3 hits at least, 1 + a tenth astray).
+   - **The test for the owner, when they want it:** the room again. Still choppy: the Multiplayer mod's smoothing (then with `ShowTraffic`
+     off to be sure). Not yet done: trafficsim driving many bodies a machine to measure the real load.
 
 1. Item 78 passed in a real two-machine test (the owner, 2026-11-29).
 2. The rest of rooms from the list above if item 78 shows them (the contact sweep ahead on a client first).
@@ -78,6 +80,5 @@ Last written 2026-11-29.
 - `tools/check.sh` (HalfGripRefs' game, the stub HalfGripTools built from `tools/halfgriptools-stub`): compiles with no warnings.
 - The stub HalfGripTools: `dotnet build tools/halfgriptools-stub/HalfGripTools.csproj -c Release -p:GameDir=<game> -o <dir>`.
 - Tools look for `../halfgriprefs/game`; with the repo cloned as `HalfGripRefs`, a symlink `halfgriprefs -> HalfGripRefs` does it.
-- This session: check.sh compiles with no warnings; trafficsim `TRAFFICSIM_ROOM=only` seeds 1 to 10 (with the new hand-over, stand-in
-  and hit checks) and `TRAFFICSIM_STATE=only` 1 to 2: all checks pass; `TRAFFICSIM_GAME=only` seed 1 passes and is line for line the
-  previous commit's (alone unchanged). The full trafficsim on 1 to 32 wasn't rerun (its phases 2 to 4 don't use `TrafficLive`).
+- This session: check.sh compiles with no warnings; trafficsim `TRAFFICSIM_ROOM=only` seeds 1 to 10, `TRAFFICSIM_STATE=only` 1 to 2 and
+  `TRAFFICSIM_GAME=only` seed 1: all checks pass. The full trafficsim on 1 to 32 wasn't rerun (its phases 2 to 4 don't use `TrafficLive`).
