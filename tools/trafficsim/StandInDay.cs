@@ -88,5 +88,40 @@ internal static partial class Program
 			largest = Math.Max(largest, m.Length);
 		}
 		Check(msgs.Count == 2 && largest <= TrafficRoom.MostUnreliable, "states size", where + ": " + many.Count + " states went in " + msgs.Count + " messages, the largest " + largest + " bytes");
+		// A machine's inputs with 60 physics cars' readings (the most it drives): packed small, read back close, the same read twice.
+		TrafficLive.Inputs ins = new TrafficLive.Inputs { From = 7UL, HasPlayer = true, PX = 11234.56, PZ = -8765.43 };
+		Rng rr = new Rng((ulong)seed * 31UL + 5UL);
+		for (int k = 0; k < 60; k++)
+		{
+			double a = rr.Next() * 6.283, off = rr.Next() * 420.0, h = rr.Next() * 6.283, v = (rr.Next() - 0.3) * 60.0;
+			double cx = Math.Cos(a), sx = Math.Sin(a), ch = Math.Cos(h), sh = Math.Sin(h);
+			ins.Reads.Add(new TrafficLive.CarRead { Car = 100 + k * 97, R = new Micro.Reading { X = ins.PX + cx * off, Z = ins.PZ + sx * off, Hx = ch, Hz = sh, Vx = ch * v, Vz = sh * v, At = 1234.5 + k * 0.004, Upright = k % 7 != 0 } });
+		}
+		// One far off its player (sent as floats).
+		ins.Reads.Add(new TrafficLive.CarRead { Car = 5, R = new Micro.Reading { X = 2000.25, Z = 3000.5, Hx = 1.0, At = 1234.5, Upright = true } });
+		byte[] packed = TrafficRoom.InputsBytes(ins);
+		TrafficLive.Inputs back = TrafficRoom.InputsOf(packed);
+		double placeOff = 0.0, headOff = 0.0, speedOff = 0.0, atOff = 0.0;
+		bool same = back.Reads.Count == ins.Reads.Count;
+		for (int k = 0; same && k < ins.Reads.Count; k++)
+		{
+			Micro.Reading a = ins.Reads[k].R, b = back.Reads[k].R;
+			same &= back.Reads[k].Car == ins.Reads[k].Car && a.Upright == b.Upright;
+			placeOff = Math.Max(placeOff, Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Z - b.Z)));
+			headOff = Math.Max(headOff, Math.Max(Math.Abs(a.Hx - b.Hx), Math.Abs(a.Hz - b.Hz)));
+			speedOff = Math.Max(speedOff, Math.Max(Math.Abs(a.Vx - b.Vx), Math.Abs(a.Vz - b.Vz)));
+			atOff = Math.Max(atOff, Math.Abs(a.At - b.At));
+		}
+		byte[] again = TrafficRoom.InputsBytes(back);
+		bool stable = again.Length == packed.Length;
+		for (int k = 0; stable && k < again.Length; k++)
+		{
+			stable = again[k] == packed[k];
+		}
+		Check(same && placeOff < 0.02 && headOff < 1e-4 && speedOff < 0.01 && atOff < 1e-3, "readings packed", where + ": read back off by " + placeOff.ToString("0.0000") + " units, "
+			+ headOff.ToString("0.00000") + " in heading, " + speedOff.ToString("0.0000") + " in speed, " + atOff.ToString("0.0000") + " s" + (same ? "" : ", cars or upright not the same"));
+		Check(stable, "readings repack", where + ": the readings read back and written again weren't the same bytes");
+		Check(packed.Length <= 61 * 20 + 40, "readings size", where + ": 61 readings went in " + packed.Length + " bytes (37 each before packing)");
+		Console.WriteLine("  " + where + ": 61 readings in " + packed.Length + " bytes; off by at most " + placeOff.ToString("0.0000") + " units, " + speedOff.ToString("0.0000") + " units/s");
 	}
 }

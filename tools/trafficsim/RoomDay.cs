@@ -26,6 +26,9 @@ internal static partial class Program
 		private readonly List<(double at, long seq, ulong from, ulong to, byte[] data)> queue = new List<(double, long, ulong, ulong, byte[])>();
 		private readonly Dictionary<(ulong, ulong), double> last = new Dictionary<(ulong, ulong), double>();
 		internal long Bytes, Messages;
+		/// <summary>Bytes by message kind (the third byte), to the host and from it.</summary>
+		internal readonly long[] ToHostBytes = new long[16], FromHostBytes = new long[16];
+		internal ulong HostId;
 		internal int Largest;
 
 		internal PretendNet(int seed)
@@ -58,6 +61,18 @@ internal static partial class Program
 			queue.Add((at, seq++, from, to, data));
 			Bytes += data.Length;
 			Messages++;
+			if (data.Length > 2)
+			{
+				int kind = data[2] == 5 && data.Length > 3 ? 15 : data[2] & 15;
+				if (to == HostId)
+				{
+					ToHostBytes[kind] += data.Length;
+				}
+				else if (from == HostId)
+				{
+					FromHostBytes[kind] += data.Length;
+				}
+			}
 			Largest = Math.Max(Largest, data.Length);
 		}
 
@@ -160,6 +175,7 @@ internal static partial class Program
 			all.Add(m);
 		}
 		RoomMachine host = all[0], staller = all[1], helloLate = all[2], late = all[3], leaver = all[4];
+		net.HostId = host.Id;
 		foreach (RoomMachine m in all)
 		{
 			RoomMachine me = m;
@@ -378,6 +394,12 @@ internal static partial class Program
 			+ hitsSent + " hits on stand-ins sent (" + hitsCame + " came, " + hitsAstray + " astray); "
 			+ host.Room.Bundles + " bundles, " + host.Room.StatesSent + " states sent, " + host.Room.BundlesResent + " bundles sent again, "
 			+ net.Messages + " messages (" + (net.Bytes / 1024) + " KB, the largest " + net.Largest + " bytes), " + host.Room.PiecesSent + " pieces from the host");
+		// Bytes a second per machine, by kind (inputs, bundles, states, the rest), to the host and from it (the latter to each of 4).
+		double secs = minutes * 60.0;
+		string Rate(long b, int per) => (b / secs / per).ToString("0") + " B/s";
+		long[] th = net.ToHostBytes, fh = net.FromHostBytes;
+		Console.WriteLine("  " + where + ": a machine to the host: inputs " + Rate(th[1], 4) + ", states " + Rate(th[6], 4) + ", pieces " + Rate(th[15], 4)
+			+ "; the host to a machine: bundles " + Rate(fh[2], 4) + ", states " + Rate(fh[6], 4) + ", pieces " + Rate(fh[15], 4) + ", whole states " + Rate(fh[4], 4));
 	}
 
 	/// <summary>
@@ -531,6 +553,10 @@ internal static partial class Program
 					continue;
 				}
 				l.Mi.Pose(c, out double x, out double z, out double hx, out double hz);
+				if (!l.OtherPlayerWithin(x, z, TrafficRoom.StatesNear))
+				{
+					continue;
+				}
 				double v = l.Mi.Agents[c].V;
 				states.Add(new TrafficRoom.State { Car = c, X = (float)x, Z = (float)z, Qw = 1f, Vx = (float)(hx * v), Vz = (float)(hz * v), Health = 100f, Flags = TrafficRoom.FlagAlive, Stamp = race });
 			}

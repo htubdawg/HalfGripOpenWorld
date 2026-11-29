@@ -31,7 +31,7 @@ namespace HalfGripOpenWorld
 		internal const byte Tag = 0x7B;
 
 		/// <summary>The messages' layout. Raise it with any change to what they carry.</summary>
-		internal const byte Version = 2;
+		internal const byte Version = 3;
 
 		/// <summary>The most bytes in one reliable message (HalfGripTools' limit, as the old room's) and one unreliable (its <c>Net.MaxUnreliable</c> is 1100).</summary>
 		internal const int MostReliable = 3800, MostUnreliable = 1100;
@@ -42,8 +42,20 @@ namespace HalfGripOpenWorld
 		/// <summary>How many past bundles the host keeps for a machine catching up (steps: a minute of the race).</summary>
 		internal const int KeepSteps = 240;
 
-		/// <summary>How often a machine sends its inputs with no change to send (seconds of its own clock): twice a step.</summary>
+		/// <summary>
+		/// How often a machine sends its inputs with no change to send (seconds of its own clock): twice a step, so its player's place is in
+		/// every bundle. Its physics cars' readings go once a bundle come from the host (<see cref="readsDue"/>; only the newest counts).
+		/// </summary>
 		internal const double SendEvery = Meso.Step * 0.5;
+
+		/// <summary>A machine draws a stand-in of a car within this of its player (units, past the physics cars' reach).</summary>
+		internal const double StandInNear = 500.0;
+
+		/// <summary>
+		/// A body's states go out only while another player is within this of it (units): past <see cref="StandInNear"/>, with room for that
+		/// player coming on between steps. Most bodies are near only their own driver's player, so most states went to nobody.
+		/// </summary>
+		internal const double StatesNear = StandInNear + 100.0;
 
 		private enum Msg : byte
 		{
@@ -97,6 +109,11 @@ namespace HalfGripOpenWorld
 		private readonly Dictionary<long, (TrafficLive.Bundle b, bool hasHash, ulong hash)> bundles = new Dictionary<long, (TrafficLive.Bundle, bool, ulong)>();
 		private bool awaitingState;
 		private double lastSent = double.NegativeInfinity;
+		/// <summary>
+		/// Another machine: its readings may go with its next inputs (a bundle has come since they last went, so the host has closed one: those
+		/// sent before are in it or wait for the next). Once a step, not twice, but never a step without.
+		/// </summary>
+		private bool readsDue = true;
 
 		/// <summary>Pieces of messages being put back together, by sender and message.</summary>
 		private readonly Dictionary<(ulong from, int id), byte[][]> pieces = new Dictionary<(ulong, int), byte[][]>();
@@ -195,7 +212,13 @@ namespace HalfGripOpenWorld
 				return;
 			}
 			lastSent = now;
-			TrafficLive.Inputs o = live.TakeOutgoing();
+			// The readings with any change (a give-back goes with its car's last reading, as before), else once a bundle.
+			bool reads = (readsDue || live.ChangesQueued > 0) && live.ReadsQueued;
+			if (reads)
+			{
+				readsDue = false;
+			}
+			TrafficLive.Inputs o = live.TakeOutgoing(reads);
 			using (MemoryStream m = new MemoryStream(256))
 			using (BinaryWriter w = new BinaryWriter(m))
 			{
@@ -451,6 +474,7 @@ namespace HalfGripOpenWorld
 								{
 									bundles[b.Step] = (b, hasHash, hash);
 								}
+								readsDue = true;
 							}
 							return;
 						case Msg.State:
@@ -611,6 +635,27 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		/// <summary>One machine's inputs as bytes and back (trafficsim: their size and what packing loses).</summary>
+		internal static byte[] InputsBytes(TrafficLive.Inputs i)
+		{
+			using (MemoryStream m = new MemoryStream(256))
+			using (BinaryWriter w = new BinaryWriter(m))
+			{
+				WriteInputs(w, i);
+				w.Flush();
+				return m.ToArray();
+			}
+		}
+
+		internal static TrafficLive.Inputs InputsOf(byte[] data)
+		{
+			using (MemoryStream m = new MemoryStream(data))
+			using (BinaryReader r = new BinaryReader(m))
+			{
+				return ReadInputs(r);
+			}
+		}
+
 		private static void WriteInputs(BinaryWriter w, TrafficLive.Inputs i)
 		{
 			w.Write(i.From);
@@ -658,10 +703,14 @@ namespace HalfGripOpenWorld
 				}
 			}
 			w.Write((ushort)i.Reads.Count);
-			foreach (TrafficLive.CarRead r in i.Reads)
+			if (i.Reads.Count > 0)
 			{
-				w.Write(r.Car);
-				WriteReading(w, r.R);
+				double at0 = i.Reads[0].R.At;
+				w.Write(at0);
+				foreach (TrafficLive.CarRead r in i.Reads)
+				{
+					WritePacked(w, r.Car, r.R, i.HasPlayer, i.PX, i.PZ, at0);
+				}
 			}
 		}
 
@@ -718,9 +767,13 @@ namespace HalfGripOpenWorld
 				i.Changes.Add(c);
 			}
 			n = r.ReadUInt16();
-			for (int k = 0; k < n; k++)
+			if (n > 0)
 			{
-				i.Reads.Add(new TrafficLive.CarRead { Car = r.ReadInt32(), R = ReadReading(r) });
+				double at0 = r.ReadDouble();
+				for (int k = 0; k < n; k++)
+				{
+					i.Reads.Add(ReadPacked(r, i.HasPlayer, i.PX, i.PZ, at0));
+				}
 			}
 			return i;
 		}
@@ -757,6 +810,96 @@ namespace HalfGripOpenWorld
 		private static Micro.Reading ReadReading(BinaryReader r)
 		{
 			return new Micro.Reading { X = r.ReadSingle(), Z = r.ReadSingle(), Hx = r.ReadSingle(), Hz = r.ReadSingle(), Vx = r.ReadSingle(), Vz = r.ReadSingle(), At = r.ReadDouble(), Upright = r.ReadBoolean() };
+		}
+
+		/// <summary>A packed reading's place: to this of a unit from its machine's player (in a short, so within 512 units of it; else as floats).</summary>
+		private const double PlaceStep = 1.0 / 64.0;
+		/// <summary>Its velocity to this of a unit a second (in a short: up to 327 units a second) and its heading's parts to this.</summary>
+		private const double SpeedStep = 0.01, HeadStep = 1.0 / 32767.0;
+		private const byte PackedUpright = 1, PackedFar = 2;
+
+		/// <summary>
+		/// A physics car's reading in about 17 bytes instead of 37 (the readings are most of what a machine sends the host): the car as a
+		/// varint, its place as offsets from the machine's player, its heading and velocity in shorts, its time from the message's first.
+		/// Lossy, but every machine applies the bundle as read back from the bytes (the host too), so all apply the same numbers.
+		/// </summary>
+		private static void WritePacked(BinaryWriter w, int car, Micro.Reading g, bool hasPlayer, double px, double pz, double at0)
+		{
+			WriteVar(w, car);
+			double ox = hasPlayer ? Math.Round(((float)g.X - (float)px) / PlaceStep) : double.NaN, oz = hasPlayer ? Math.Round(((float)g.Z - (float)pz) / PlaceStep) : double.NaN;
+			bool far = !(Math.Abs(ox) <= short.MaxValue && Math.Abs(oz) <= short.MaxValue);
+			w.Write((byte)((g.Upright ? PackedUpright : 0) | (far ? PackedFar : 0)));
+			if (far)
+			{
+				w.Write((float)g.X);
+				w.Write((float)g.Z);
+			}
+			else
+			{
+				w.Write((short)ox);
+				w.Write((short)oz);
+			}
+			w.Write(Short(g.Hx / HeadStep));
+			w.Write(Short(g.Hz / HeadStep));
+			w.Write(Short(g.Vx / SpeedStep));
+			w.Write(Short(g.Vz / SpeedStep));
+			w.Write((float)(g.At - at0));
+		}
+
+		private static TrafficLive.CarRead ReadPacked(BinaryReader r, bool hasPlayer, double px, double pz, double at0)
+		{
+			int car = ReadVar(r);
+			byte f = r.ReadByte();
+			Micro.Reading g = new Micro.Reading { Upright = (f & PackedUpright) != 0 };
+			if ((f & PackedFar) != 0)
+			{
+				g.X = r.ReadSingle();
+				g.Z = r.ReadSingle();
+			}
+			else
+			{
+				// Written from the player's place as a float (as the bundle carries it), so the host's and the others' sums agree.
+				g.X = (float)px + r.ReadInt16() * PlaceStep;
+				g.Z = (float)pz + r.ReadInt16() * PlaceStep;
+			}
+			g.Hx = r.ReadInt16() * HeadStep;
+			g.Hz = r.ReadInt16() * HeadStep;
+			g.Vx = r.ReadInt16() * SpeedStep;
+			g.Vz = r.ReadInt16() * SpeedStep;
+			g.At = at0 + r.ReadSingle();
+			return new TrafficLive.CarRead { Car = car, R = g };
+		}
+
+		private static short Short(double v)
+		{
+			v = Math.Round(v);
+			return (short)(v > short.MaxValue ? short.MaxValue : v < short.MinValue ? short.MinValue : v);
+		}
+
+		private static void WriteVar(BinaryWriter w, int v)
+		{
+			uint u = (uint)v;
+			while (u >= 0x80)
+			{
+				w.Write((byte)(u | 0x80));
+				u >>= 7;
+			}
+			w.Write((byte)u);
+		}
+
+		private static int ReadVar(BinaryReader r)
+		{
+			uint u = 0;
+			for (int shift = 0; shift < 35; shift += 7)
+			{
+				byte b = r.ReadByte();
+				u |= (uint)(b & 0x7F) << shift;
+				if ((b & 0x80) == 0)
+				{
+					return (int)u;
+				}
+			}
+			throw new InvalidDataException("TrafficRoom: a bad number");
 		}
 
 		// ---- the bodies' states (unreliable): stand-ins ----------------------------------------------------------------------

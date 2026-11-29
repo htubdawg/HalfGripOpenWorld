@@ -402,6 +402,22 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>
+		/// Whether another machine's player of the step last applied is within <paramref name="reach"/> of (<paramref name="x"/>,
+		/// <paramref name="z"/>): a body's states go out only then (no machine past it draws a stand-in of it). False alone.
+		/// </summary>
+		internal bool OtherPlayerWithin(double x, double z, double reach)
+		{
+			foreach (Inputs m in stepIn)
+			{
+				if (m.From != Local && m.HasPlayer && (m.PX - x) * (m.PX - x) + (m.PZ - z) * (m.PZ - z) <= reach * reach)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/// <summary>
 		/// For car <paramref name="i"/>, which this machine drives, at (<paramref name="x"/>, <paramref name="z"/>): the machine to hand its body to
 		/// (0: keep it). Another player within <see cref="HandReach"/> of it when this one is past it, or one under half as far when this one is
 		/// more than <see cref="HandClose"/> away (the old room's rule): loose, so a car isn't handed back and forth (hits don't need the hitter
@@ -440,16 +456,23 @@ namespace HalfGripOpenWorld
 		/// This machine's inputs for the next step, the queue emptied into them: alone, the step's bundle; in a room, what is sent to the host.
 		/// The changes stay pending here (<see cref="Taking"/> and the rest) until a bundle brings them back.
 		/// </summary>
-		internal Inputs TakeOutgoing()
+		/// <param name="reads">With the physics cars' readings (else they wait for the next: a room sends them once a bundle, only the newest counts).</param>
+		internal Inputs TakeOutgoing(bool reads = true)
 		{
 			Inputs o = new Inputs { From = Local, HasPlayer = HasPlayer, PX = PlayerX, PZ = PlayerZ, HasBody = HasBody, Body = PlayerBody };
 			o.Others.AddRange(OtherBodies);
 			o.Changes.AddRange(inputs);
-			o.Reads.AddRange(readsIn);
 			inputs.Clear();
-			readsIn.Clear();
+			if (reads)
+			{
+				o.Reads.AddRange(readsIn);
+				readsIn.Clear();
+			}
 			return o;
 		}
+
+		/// <summary>Whether physics cars' readings wait to be sent.</summary>
+		internal bool ReadsQueued => readsIn.Count > 0;
 
 		/// <summary>The players and bodies the micro's drivers see this step, from the bundle applied (every machine's).</summary>
 		private void MoveFromInputs(Micro mi)

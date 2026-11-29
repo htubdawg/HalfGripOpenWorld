@@ -30,7 +30,7 @@ namespace HalfGripOpenWorld
 		private const int MostStandIns = 16;
 
 		/// <summary>A stand-in is made for a car within this of the player (units, past the physics cars' reach); dropped past <see cref="LooseGone"/>.</summary>
-		private const double StandInNear = 500.0;
+		internal const double StandInNear = TrafficRoom.StandInNear;
 
 		/// <summary>A stand-in of a car in its day with no state for this long (seconds) goes back to being drawn from the simulation.</summary>
 		private const double StandInStale = 2.0;
@@ -112,7 +112,8 @@ namespace HalfGripOpenWorld
 
 		/// <summary>
 		/// In a room, each frame after the step: this machine's bodies' states sent (every <see cref="StatesEvery"/>): the cars it drives, holds
-		/// still or has lying loose (not those driving their way out of a spot or into one: every machine draws those alike from the simulation).
+		/// still or has lying loose (not those driving their way out of a spot or into one: every machine draws those alike from the simulation),
+		/// those within <see cref="TrafficRoom.StatesNear"/> of another player.
 		/// </summary>
 		private void SendBodies()
 		{
@@ -153,6 +154,10 @@ namespace HalfGripOpenWorld
 			}
 			Vector3 p = b.Rb.position;
 			Origin.World(p, out double x, out double z);
+			if (!live.OtherPlayerWithin(x, z, TrafficRoom.StatesNear))
+			{
+				return;
+			}
 			Quaternion q = b.Rb.rotation;
 			Vector3 v = b.Rb.isKinematic ? Vector3.zero : b.Rb.linearVelocity;
 			outStates.Add(new TrafficRoom.State
