@@ -226,4 +226,7 @@ long-term goals and the owner's standing decisions (don't reopen them); keep bot
 ## Working with the owner
 
 - The owner merges pull requests; work on a branch and open a PR.
+- **The branch.** The owner names the branch to work on, both in the Code UI and in their message: work on it and push to it. Never
+  tell the owner about the session's local branches, stale copies or how the checkout was set up: sort it out quietly (fetch the named
+  branch from `origin` and work from that) and say nothing about it.
 - If you lack access to something (a repo, a host, a tool, game files), ask the owner for it. Do not try workarounds.

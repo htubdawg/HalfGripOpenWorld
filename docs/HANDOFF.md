@@ -11,8 +11,6 @@ Last written 2026-11-29.
 - **Branch: `traffic-rework-branch`** (the owner: stay on it). The traffic is being rebuilt from scratch: **read
   `docs/TRAFFIC_REWORK.md` first**. The old traffic is on `traffic-test-branch` (kept, not to be worked on, but **read it for what it
   already solved**). `traffic-rework-vanish` holds a tried-and-dropped kerb reroute; what was worth keeping is on this branch; it can go.
-  (In this cloud session the local `traffic-rework-branch` was a stale copy of unrelated history: work was done on a branch at
-  `origin/traffic-rework-branch` and pushed there.)
 - Phases 0 to 5 built; phase 6 (rooms): `TrafficState`, the inputs queued, `TrafficRoom` (lockstep), and now **physics cars in a room**.
 - **The owner can't test with a second machine for now**: work on rooms is checked in trafficsim only. Everything room-only is off alone
   (`room` is null unless `EventLink.InRoom`); keep it that way so item 77 alone stays the guard.
