@@ -14,7 +14,7 @@ Last written 2026-11-29.
 - Phases 0 to 5 built; phase 6 (rooms): `TrafficState`, the inputs queued, `TrafficRoom` (lockstep), and now **physics cars in a room**.
 - Rooms have passed a real two-machine test (item 78). Everything room-only is off alone
   (`room` is null unless `EventLink.InRoom`); keep it that way so item 77 alone stays the guard.
-- **This session: physics cars in a room** (the old room's rules, `traffic-test-branch`'s `TrafficRoom.cs` and `TrafficShared.cs`).
+- **Physics cars in a room** (the session before) (the old room's rules, `traffic-test-branch`'s `TrafficRoom.cs` and `TrafficShared.cs`).
   - `TrafficInputs` (pure, part of the simulation): `Input.Hand` (the driver hands a body to machine `Who`: applied only if it still
     drives it and `Who` has a player in the step; `HandBody`, `Handing`); `Giving` (a give-back pending); `NearestMachine`,
     `NearestHere` (from the applied bundle's players: the same on every machine), `HandTo` (another player within 300 when this one is
