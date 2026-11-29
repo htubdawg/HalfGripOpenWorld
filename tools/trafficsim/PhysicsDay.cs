@@ -101,7 +101,7 @@ internal static partial class Program
 			// The bodies read before the simulation steps (as TrafficPhysics does in its Update), the wreck given as a body in the road.
 			foreach (StandIn b in bodies.Values)
 			{
-				mi.Read(b.Car, ReadingOf(b, now));
+				live.Read(b.Car, ReadingOf(b, now));
 			}
 			live.OtherBodies.Clear();
 			if (wreck != null)
@@ -117,7 +117,14 @@ internal static partial class Program
 				double pd = Math.Sqrt((b.X - w.SX) * (b.X - w.SX) + (b.Z - w.SZ) * (b.Z - w.SZ));
 				bool jump = false;
 				int n = a != null ? mi.WayAhead(b.Car, 4.0, xs, zs, out jump) : 0;
-				if (a == null || !a.Driven)
+				if (live.Losing(b.Car))
+				{
+					// Wrecked: out of the day at the next step.
+					drop.Add(b.Car);
+					continue;
+				}
+				// A take waiting for the step (TrafficInputs) is driven as if taken, as TrafficPhysics does.
+				if (a == null || !(a.Driven || live.Taking(b.Car)))
 				{
 					drop.Add(b.Car);
 					if (b.Upright && live.M.Cars[b.Car].Mode == Meso.Mode.Parked && (live.PulledUp(b.Car) || live.Manoeuvring(b.Car)))
@@ -129,7 +136,7 @@ internal static partial class Program
 				}
 				if ((pd > far && b.Car != shoved && b.Car != rolled) || jump)
 				{
-					mi.GiveBody(b.Car, b.X, b.Z);
+					live.GiveBody(b.Car, b.X, b.Z);
 					drop.Add(b.Car);
 					continue;
 				}
@@ -175,8 +182,9 @@ internal static partial class Program
 					wayDrop.Add(b.Car);
 					Micro.Agent a = mi.Agents[b.Car];
 					StandIn sb = new StandIn { Car = b.Car, X = b.X, Z = b.Z, Hx = b.Hx, Hz = b.Hz, V = 0.0 };
-					if (!b.Into && a != null && !a.Driven && live.M.Cars[b.Car].Mode == Meso.Mode.Driving && mi.TakeBody(b.Car, ReadingOf(sb, now)))
+					if (!b.Into && a != null && !a.Driven && live.M.Cars[b.Car].Mode == Meso.Mode.Driving)
 					{
+						live.TakeBody(b.Car, ReadingOf(sb, now));
 						bodies[b.Car] = sb;
 						wayOuts++;
 					}
@@ -231,7 +239,7 @@ internal static partial class Program
 				foreach (int c in mi.Active)
 				{
 					Micro.Agent a = mi.Agents[c];
-					if (a.Driven || (a.Conn >= 0 && Lanes.Connectors[a.Conn].Turn == Lanes.Jump) || a.HoldUntil > mi.T || live.Manoeuvring(c))
+					if (a.Driven || bodies.ContainsKey(c) || live.Taking(c) || (a.Conn >= 0 && Lanes.Connectors[a.Conn].Turn == Lanes.Jump) || a.HoldUntil > mi.T || live.Manoeuvring(c))
 					{
 						continue;
 					}
@@ -274,11 +282,9 @@ internal static partial class Program
 					}
 					live.Pose(c, now, out double x, out double z, out double hx, out double hz, out double _);
 					StandIn b = new StandIn { Car = c, X = x, Z = z, Hx = hx, Hz = hz, V = mi.Agents[c].V, A = mi.Agents[c].A };
-					if (mi.TakeBody(c, ReadingOf(b, now)))
-					{
-						bodies[c] = b;
-						taken++;
-					}
+					live.TakeBody(c, ReadingOf(b, now));
+					bodies[c] = b;
+					taken++;
 				}
 			}
 			// The shove: the nearest moving body pushed 25 units sideways and turned across the road.
@@ -344,7 +350,7 @@ internal static partial class Program
 					{
 						wreck = b;
 						wreckAt = race;
-						mi.LoseCar(b.Car);
+						live.LoseMicro(b.Car);
 						break;
 					}
 				}

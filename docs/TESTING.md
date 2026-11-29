@@ -213,3 +213,12 @@ owner has reported on it.
    - Send `LogOutput.log`: the line `Traffic: the cars at rest on their springs (...)` early in the race gives the numbers (no warning
      beside it), and with `VerboseLog` `Traffic: body model N stands ... (worked out: ...)` compares the measured height with the
      worked-out one (on tarmac they should agree to about a hundredth).
+77. The traffic's changes from the game queued (`traffic-rework-branch`, not released; alone only). Nothing should look different: every
+   change the game makes to the traffic (a car made a physics car or let go, knocked out of its day, held still, let go by its body, a
+   way's clock held back, the debug skip) now waits for the simulation's next step, at most a quarter of a second, as a room will need.
+   - Drive through busy traffic: the nearest cars still become physics cars and go back to being drawn with no flicker, no car drawn
+     twice, none vanishing at the swap.
+   - Hit parked cars, cars pulling in or out and moving cars (as items 74 and 75): a knocked parked car still drives off when its day
+     says, a wreck still lies in the road with the cars stopping behind it.
+   - The weather's debug skip forward: the traffic still follows it.
+   - Send `LogOutput.log` (no `The traffic stopped` warning).

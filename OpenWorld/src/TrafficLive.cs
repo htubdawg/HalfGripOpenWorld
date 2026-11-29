@@ -14,7 +14,7 @@ namespace HalfGripOpenWorld
 	/// steps, the drawing every frame. Nothing is recorded ahead: a car held up is simply late. No Unity types (the game's side is
 	/// <see cref="TrafficCars"/>).</para>
 	/// </summary>
-	internal sealed class TrafficLive
+	internal sealed partial class TrafficLive
 	{
 		/// <summary>What a car is doing in a pose: not drawn (beyond the map, in a tunnel, between plans), driving, or parked.</summary>
 		internal const byte None = 0, Driving = 1, Parked = 2;
@@ -222,7 +222,7 @@ namespace HalfGripOpenWorld
 		/// the next frames (<see cref="MostSteps"/> a frame: 5 minutes take about a second). The lights' clock is moved back as far, so the
 		/// meso's and micro's lights stay the drawn ones (which run on the race's clock). Only forward: a simulation can't go back.
 		/// </summary>
-		internal void SkipAhead(double seconds)
+		private void DoSkip(double seconds)
 		{
 			if (seconds <= 0.0)
 			{
@@ -242,6 +242,8 @@ namespace HalfGripOpenWorld
 			int steps = 0;
 			while (M.Now + Meso.Step <= now + 1e-9 && steps < MostSteps)
 			{
+				// The game's changes since the last step, in the order it made them (TrafficInputs).
+				ApplyInputs();
 				double dayEnd = (DayIndex + 1) * Traffic.DaySeconds;
 				if (nextDay == null && M.Now >= dayEnd - PlanAhead - 1e-9)
 				{
@@ -913,7 +915,7 @@ namespace HalfGripOpenWorld
 		/// Holds car <paramref name="i"/> still where it is drawn (<paramref name="on"/>), or lets it go on: a parked car, or one driving out of
 		/// its spot or into it, made a loose car by the contact physics stands as its body does until the player has gone (<see cref="frozen"/>).
 		/// </summary>
-		internal void Freeze(int i, bool on, double now = double.NaN)
+		private void DoFreeze(int i, bool on, double now)
 		{
 			if (frozen[i] == on)
 			{
@@ -970,7 +972,7 @@ namespace HalfGripOpenWorld
 		/// <summary>Whether car <paramref name="i"/> is held still (<see cref="Freeze"/>).</summary>
 		internal bool Frozen(int i)
 		{
-			return frozen[i];
+			return pendFreeze != null && pendFreeze[i] != 0 ? pendFreeze[i] > 0 : frozen[i];
 		}
 
 		/// <summary>
@@ -979,7 +981,7 @@ namespace HalfGripOpenWorld
 		/// </summary>
 		internal bool DueOut(int i)
 		{
-			if (!frozen[i])
+			if (!frozen[i] || !Frozen(i))
 			{
 				return false;
 			}
@@ -996,7 +998,7 @@ namespace HalfGripOpenWorld
 		/// the player watches): a car on its way out drops its drawn way and its hold in the lane; a parked one sets off with the meso as any
 		/// other, onto the lane where the meso has it, with no way out drawn and no hold (<see cref="ByBody"/>). The game takes its body there.
 		/// </summary>
-		internal void LetGoByBody(int i)
+		private void DoLetGoByBody(int i)
 		{
 			byBody[i] = true;
 			if (man[i] != null && !manIn[i])
@@ -1010,7 +1012,7 @@ namespace HalfGripOpenWorld
 			}
 			planned.Remove(i);
 			asked.Remove(i);
-			Freeze(i, false);
+			DoFreeze(i, false, double.NaN);
 		}
 
 		/// <summary>Whether car <paramref name="i"/> was let go to drive off by its body (<see cref="LetGoByBody"/>) and its body isn't taken yet.</summary>
@@ -1020,7 +1022,7 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>Car <paramref name="i"/>'s body taken (or given up): it drives as every other car from here.</summary>
-		internal void TookBody(int i)
+		private void DoTookBody(int i)
 		{
 			byBody[i] = false;
 		}
@@ -1056,9 +1058,9 @@ namespace HalfGripOpenWorld
 		/// Car <paramref name="i"/> leaves the day from wherever it is (the contact physics: knocked as a loose car, its body is the car from now
 		/// on): out of the micro or its queue, or out of its spot (given back); its way dropped. Its household goes without it.
 		/// </summary>
-		internal void LoseCar(int i)
+		private void DoLoseCar(int i)
 		{
-			Freeze(i, false);
+			DoFreeze(i, false, double.NaN);
 			byBody[i] = false;
 			if (Mi.Agents[i] != null)
 			{
@@ -1095,7 +1097,7 @@ namespace HalfGripOpenWorld
 		internal Manoeuvre WayOf(int i, double at, out double t, out bool into)
 		{
 			Manoeuvre m = man[i];
-			t = m != null ? at - manSince[i] : 0.0;
+			t = m != null ? at - manSince[i] - (pendWind != null ? pendWind[i] : 0.0) : 0.0;
 			into = m != null && manIn[i];
 			return m;
 		}
@@ -1104,7 +1106,7 @@ namespace HalfGripOpenWorld
 		/// Car <paramref name="i"/>'s way's clock held back <paramref name="seconds"/> (a physics car driving it is behind where the clock has it:
 		/// held up, or slower than the plan), and with it the micro's hold in the lane for a way out and the body the drivers see.
 		/// </summary>
-		internal void WindBack(int i, double seconds)
+		private void DoWindBack(int i, double seconds)
 		{
 			if (man[i] == null || seconds <= 0.0)
 			{
@@ -1300,7 +1302,12 @@ namespace HalfGripOpenWorld
 		/// </summary>
 		internal byte Pose(int i, double now, out double x, out double z, out double hx, out double hz, out double y)
 		{
-			byte k = k1[i];
+			if (pendFreeze != null && pendFreeze[i] > 0 && !double.IsNaN(pendFreezeAt[i]))
+			{
+				// Held from the call (applied at the next step): drawn where it was then.
+				now = Math.Min(now, pendFreezeAt[i]);
+			}
+			byte k = Losing(i) ? None : k1[i];
 			x = x1[i];
 			z = z1[i];
 			hx = hx1[i];

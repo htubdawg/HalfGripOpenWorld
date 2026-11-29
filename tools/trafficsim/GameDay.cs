@@ -841,7 +841,7 @@ internal static partial class Program
 			live.Advance(live.DayAt(race));
 			foreach (int c in lost)
 			{
-				if (c >= 0 && (live.M.Cars[c].Mode != Meso.Mode.Gone || live.Pose(c, live.DayAt(race), out double _, out double _, out double _, out double _, out double _) != TrafficLive.None))
+				if (c >= 0 && !live.Losing(c) && (live.M.Cars[c].Mode != Meso.Mode.Gone || live.Pose(c, live.DayAt(race), out double _, out double _, out double _, out double _, out double _) != TrafficLive.None))
 				{
 					drawnAgain++;
 				}
@@ -922,7 +922,7 @@ internal static partial class Program
 			double now = live.DayAt(race);
 			if (took >= 0.0)
 			{
-				live.Mi.Read(car, ReadingOf(b, now));
+				live.Read(car, ReadingOf(b, now));
 			}
 			live.Advance(now);
 			drawnWay |= live.Manoeuvring(car);
@@ -935,15 +935,13 @@ internal static partial class Program
 			{
 				if (a != null && !a.Driven && live.M.Cars[car].Mode == Meso.Mode.Driving && live.ByBody(car))
 				{
-					if (live.Mi.TakeBody(car, ReadingOf(b, now), true))
-					{
-						live.TookBody(car);
-						took = race;
-					}
+					live.TakeBody(car, ReadingOf(b, now), true);
+					live.TookBody(car);
+					took = race;
 				}
 				continue;
 			}
-			if (a == null || !a.Driven)
+			if (a == null || !(a.Driven || live.Taking(car)))
 			{
 				break;
 			}
@@ -970,7 +968,7 @@ internal static partial class Program
 		Check(back >= 0.0 && back - from < 60.0, "game bybody", where + ": a knocked car's body never found its way back to its line within a minute (car " + car + ", " + live.M.Cars[car].Mode + ")");
 		if (live.Mi.Agents[car] != null && live.Mi.Agents[car].Driven)
 		{
-			live.Mi.GiveBody(car, b.X, b.Z);
+			live.GiveBody(car, b.X, b.Z);
 		}
 	}
 }

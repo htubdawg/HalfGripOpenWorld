@@ -161,7 +161,7 @@ namespace HalfGripOpenWorld
 			{
 				if (kv.Value != null)
 				{
-					live.Mi.Read(kv.Key, kv.Value.Reading(now - Meso.Step));
+					live.Read(kv.Key, kv.Value.Reading(now - Meso.Step));
 				}
 			}
 		}
@@ -184,16 +184,17 @@ namespace HalfGripOpenWorld
 				{
 					// Its body was destroyed under it: the car can't drive on without one.
 					letGo.Add(c);
-					if (live.Mi.Agents[c] != null && live.Mi.Agents[c].Driven)
+					if (live.Mi.Agents[c] != null && (live.Mi.Agents[c].Driven || live.Taking(c)))
 					{
-						live.Mi.LoseCar(c);
+						live.LoseMicro(c);
 					}
 					continue;
 				}
 				Micro.Agent a = live.Mi.Agents[c];
 				Meso.Vehicle v = live.M.Cars[c];
 				Origin.World(b.Rb.position, out double x, out double z);
-				if (a == null || !a.Driven)
+				// A take waiting for the step (TrafficInputs): driven as if taken until the step says.
+				if (a == null || !(a.Driven || live.Taking(c)))
 				{
 					letGo.Add(c);
 					if (v.Mode == Meso.Mode.Gone)
@@ -236,7 +237,7 @@ namespace HalfGripOpenWorld
 						looseBack++;
 						Mod.Info("Traffic: contact car " + c + " back as it was (untouched)");
 					}
-					live.Mi.GiveBody(c, x, z);
+					live.GiveBody(c, x, z);
 					HandBack(c, b, x, z);
 					Release(b);
 					letGo.Add(c);
@@ -287,7 +288,7 @@ namespace HalfGripOpenWorld
 			foreach (int c in live.Mi.Active)
 			{
 				Micro.Agent a = live.Mi.Agents[c];
-				if (a.Driven || (a.Conn >= 0 && Lanes.Connectors[a.Conn].Turn == Lanes.Jump) || a.HoldUntil > live.Mi.T || live.Manoeuvring(c))
+				if (a.Driven || IsPhysical(c) || live.Taking(c) || (a.Conn >= 0 && Lanes.Connectors[a.Conn].Turn == Lanes.Jump) || a.HoldUntil > live.Mi.T || live.Manoeuvring(c))
 				{
 					continue;
 				}
@@ -346,11 +347,8 @@ namespace HalfGripOpenWorld
 				int n = live.Mi.WayAhead(c, 4.0, b.WayX, b.WayZ, out bool _);
 				b.Ways = n;
 				b.Want = (float)a.A;
-				if (!live.Mi.TakeBody(c, b.Reading(now - Meso.Step)))
-				{
-					Release(b);
-					continue;
-				}
+				// Taken at the next step; if the car has left the micro by then, the body is let go as one whose car parked.
+				live.TakeBody(c, b.Reading(now - Meso.Step));
 				v.Go.SetActive(false);
 				if (v.Light != null)
 				{
@@ -457,9 +455,10 @@ namespace HalfGripOpenWorld
 					}
 					wayDone.Add(c);
 					Micro.Agent a = live.Mi.Agents[c];
-					if (!b.WayIn && a != null && !a.Driven && live.M.Cars[c].Mode == Meso.Mode.Driving && live.Mi.TakeBody(c, b.Reading(now - Meso.Step)))
+					if (!b.WayIn && a != null && !a.Driven && live.M.Cars[c].Mode == Meso.Mode.Driving)
 					{
-						// Out on the lane: an ordinary physics car from here.
+						// Out on the lane: an ordinary physics car from here (taken at the next step).
+						live.TakeBody(c, b.Reading(now - Meso.Step));
 						b.EndWay();
 						b.Ways = live.Mi.WayAhead(c, 4.0, b.WayX, b.WayZ, out bool _);
 						b.Want = (float)a.A;
@@ -606,9 +605,9 @@ namespace HalfGripOpenWorld
 		/// <summary>A body wrecked (its health gone): out of the day at once.</summary>
 		internal void Wrecked(TrafficBody b)
 		{
-			if (live != null && b.Car >= 0 && bodies.TryGetValue(b.Car, out TrafficBody mine) && mine == b && live.Mi.Agents[b.Car] != null)
+			if (live != null && b.Car >= 0 && bodies.TryGetValue(b.Car, out TrafficBody mine) && mine == b && live.Mi.Agents[b.Car] != null && !live.Losing(b.Car))
 			{
-				live.Mi.LoseCar(b.Car);
+				live.LoseMicro(b.Car);
 			}
 		}
 
@@ -625,7 +624,7 @@ namespace HalfGripOpenWorld
 				Origin.World(b.Rb.position, out double x, out double z);
 				if (live != null)
 				{
-					live.Mi.GiveBody(kv.Key, x, z);
+					live.GiveBody(kv.Key, x, z);
 				}
 				HandBack(kv.Key, b, x, z);
 				Release(b);
@@ -781,10 +780,7 @@ namespace HalfGripOpenWorld
 			Meso.Vehicle v = live.M.Cars[c];
 			if (a != null && !a.Driven && v.Mode == Meso.Mode.Driving)
 			{
-				if (!live.Mi.TakeBody(c, b.Reading(now - Meso.Step), true))
-				{
-					return;
-				}
+				live.TakeBody(c, b.Reading(now - Meso.Step), true);
 				live.TookBody(c);
 				b.Drive();
 				b.Ways = live.Mi.WayAhead(c, 4.0, b.WayX, b.WayZ, out bool _);
@@ -913,11 +909,7 @@ namespace HalfGripOpenWorld
 				b.Begin(this, c, v.Root.forward * (float)a.V);
 				b.Contact = true;
 				b.Brake = true;
-				if (!live.Mi.TakeBody(c, b.Reading(now - Meso.Step)))
-				{
-					Release(b);
-					return false;
-				}
+				live.TakeBody(c, b.Reading(now - Meso.Step));
 				bodies[c] = b;
 			}
 			v.Go.SetActive(false);

@@ -735,10 +735,10 @@ namespace HalfGripOpenWorld
 					};
 					live.HasBody = true;
 				}
-				if (Sky.Skipped > live.Skip + 1e-3)
+				if (Sky.Skipped > live.SkipAsked + 1e-3)
 				{
 					// The weather's debug skip forward: the traffic follows it (not back: shifted back, the sky is behind the traffic until it catches up).
-					live.SkipAhead(Sky.Skipped - live.Skip);
+					live.SkipAhead(Sky.Skipped - live.SkipAsked);
 				}
 				double now = live.DayAt(tm.TimeSinceRaceStart);
 				bool show = Mod.ShowTraffic.Value && car != null;

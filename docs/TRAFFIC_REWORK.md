@@ -345,8 +345,9 @@ network.
    old room's states, a late joiner given the whole state (§4 Rooms, revised 2026-11-28); `trafficsim` room checks.
    Begun 2026-11-28: the trig made exact everywhere (`DetMath.Atan2`, `Asin`, `Acos`), and the whole state saved and loaded
    (`TrafficState`; trafficsim's `TRAFFICSIM_STATE=only`: the loaded traffic byte for byte the saved one, and the two still the same
-   after ten minutes run side by side, also over the day's end). Next: the inputs as bundles (`TrafficLive` taking every change from
-   the game through one queue applied at a step), then `TrafficRoom` and its trafficsim check on pretend machines.
+   after ten minutes run side by side, also over the day's end). The inputs queued (2026-11-29, `TrafficInputs`): every change from the
+   game and the readings go through one queue applied at the start of a step, the game waiting for a take's result. Next: `TrafficRoom`
+   (the queue sent to the host, its bundles applied) and its trafficsim check on pretend machines.
 7. **Density and polish.** Full survey traffic, more through traffic on the highway (goal: ten times), lamps at night.
 
 Each phase updates `docs/HANDOFF.md`, `docs/PLAN.md`, CLAUDE.md's file table and the README.
