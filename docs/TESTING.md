@@ -222,16 +222,22 @@ owner has reported on it.
      says, a wreck still lies in the road with the cars stopping behind it.
    - The weather's debug skip forward: the traffic still follows it.
    - Send `LogOutput.log` (no `The traffic stopped` warning).
-78. The traffic in a room (`traffic-rework-branch`, not released). Needs two machines in a Multiplayer room, both on this build. Every
-   machine runs the same traffic from the room's host's bundles of each step's inputs (lockstep); alone nothing should look different
-   from item 77.
+78. The traffic in a room (`traffic-rework-branch`, not released). Needs two machines in a Multiplayer room, both on this build (the owner
+   has only one for now: item 77 alone covers what this build changes alone, which should be nothing). Every machine runs the same
+   traffic from the room's host's bundles of each step's inputs (lockstep); the player nearest a car drives it as a physics car and hands
+   it to another player once they are clearly nearer; the other machines draw it as a stand-in from its driver's states.
    - Alone first: drive through traffic, hit cars, use the debug skip. Nothing should look different from item 77.
    - Host and one other in a room, from the race's start: both should see the same cars in the same places (stand side by side at a
      light and compare who goes when). On the other machine the cars should move smoothly, no stutter every quarter second.
-   - Drive towards each other's cars: a car near both players becomes a physics car on one machine only; the other sees it moving
-     (it may look stiff: the stand-ins aren't drawn yet, so a car on its side or burning only looks so on its driver's machine).
+   - Drive towards each other's cars: a car near both players becomes a physics car on one machine only (the nearer player's); on the
+     other it moves smoothly about a fifth of a second behind. Knock one about on one machine: on the other it is knocked about too, on
+     its side if it is, smoking or burning if it is; shoot or ram a car the other machine drives: it smokes and wrecks on both.
+   - Drive away from a car the other player is near: it should carry on smoothly on both machines as it is handed over (the log says
+     `handed to ...` on one and `handed here by ...` on the other), never jump or vanish.
+   - A wreck or a car knocked out of its day on one machine lies where it is on the other too, until both players are well away.
    - Join a room mid-race (the other machine starts the race a minute or more after the host): the log says
      `Traffic: the room's host's traffic came (... KB, step ...)` then `loaded at step ...`; after a second or two its cars match the host's.
    - The player leaving: the cars it drove carry on, a car it held still sets off.
+   - With ShowCoords the overlay's `room:` part counts the stand-ins, the states come, cars handed in and out and hits sent and taken.
    - Send both machines' `LogOutput.log` (`Traffic: in a room, the host: ...` on the host, `run from the host's bundles` on the other; no
      `The traffic stopped` warning).

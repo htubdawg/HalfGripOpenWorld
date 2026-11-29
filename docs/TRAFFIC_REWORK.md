@@ -350,8 +350,13 @@ network.
    (2026-11-29): each step applies a bundle of every machine's inputs (alone this machine's queue; in a room the host's), who drives a
    body kept in the simulation (the first take in a step wins), the host applying its bundle as read back from the bytes, a hash every
    5 s, Hello and the state or the bundles since, a leaver's bodies and holds let go; trafficsim's `TRAFFICSIM_ROOM=only` (five
-   pretend machines: every state byte for byte the host's). The game runs it in a room (`TrafficCars`, `EventLink`). Next: the handing
-   on of physics cars to a nearer player and the stand-ins drawn from the old room's states (`Playback`, `Damage`).
+   pretend machines: every state byte for byte the host's). The game runs it in a room (`TrafficCars`, `EventLink`). Physics cars in a
+   room (2026-11-29, `TrafficStandIns`): only the nearest player's machine takes a car (`TrafficLive.NearestHere`, from the bundle), the
+   driver hands it to a player clearly nearer (`Input.Hand`, `HandTo`: the old room's rule), each machine sends its bodies' states 15
+   a second unreliably and draws the others' as stand-ins played back (`TrafficRoom.State`, `Playback`), hits on a stand-in go to the
+   machine with the body (`TrafficRoom.Damage`), loose cars kept and seen by every player near them; trafficsim's room check hands cars
+   over, sends states over a lossy channel and checks the stand-ins against each machine's own simulation, and the playback with drops
+   and jitter. Not yet: the contact sweep looking further ahead on a client.
 7. **Density and polish.** Full survey traffic, more through traffic on the highway (goal: ten times), lamps at night.
 
 Each phase updates `docs/HANDOFF.md`, `docs/PLAN.md`, CLAUDE.md's file table and the README.

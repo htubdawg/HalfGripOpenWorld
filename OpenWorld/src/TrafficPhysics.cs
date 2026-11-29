@@ -116,7 +116,7 @@ namespace HalfGripOpenWorld
 		/// <summary>Whether car <paramref name="car"/> is a physics car now (its drawn copy hidden).</summary>
 		private bool IsPhysical(int car)
 		{
-			return bodies.ContainsKey(car) || standing.ContainsKey(car) || waying.ContainsKey(car);
+			return bodies.ContainsKey(car) || standing.ContainsKey(car) || waying.ContainsKey(car) || remote.ContainsKey(car);
 		}
 
 		/// <summary>
@@ -139,8 +139,9 @@ namespace HalfGripOpenWorld
 					// A parked car knocked but still in its space: not in anybody's way (a car at the kerb is near enough a lane to block it).
 					continue;
 				}
-				if ((r.X - live.PlayerX) * (r.X - live.PlayerX) + (r.Z - live.PlayerZ) * (r.Z - live.PlayerZ) < (double)LooseGone * LooseGone)
+				if (live.AnyPlayerWithin(r.X, r.Z, LooseGone))
 				{
+					// In a room, any player's: their drivers see it too (they queue behind it), and it is drawn there from this machine's states.
 					live.OtherBodies.Add(new Micro.Body { X = r.X, Z = r.Z, Hx = r.Hx, Hz = r.Hz, Vx = r.Vx, Vz = r.Vz, HalfLong = Traffic.CarLength * 0.5, HalfWide = TrafficParking.CarWide * 0.5 });
 				}
 			}
@@ -206,6 +207,16 @@ namespace HalfGripOpenWorld
 						lostToDay++;
 						Mod.Info("Traffic: car " + c + " left its day (" + (!b.Alive ? "wrecked" : b.transform.up.y <= 0.5f ? "on its side" : "stuck off its line") + ") at " + x.ToString("0") + ", " + z.ToString("0"));
 					}
+					else if (a != null && room != null && OtherWithBody(c) != 0UL && b.Alive && show)
+					{
+						// Handed on to a player nearer it, or its take lost to another machine's in the same step: a stand-in here from now on,
+						// in place, carrying on as it was going until that machine's states come.
+						ulong to = OtherWithBody(c);
+						b.ToRemote(to);
+						remote[c] = b;
+						handedOut++;
+						Mod.Info("Traffic: car " + c + " driven by " + EventLink.Name(to) + " from now on: a stand-in here");
+					}
 					else if (v.Mode == Meso.Mode.Parked && (live.PulledUp(c) || live.Manoeuvring(c)) && b.Alive)
 					{
 						// Pulled up at its stop: the body waits there and drives into its spot (Ways).
@@ -244,6 +255,17 @@ namespace HalfGripOpenWorld
 					letGo.Add(c);
 					continue;
 				}
+				if (room != null && !b.Contact && b.Alive && !live.Handing(c))
+				{
+					// A player clearly nearer it drives it from the next step (only they have the ground loaded under it); this machine drives
+					// it until then.
+					ulong to = live.HandTo(c, x, z);
+					if (to != 0UL)
+					{
+						live.HandBody(c, to);
+						Mod.Info("Traffic: car " + c + " handed to " + EventLink.Name(to) + " (nearer to it)");
+					}
+				}
 				b.Ways = n;
 				b.Want = (float)a.A;
 				bool astray = live.Mi.IsAstray(c, out double off);
@@ -269,7 +291,8 @@ namespace HalfGripOpenWorld
 					continue;
 				}
 				Origin.World(b.Rb.position, out double x, out double z);
-				if (!show || (x - cx) * (x - cx) + (z - cz) * (z - cz) > (double)LooseGone * LooseGone)
+				// Kept while any player could see it (in a room it is drawn on their machines from this one's states).
+				if (!show || !live.AnyPlayerWithin(x, z, LooseGone))
 				{
 					Destroy(b.gameObject);
 					loose.RemoveAt(i);
@@ -298,7 +321,8 @@ namespace HalfGripOpenWorld
 					continue;
 				}
 				double dx = v.LastX - cx, dz = v.LastZ - cz, d2 = dx * dx + dz * dz;
-				if (d2 < (double)PhysicsNear * PhysicsNear)
+				// In a room, only the machine whose player is nearest takes a car (only its ground is loaded round it).
+				if (d2 < (double)PhysicsNear * PhysicsNear && live.NearestHere(v.LastX, v.LastZ))
 				{
 					candidates.Add(((float)Math.Sqrt(d2), c));
 				}
@@ -311,7 +335,8 @@ namespace HalfGripOpenWorld
 					continue;
 				}
 				double dx = v.LastX - cx, dz = v.LastZ - cz, d2 = dx * dx + dz * dz;
-				if (d2 < (double)PhysicsNear * PhysicsNear)
+				// In a room, only the machine whose player is nearest takes a car (only its ground is loaded round it).
+				if (d2 < (double)PhysicsNear * PhysicsNear && live.NearestHere(v.LastX, v.LastZ))
 				{
 					candidates.Add(((float)Math.Sqrt(d2), c));
 				}
@@ -660,6 +685,7 @@ namespace HalfGripOpenWorld
 				}
 			}
 			loose.Clear();
+			ClearStandIns();
 		}
 
 		/// <summary>The overlay's physics part.</summary>
@@ -675,7 +701,7 @@ namespace HalfGripOpenWorld
 				astray += b != null && b.Astray ? 1 : 0;
 			}
 			return "; physics " + PhysicsCount + "/" + MostPhysics + " (made " + madePhysical + ", " + astray + " finding their way back, " + loose.Count + " loose, " + lostToDay + " gone from their day)"
-				+ "; contact " + ContactCount + "/" + MostLoose + " (made " + madeLoose + ", back " + looseBack + ", knocked " + looseKnocked + ")";
+				+ "; contact " + ContactCount + "/" + MostLoose + " (made " + madeLoose + ", back " + looseBack + ", knocked " + looseKnocked + ")" + RoomStatus();
 		}
 
 		// ---- the contact physics (the old traffic's, on traffic-test-branch) ---------------------------------------------------
@@ -984,7 +1010,7 @@ namespace HalfGripOpenWorld
 				warming = null;
 				return;
 			}
-			if ((MostPhysics == 0 && MostLoose == 0) || bodySpare.Count >= WarmBodies || bodies.Count + standing.Count + waying.Count + bodySpare.Count >= MostPhysics + MostLoose + MostKnocked + WarmBodies
+			if ((MostPhysics == 0 && MostLoose == 0) || bodySpare.Count >= WarmBodies || bodies.Count + standing.Count + waying.Count + remote.Count + bodySpare.Count >= MostPhysics + MostLoose + MostKnocked + WarmBodies + (room != null ? MostStandIns : 0)
 				|| tm.enemyCarPrefab == null || madeFrame == Time.frameCount)
 			{
 				return;
@@ -1237,6 +1263,20 @@ namespace HalfGripOpenWorld
 		private double restX, restZ;
 		private float restY, contactAge;
 		private Quaternion restTurn;
+		/// <summary>
+		/// In a room, a stand-in (<see cref="TrafficCars"/>' <c>remote</c>) for a car whose body machine <see cref="RemoteFrom"/> has: kinematic,
+		/// moved each physics step to that machine's states played back (<see cref="Play"/>), its smoke, lamps and wreck shown from them, hits
+		/// sent there (<see cref="TrafficDamagePatch"/>). A car handed between machines turns from one into the other in place, so it never
+		/// vanishes or jumps (the old room's).
+		/// </summary>
+		internal bool Remote;
+		internal ulong RemoteFrom;
+		internal readonly TrafficRoom.Playback Play = new TrafficRoom.Playback();
+		/// <summary>A body just handed on carries on as it was going until its new driver's states come (at most the playback's coast).</summary>
+		private Vector3 coastVelocity;
+		private float coastLeft;
+		/// <summary>Whether its smoke has been started (a body hurt keeps smoking: it is destroyed, not pooled, when let go).</summary>
+		internal bool Smoking => smoking;
 		/// <summary>Knocked off its line and finding its way back (<see cref="Micro.RejoinAim"/>), how far off it is (left +), the manoeuvre.</summary>
 		internal bool Astray;
 		internal double Off;
@@ -1370,6 +1410,10 @@ namespace HalfGripOpenWorld
 			Astray = false;
 			rejoin = default;
 			Age = 0f;
+			Remote = false;
+			RemoteFrom = 0UL;
+			Play.Clear();
+			coastLeft = 0f;
 			Rb.isKinematic = false;
 			if (!woken)
 			{
@@ -1453,10 +1497,128 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		/// <summary>
+		/// Starts as a stand-in for car <paramref name="car"/>, whose body machine <paramref name="from"/> has: kinematic, its engine on, put
+		/// where its first state says by the caller (<see cref="Place"/>).
+		/// </summary>
+		internal void BeginRemote(TrafficCars owner, int car, ulong from)
+		{
+			Begin(owner, car, Vector3.zero);
+			Remote = true;
+			RemoteFrom = from;
+			Rb.isKinematic = true;
+		}
+
+		/// <summary>
+		/// This machine's body handed on (or its take lost to machine <paramref name="from"/>'s in the same step): a stand-in from here, carrying
+		/// on as it was going until the new driver's states come.
+		/// </summary>
+		internal void ToRemote(ulong from)
+		{
+			EndWay();
+			coastVelocity = Rb.linearVelocity;
+			coastLeft = (float)TrafficRoom.Playback.Coast;
+			Rb.isKinematic = true;
+			Remote = true;
+			RemoteFrom = from;
+			Age = 0f;
+			Loose = Contact = Touched = Brake = FromStand = false;
+			Astray = false;
+			rejoin = default;
+			Play.Clear();
+			Cc.engineAccel = 0f;
+			Cc.brakeAccel = 0f;
+		}
+
+		/// <summary>
+		/// The car handed to this machine: its stand-in drives from here, a physics car, at its newest state's velocity (or still coasting as it
+		/// was handed off), its health and smoke kept.
+		/// </summary>
+		internal void FromRemote()
+		{
+			Vector3 velocity = Vector3.zero;
+			float health = Health;
+			bool smoke = smoking;
+			if (Play.Count > 0)
+			{
+				TrafficRoom.State s = Play.Newest;
+				velocity = new Vector3(s.Vx, s.Vy, s.Vz);
+				health = s.Health;
+				smoke |= s.Hurt;
+			}
+			else if (coastLeft > 0f)
+			{
+				velocity = coastVelocity;
+			}
+			int car = Car;
+			Begin(Owner, car, velocity);
+			Health = Mathf.Max(1f, Mathf.Min(health, Health));
+			smoking = smoke;
+		}
+
+		/// <summary>
+		/// A stand-in's physics step: moved (kinematic, so it pushes and is a wall as another player's car is) to the states played back; its
+		/// lamps, engine, smoke and wreck as the machine with its body has them.
+		/// </summary>
+		private void StandIn(float dt)
+		{
+			Cc.engineAccel = 0f;
+			Cc.brakeAccel = 0f;
+			if (Play.Count == 0)
+			{
+				if (coastLeft > 0f)
+				{
+					coastLeft -= dt;
+					Rb.MovePosition(Rb.position + coastVelocity * dt);
+				}
+				return;
+			}
+			if (Owner == null || !Play.Sample(Owner.FixedClock, out TrafficRoom.State s))
+			{
+				return;
+			}
+			Vector3 to = Origin.Local(s.X, s.Y, s.Z);
+			Quaternion q = new Quaternion(s.Qx, s.Qy, s.Qz, s.Qw);
+			if ((to - Rb.position).sqrMagnitude > 10f * 10f)
+			{
+				// A snap (states missed for a while): a jump, not a drive there, with no tyre marks drawn along it.
+				Place(to, q);
+			}
+			else
+			{
+				Rb.MovePosition(to);
+				Rb.MoveRotation(q);
+			}
+			Health = s.Health;
+			Lamps(!s.Dark);
+			if (s.Loose && Ec.audioSource != null && Ec.audioSource.isPlaying)
+			{
+				// No driver there: its engine off.
+				Ec.audioSource.Stop();
+			}
+			if (s.Hurt && !smoking && Alive && Ec.effectsController != null)
+			{
+				smoking = true;
+				Ec.effectsController.StartSmokeEmission();
+			}
+			if (!s.Alive && Alive)
+			{
+				Wreck(false);
+			}
+		}
+
 		/// <summary>Stops driving (back to the pool).</summary>
 		internal void End()
 		{
 			EndWay();
+			if (Remote)
+			{
+				Remote = false;
+				RemoteFrom = 0UL;
+				Play.Clear();
+				coastLeft = 0f;
+				Rb.isKinematic = false;
+			}
 			Car = -1;
 			Loose = false;
 			Contact = Touched = Brake = FromStand = false;
@@ -1482,6 +1644,11 @@ namespace HalfGripOpenWorld
 			}
 			float dt = Time.fixedDeltaTime;
 			Age += dt;
+			if (Remote)
+			{
+				StandIn(dt);
+				return;
+			}
 			if (Contact && !Touched)
 			{
 				Feel(dt);
@@ -1772,6 +1939,12 @@ namespace HalfGripOpenWorld
 			{
 				return;
 			}
+			if (Remote)
+			{
+				// Another machine has its body: the hit goes there, and the smoke or the wreck comes back in its states.
+				Owner?.RemoteHit(Car, RemoteFrom, amount);
+				return;
+			}
 			Touched |= Contact;
 			Health -= amount;
 			if (Health > 0f)
@@ -1783,11 +1956,14 @@ namespace HalfGripOpenWorld
 				}
 				return;
 			}
-			Wreck();
+			Wreck(true);
 		}
 
-		/// <summary>The game's wreck look (flames, the destroy sound), exploding and gone after <see cref="ExplodeAfter"/>; out of the day.</summary>
-		private void Wreck()
+		/// <summary>
+		/// The game's wreck look (flames, the destroy sound), exploding and gone after <see cref="ExplodeAfter"/>; out of the day if this machine
+		/// has its body (<paramref name="own"/>; a stand-in shows the wreck its states say).
+		/// </summary>
+		private void Wreck(bool own)
 		{
 			Alive = false;
 			Ec.alive = false;
@@ -1810,7 +1986,10 @@ namespace HalfGripOpenWorld
 				Headlight.enabled = false;
 			}
 			SoundController.PlaySoundAtPosition(Ec.destroySound, transform.position, 1f, 25f, 500f);
-			Owner?.Wrecked(this);
+			if (own)
+			{
+				Owner?.Wrecked(this);
+			}
 			StartCoroutine(Explode());
 		}
 

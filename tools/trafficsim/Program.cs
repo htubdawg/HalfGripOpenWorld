@@ -84,6 +84,7 @@ internal static partial class Program
 		{
 			for (int seed = first; seed < first + seeds; seed++)
 			{
+				PlaybackCheck(seed);
 				RoomDay(seed, 10.0);
 			}
 			Console.WriteLine(failures == 0 ? "all checks pass" : failures + " failures; failing: " + string.Join(", ", failed));

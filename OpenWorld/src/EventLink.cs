@@ -180,6 +180,15 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		/// <summary>The stand-ins' states, unreliably (one lost is not missed: the next comes a fifteenth of a second later).</summary>
+		internal static void TrafficToAllFast(byte[] data)
+		{
+			if (InRoom && ctx != null)
+			{
+				ctx.Net.Send(data, HalfGripTools.Net.Everyone, false);
+			}
+		}
+
 		internal static void TrafficToOne(ulong to, byte[] data)
 		{
 			if (InRoom && ctx != null)

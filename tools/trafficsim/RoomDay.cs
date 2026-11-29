@@ -8,10 +8,13 @@ using HalfGripOpenWorld;
 // minutes in (given the host's state) and one leaving at four minutes with bodies it drives and a car it holds. Every machine takes the
 // body of the free micro car nearest node 6 every few seconds (so they ask for the same car in the same step), reads it, gives it back;
 // one holds a parked car still a while, one puts a loose body on the road, one asks for the debug skip. Messages take 30 to 150 ms, in
-// order from each sender.
+// order from each sender. A machine driving a body hands it to a player clearly nearer it (TrafficLive.HandTo: the host stands at node 6,
+// so the cars the others take there go to it) and a machine finding itself the driver of a car it has no body for takes it up; each machine
+// sends its bodies' states 15 times a second unreliably (one in ten lost, any order) and plays the others' back as stand-ins.
 // Fails on: a machine's state not the host's byte for byte at the same step (checked every minute of steps), a machine finding itself
 // out of step, a machine more than a second behind the host (but just after its stall, join or the skip), the leaver still driving a body
-// or holding a car once its leaving is applied, the late joiner not given a state, the Hello's bundles not sent again, a take nobody won.
+// or holding a car once its leaving is applied, the late joiner not given a state, the Hello's bundles not sent again, a take nobody won,
+// no hand-overs, a car handed on that nobody took up, stand-ins far from where the machine's own simulation has the car.
 // Measured: the bundles' sizes, pieces, the state's size, takes lost to another machine's in the same step.
 internal static partial class Program
 {
@@ -30,14 +33,28 @@ internal static partial class Program
 			rng = new Rng((ulong)seed * 7919UL + 3UL);
 		}
 
-		internal void Send(ulong from, ulong to, byte[] data)
+		internal int Dropped;
+
+		internal void Send(ulong from, ulong to, byte[] data, bool fast = false)
 		{
 			double at = Now + 0.03 + 0.12 * rng.Next();
-			if (last.TryGetValue((from, to), out double l) && at < l)
+			if (fast)
 			{
-				at = l;
+				// Unreliable: one in ten lost, in any order.
+				if (rng.Next() < 0.1)
+				{
+					Dropped++;
+					return;
+				}
 			}
-			last[(from, to)] = at;
+			else
+			{
+				if (last.TryGetValue((from, to), out double l) && at < l)
+				{
+					at = l;
+				}
+				last[(from, to)] = at;
+			}
 			queue.Add((at, seq++, from, to, data));
 			Bytes += data.Length;
 			Messages++;
@@ -82,8 +99,12 @@ internal static partial class Program
 		internal string Name;
 		/// <summary>Cars this machine drives (or waits to know whether it does), since when (race seconds).</summary>
 		internal readonly Dictionary<int, double> Driving = new Dictionary<int, double>();
-		internal int Takes, Lost, Gave;
-		internal double LastTake;
+		internal int Takes, Lost, Gave, Handed, Adopted, StatesIn, StatesRefused, HitsSent, HitsCame, HitsAstray;
+		internal double LastTake, NextStates, NextHit;
+		/// <summary>Cars this machine handed on and waits to see go.</summary>
+		internal readonly HashSet<int> Handing = new HashSet<int>();
+		/// <summary>Stand-ins: each car's playback, the machine it stands in for and when it began (race seconds).</summary>
+		internal readonly Dictionary<int, (TrafficRoom.Playback p, ulong from, double since)> StandIns = new Dictionary<int, (TrafficRoom.Playback, ulong, double)>();
 
 		public bool IsHost => Host;
 		public ulong Local => Id;
@@ -108,6 +129,17 @@ internal static partial class Program
 		{
 			Net.Send(Id, to, data);
 		}
+
+		public void ToAllFast(byte[] data)
+		{
+			foreach (RoomMachine m in All)
+			{
+				if (m != this && m.In)
+				{
+					Net.Send(Id, m.Id, data, true);
+				}
+			}
+		}
 	}
 
 	private static void RoomDay(int seed, double minutes)
@@ -131,6 +163,31 @@ internal static partial class Program
 		foreach (RoomMachine m in all)
 		{
 			RoomMachine me = m;
+			m.Room.Damaged = (car, amount) =>
+			{
+				// A hit on a stand-in elsewhere: this machine should have the car's body (or have just handed it on or let it go).
+				me.HitsCame++;
+				if (!me.Driving.ContainsKey(car) && me.Room.Live != null && me.Room.Live.DriverOf(car) != me.Id)
+				{
+					me.HitsAstray++;
+				}
+			};
+			m.Room.BodyCame = (from, st) =>
+			{
+				TrafficLive ml = me.Room.Live;
+				if (ml == null || !ml.HasBodyOf(st.Car, from) || me.Driving.ContainsKey(st.Car))
+				{
+					me.StatesRefused++;
+					return;
+				}
+				me.StatesIn++;
+				if (!me.StandIns.TryGetValue(st.Car, out var si) || si.from != from)
+				{
+					si = (new TrafficRoom.Playback(), from, me.Net.Now);
+					me.StandIns[st.Car] = si;
+				}
+				si.p.Add(st, me.Net.Now);
+			};
 			m.Room.StateCame = (at, state) =>
 			{
 				TrafficLive loaded = TrafficState.Load(state);
@@ -167,6 +224,7 @@ internal static partial class Program
 		int frozenCar = -1, leaverFrozen = -1;
 		bool skipped = false;
 		double quietUntil = 0.0;
+		List<double> standInOff = new List<double>();
 		while (race < end)
 		{
 			race += dt;
@@ -219,6 +277,7 @@ internal static partial class Program
 					l.OtherBodies.Add(new Micro.Body { X = m.W.SX + 30.0, Z = m.W.SZ, Hx = 1.0, Hz = 0.0, HalfLong = Traffic.CarLength * 0.5, HalfWide = TrafficParking.CarWide * 0.5 });
 				}
 				RoomGame(m, l, race, ref frozenCar, ref leaverFrozen, staller, leaver);
+				RoomStandIns(m, l, race, race < quietUntil || (race >= StallFrom && race < StallTo + 5.0) ? null : standInOff);
 				if (m == helloLate && !skipped && race >= SkipAt)
 				{
 					skipped = true;
@@ -294,8 +353,29 @@ internal static partial class Program
 			lost += m.Lost;
 		}
 		Check(takes > 20, "room takes", where + ": only " + takes + " takes asked for");
+		int handed = 0, adopted = 0, statesIn = 0, refused = 0, hitsSent = 0, hitsCame = 0, hitsAstray = 0;
+		foreach (RoomMachine m in all)
+		{
+			hitsSent += m.HitsSent;
+			hitsCame += m.HitsCame;
+			hitsAstray += m.HitsAstray;
+			handed += m.Handed;
+			adopted += m.Adopted;
+			statesIn += m.StatesIn;
+			refused += m.StatesRefused;
+		}
+		Check(hitsSent >= 5 && hitsCame >= hitsSent - 2 && hitsAstray <= hitsCame / 10, "room hits", where + ": " + hitsSent + " hits on stand-ins sent, " + hitsCame + " came to a machine, " + hitsAstray + " to one without the car's body");
+		Check(handed >= 5, "room hand-overs", where + ": only " + handed + " cars handed to a nearer player");
+		Check(adopted >= handed - 2, "room taken up", where + ": " + handed + " cars handed on but only " + adopted + " taken up by the machine they went to");
+		standInOff.Sort();
+		double p95 = standInOff.Count > 0 ? standInOff[(int)(standInOff.Count * 0.95)] : 0.0, most = standInOff.Count > 0 ? standInOff[standInOff.Count - 1] : 0.0;
+		Check(standInOff.Count > 1000, "room stand-ins", where + ": only " + standInOff.Count + " stand-in frames compared");
+		Check(p95 < 15.0 && most < 60.0, "room stand-in place", where + ": stand-ins were " + p95.ToString("0.0") + " units from the car as the machine's own simulation has it (95th percentile; the most " + most.ToString("0.0") + ")");
 		Console.WriteLine("  " + where + ": built in " + buildMs.ToString("0") + " ms; " + minutes + " minutes, 5 machines: " + compared + " states compared with the host's, "
 			+ parted + " parted; worst lag " + worstLag.ToString("0.00") + " s (" + worstLagWho + "); " + takes + " takes, " + lost + " lost to another machine's in the step; "
+ + handed + " handed on, " + adopted + " taken up; " + statesIn + " stand-in states in (" + refused + " refused, " + net.Dropped + " lost), stand-ins off by "
+			+ (standInOff.Count > 0 ? standInOff[standInOff.Count / 2] : 0.0).ToString("0.0") + " units (median), " + p95.ToString("0.0") + " (95%), " + most.ToString("0.0") + " (most); "
+			+ hitsSent + " hits on stand-ins sent (" + hitsCame + " came, " + hitsAstray + " astray); "
 			+ host.Room.Bundles + " bundles, " + host.Room.StatesSent + " states sent, " + host.Room.BundlesResent + " bundles sent again, "
 			+ net.Messages + " messages (" + (net.Bytes / 1024) + " KB, the largest " + net.Largest + " bytes), " + host.Room.PiecesSent + " pieces from the host");
 	}
@@ -318,9 +398,13 @@ internal static partial class Program
 			}
 			if (l.DriverOf(c) != m.Id)
 			{
-				// Lost to another machine's take in the same step, or the car left the micro.
-				if (l.Mi.Agents[c] != null && l.DriverOf(c) != 0UL)
+				if (m.Handing.Remove(c) && l.DriverOf(c) != 0UL)
 				{
+					m.Handed++;
+				}
+				else if (l.Mi.Agents[c] != null && l.DriverOf(c) != 0UL)
+				{
+					// Lost to another machine's take in the same step.
 					m.Lost++;
 				}
 				done.Add(c);
@@ -336,10 +420,32 @@ internal static partial class Program
 				continue;
 			}
 			l.Read(c, new Micro.Reading { X = x, Z = z, Hx = hx, Hz = hz, Vx = hx * v, Vz = hz * v, At = l.M.Now, Upright = true });
+			if (!(m == leaver && race > 230.0) && !l.Handing(c))
+			{
+				// A player clearly nearer drives it from the next step (the game's rule).
+				ulong to = l.HandTo(c, x, z);
+				if (to != 0UL)
+				{
+					l.HandBody(c, to);
+					m.Handing.Add(c);
+				}
+			}
 		}
 		foreach (int c in done)
 		{
 			m.Driving.Remove(c);
+			m.Handing.Remove(c);
+		}
+		// A car handed here: taken up (as the game makes it a physics car from its stand-in).
+		foreach (int c in l.Mi.Active)
+		{
+			Micro.Agent a = l.Mi.Agents[c];
+			if (a != null && a.Driven && l.DriverOf(c) == m.Id && !m.Driving.ContainsKey(c) && !l.Taking(c) && !l.Giving(c))
+			{
+				m.Driving[c] = race;
+				m.Adopted++;
+				m.StandIns.Remove(c);
+			}
 		}
 		if (race - m.LastTake >= 6.0 && m.Driving.Count < 2)
 		{
@@ -404,6 +510,58 @@ internal static partial class Program
 		if (m == staller && frozenCar >= 0 && race >= 50.0 && l.Frozen(frozenCar) && l.HolderOf(frozenCar) == m.Id)
 		{
 			l.Freeze(frozenCar, false);
+		}
+	}
+
+	/// <summary>
+	/// The stand-ins: this machine's bodies' states sent 15 times a second (unreliably), and each stand-in of another machine's car played
+	/// back now beside where this machine's own simulation has the car (once it has played a second; not into <paramref name="offs"/> when it
+	/// is null, just after a stall, a join or the debug skip); those whose machine no longer has the body dropped.
+	/// </summary>
+	private static void RoomStandIns(RoomMachine m, TrafficLive l, double race, List<double> offs)
+	{
+		if (race >= m.NextStates)
+		{
+			m.NextStates = race + 1.0 / 15.0;
+			List<TrafficRoom.State> states = new List<TrafficRoom.State>();
+			foreach (int c in m.Driving.Keys)
+			{
+				if (l.DriverOf(c) != m.Id || l.Mi.Agents[c] == null)
+				{
+					continue;
+				}
+				l.Mi.Pose(c, out double x, out double z, out double hx, out double hz);
+				double v = l.Mi.Agents[c].V;
+				states.Add(new TrafficRoom.State { Car = c, X = (float)x, Z = (float)z, Qw = 1f, Vx = (float)(hx * v), Vz = (float)(hz * v), Health = 100f, Flags = TrafficRoom.FlagAlive, Stamp = race });
+			}
+			m.Room.SendStates(race, states);
+		}
+		List<int> gone = new List<int>();
+		foreach (KeyValuePair<int, (TrafficRoom.Playback p, ulong from, double since)> kv in m.StandIns)
+		{
+			int c = kv.Key;
+			if (!l.HasBodyOf(c, kv.Value.from) || l.Mi.Agents[c] == null)
+			{
+				gone.Add(c);
+				continue;
+			}
+			if (!kv.Value.p.Sample(race, out TrafficRoom.State at) || race - kv.Value.since < 1.0 || race - kv.Value.p.LastCame > 0.5)
+			{
+				continue;
+			}
+			l.Mi.Pose(c, out double x, out double z, out _, out _);
+			offs?.Add(Math.Sqrt((at.X - x) * (at.X - x) + (at.Z - z) * (at.Z - z)));
+			if (race >= m.NextHit)
+			{
+				// Now and then a hit on a stand-in, sent to the machine with its body.
+				m.NextHit = race + 7.0;
+				m.Room.Damage(kv.Value.from, c, 10f);
+				m.HitsSent++;
+			}
+		}
+		foreach (int c in gone)
+		{
+			m.StandIns.Remove(c);
 		}
 	}
 }

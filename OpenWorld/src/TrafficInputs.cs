@@ -49,6 +49,8 @@ namespace HalfGripOpenWorld
 			Skip,
 			/// <summary>The room's host: machine <see cref="Change.Who"/> left; every body it drove is let go, every car it held let go on.</summary>
 			Left,
+			/// <summary>Its driver hands its body to machine <see cref="Change.Who"/>, whose player is clearly nearer it (<see cref="HandTo"/>).</summary>
+			Hand,
 		}
 
 		/// <summary>One change from the game: what, to which car, and what it carries.</summary>
@@ -121,7 +123,7 @@ namespace HalfGripOpenWorld
 		/// Per car, what is queued for it, so the game's questions before the step see its changes as made: takes and losses pending, the hold
 		/// asked for (0 none, 1 held, -1 let go) and when, the seconds its way's clock is wound back.
 		/// </summary>
-		[NonSerialized] private int[] pendTake, pendLose;
+		[NonSerialized] private int[] pendTake, pendLose, pendHand, pendGive;
 		[NonSerialized] private sbyte[] pendFreeze;
 		[NonSerialized] private double[] pendFreezeAt, pendWind;
 		[NonSerialized] private double pendSkip;
@@ -139,6 +141,8 @@ namespace HalfGripOpenWorld
 				int n = M.Cars.Length;
 				pendTake = new int[n];
 				pendLose = new int[n];
+				pendHand = new int[n];
+				pendGive = new int[n];
 				pendFreeze = new sbyte[n];
 				pendFreezeAt = new double[n];
 				pendWind = new double[n];
@@ -164,6 +168,12 @@ namespace HalfGripOpenWorld
 					break;
 				case Input.LetGoByBody:
 					pendFreeze[c.Car] = -1;
+					break;
+				case Input.Hand:
+					pendHand[c.Car]++;
+					break;
+				case Input.Give:
+					pendGive[c.Car]++;
 					break;
 				case Input.WindBack:
 					pendWind[c.Car] += c.Seconds;
@@ -198,6 +208,16 @@ namespace HalfGripOpenWorld
 		internal void GiveBody(int i, double x, double z)
 		{
 			Queue(new Change { What = Input.Give, Car = i, X = x, Z = z });
+		}
+
+		/// <summary>
+		/// Car <paramref name="i"/>'s body, which this machine drives, handed to machine <paramref name="to"/> at the next step (its player clearly
+		/// nearer, <see cref="HandTo"/>): this machine drives it on until then (<see cref="Handing"/>), the other from then (its body made where
+		/// the car is). Dropped at the step if this machine no longer drives it or <paramref name="to"/> has no player in the step.
+		/// </summary>
+		internal void HandBody(int i, ulong to)
+		{
+			Queue(new Change { What = Input.Hand, Car = i, Who = to });
 		}
 
 		/// <summary>Micro car <paramref name="i"/> leaves the day where its body is, at the next step (<see cref="Micro.LoseCar"/>).</summary>
@@ -260,6 +280,18 @@ namespace HalfGripOpenWorld
 			return pendTake != null && pendTake[i] > 0;
 		}
 
+		/// <summary>Whether this machine has let car <paramref name="i"/>'s body go and waits for the step.</summary>
+		internal bool Giving(int i)
+		{
+			return pendGive != null && pendGive[i] > 0;
+		}
+
+		/// <summary>Whether this machine has handed car <paramref name="i"/>'s body on and waits for the step (it drives it on meanwhile).</summary>
+		internal bool Handing(int i)
+		{
+			return pendHand != null && pendHand[i] > 0;
+		}
+
 		/// <summary>Whether car <paramref name="i"/> is to leave the day at the next step (drawn nowhere meanwhile).</summary>
 		internal bool Losing(int i)
 		{
@@ -282,6 +314,126 @@ namespace HalfGripOpenWorld
 		internal ulong HolderOf(int i)
 		{
 			return frozen[i] ? frozenBy[i] : 0UL;
+		}
+
+		/// <summary>
+		/// The machine whose body car <paramref name="i"/>'s lies loose as, out of its day (its body drove it or held it as it left the day, and
+		/// it lies where it ended up on that machine): 0 if the car is still in its day.
+		/// </summary>
+		internal ulong LooseBy(int i)
+		{
+			return M.Cars[i].Mode == Meso.Mode.Gone ? bodyBy[i] : 0UL;
+		}
+
+		/// <summary>
+		/// Whether machine <paramref name="from"/> has car <paramref name="i"/>'s body (drives it, holds it still or has it lying loose): its
+		/// states are what another machine draws the car from (a stand-in, <see cref="TrafficRoom.State"/>).
+		/// </summary>
+		internal bool HasBodyOf(int i, ulong from)
+		{
+			return from != 0UL && (DriverOf(i) == from || HolderOf(i) == from || LooseBy(i) == from);
+		}
+
+		/// <summary>A car this far from its driver's player (units, about 36 m) is handed to a player under half as far (<see cref="HandTo"/>).</summary>
+		internal const double HandClose = 120.0;
+
+		/// <summary>Physics cars are made within this of a player (units): a car past it from its driver goes to a player within it (<see cref="HandTo"/>).</summary>
+		internal const double HandReach = 300.0;
+
+		/// <summary>Where machine <paramref name="who"/>'s player was in the step last applied (false: it had none).</summary>
+		internal bool PlayerIn(ulong who, out double x, out double z)
+		{
+			foreach (Inputs m in stepIn)
+			{
+				if (m.From == who && m.HasPlayer)
+				{
+					x = m.PX;
+					z = m.PZ;
+					return true;
+				}
+			}
+			x = z = 0.0;
+			return false;
+		}
+
+		/// <summary>
+		/// The machine whose player is nearest (<paramref name="x"/>, <paramref name="z"/>) in the step last applied (the lower id at the same
+		/// distance), 0 if none had a player. Every machine works it out alike from the bundle, so the one that should drive a car is the one
+		/// that takes it (only its player's ground is loaded round it).
+		/// </summary>
+		internal ulong NearestMachine(double x, double z)
+		{
+			ulong best = 0UL;
+			double bd = double.MaxValue;
+			foreach (Inputs m in stepIn)
+			{
+				if (!m.HasPlayer)
+				{
+					continue;
+				}
+				double d = (m.PX - x) * (m.PX - x) + (m.PZ - z) * (m.PZ - z);
+				if (d < bd || (d == bd && m.From < best))
+				{
+					bd = d;
+					best = m.From;
+				}
+			}
+			return best;
+		}
+
+		/// <summary>Whether this machine's player is the nearest to (<paramref name="x"/>, <paramref name="z"/>), or none is known (alone, before the first step).</summary>
+		internal bool NearestHere(double x, double z)
+		{
+			ulong n = NearestMachine(x, z);
+			return n == 0UL || n == Local;
+		}
+
+		/// <summary>Whether any player of the step last applied (this machine's among them) is within <paramref name="reach"/> of (<paramref name="x"/>, <paramref name="z"/>).</summary>
+		internal bool AnyPlayerWithin(double x, double z, double reach)
+		{
+			foreach (Inputs m in stepIn)
+			{
+				if (m.HasPlayer && (m.PX - x) * (m.PX - x) + (m.PZ - z) * (m.PZ - z) <= reach * reach)
+				{
+					return true;
+				}
+			}
+			return HasPlayer && (PlayerX - x) * (PlayerX - x) + (PlayerZ - z) * (PlayerZ - z) <= reach * reach;
+		}
+
+		/// <summary>
+		/// For car <paramref name="i"/>, which this machine drives, at (<paramref name="x"/>, <paramref name="z"/>): the machine to hand its body to
+		/// (0: keep it). Another player within <see cref="HandReach"/> of it when this one is past it, or one under half as far when this one is
+		/// more than <see cref="HandClose"/> away (the old room's rule): loose, so a car isn't handed back and forth (hits don't need the hitter
+		/// to drive). From the step last applied, so every machine would say the same.
+		/// </summary>
+		internal ulong HandTo(int i, double x, double z)
+		{
+			if (DriverOf(i) != Local || !PlayerIn(Local, out double mx, out double mz))
+			{
+				return 0UL;
+			}
+			double mine = Math.Sqrt((mx - x) * (mx - x) + (mz - z) * (mz - z));
+			ulong best = 0UL;
+			double bd = double.MaxValue;
+			foreach (Inputs m in stepIn)
+			{
+				if (m.From == Local || !m.HasPlayer)
+				{
+					continue;
+				}
+				double d = Math.Sqrt((m.PX - x) * (m.PX - x) + (m.PZ - z) * (m.PZ - z));
+				if (d < bd || (d == bd && m.From < best))
+				{
+					bd = d;
+					best = m.From;
+				}
+			}
+			if (best == 0UL)
+			{
+				return 0UL;
+			}
+			return (mine > HandReach && bd < HandReach) || (mine > HandClose && bd < mine * 0.5) ? best : 0UL;
 		}
 
 		/// <summary>
@@ -421,9 +573,24 @@ namespace HalfGripOpenWorld
 					}
 					break;
 				case Input.Give:
+					if (mine && pendGive[i] > 0)
+					{
+						pendGive[i]--;
+					}
 					if (DriverOf(i) == from)
 					{
 						Mi.GiveBody(i, c.X, c.Z);
+					}
+					break;
+				case Input.Hand:
+					if (mine && pendHand[i] > 0)
+					{
+						pendHand[i]--;
+					}
+					// Only its driver hands it on, and only to a machine with a player in this step (one gone isn't).
+					if (DriverOf(i) == from && c.Who != from && PlayerIn(c.Who, out _, out _))
+					{
+						bodyBy[i] = c.Who;
 					}
 					break;
 				case Input.LoseMicro:
@@ -434,6 +601,7 @@ namespace HalfGripOpenWorld
 					if (Mi.Agents[i] != null && (!Mi.HasBody(i) || bodyBy[i] == from))
 					{
 						Mi.LoseCar(i);
+						LostBy(i, from);
 					}
 					break;
 				case Input.LoseCar:
@@ -442,6 +610,7 @@ namespace HalfGripOpenWorld
 						pendLose[i]--;
 					}
 					DoLoseCar(i);
+					LostBy(i, from);
 					break;
 				case Input.Freeze:
 					if (c.Flag && !frozen[i])
@@ -463,6 +632,15 @@ namespace HalfGripOpenWorld
 					}
 					DoWindBack(i, c.Seconds);
 					break;
+			}
+		}
+
+		/// <summary>Car <paramref name="i"/>, out of its day by machine <paramref name="from"/>'s change: its body lies loose there (<see cref="LooseBy"/>).</summary>
+		private void LostBy(int i, ulong from)
+		{
+			if (M.Cars[i].Mode == Meso.Mode.Gone)
+			{
+				bodyBy[i] = from;
 			}
 		}
 

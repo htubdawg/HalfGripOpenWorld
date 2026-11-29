@@ -200,6 +200,11 @@ namespace HalfGripOpenWorld
 			{
 				EventLink.TrafficToOne(to, data);
 			}
+
+			public void ToAllFast(byte[] data)
+			{
+				EventLink.TrafficToAllFast(data);
+			}
 		}
 
 		/// <summary>
@@ -799,6 +804,7 @@ namespace HalfGripOpenWorld
 						Mod.Log.LogInfo("Traffic: the room's host's traffic came (" + (state.Length / 1024) + " KB, step " + at + "): loading it");
 						loading = System.Threading.Tasks.Task.Run(() => TrafficState.Load(state));
 					};
+					WireBodies(room);
 					room.Attach(live);
 					Mod.Log.LogInfo("Traffic: in a room, " + (room.IsHost ? "the host: settling each step's inputs" : "run from the host's bundles"));
 				}
@@ -865,6 +871,8 @@ namespace HalfGripOpenWorld
 						+ " cars home began it at once, the rest as they get home; plans " + live.Today.Report());
 				}
 				Bodies(now, live.PlayerX, live.PlayerZ, show);
+				StandIns(now, live.PlayerX, live.PlayerZ, show);
+				SendBodies();
 				if (!show)
 				{
 					Clear();
@@ -929,6 +937,16 @@ namespace HalfGripOpenWorld
 					{
 						v.Go.SetActive(false);
 					}
+					continue;
+				}
+				if (remote.TryGetValue(c, out TrafficBody standIn) && standIn != null)
+				{
+					// Another machine has its body: its stand-in is drawn, its copy hidden.
+					if (v.Go.activeSelf)
+					{
+						v.Go.SetActive(false);
+					}
+					drawnMoving++;
 					continue;
 				}
 				if ((bodies.TryGetValue(c, out TrafficBody body) || waying.TryGetValue(c, out body)) && body != null)
