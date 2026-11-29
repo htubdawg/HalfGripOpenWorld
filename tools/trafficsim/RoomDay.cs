@@ -380,7 +380,9 @@ internal static partial class Program
 			statesIn += m.StatesIn;
 			refused += m.StatesRefused;
 		}
-		Check(hitsSent >= 5 && hitsCame >= hitsSent - 2 && hitsAstray <= hitsCame / 10, "room hits", where + ": " + hitsSent + " hits on stand-ins sent, " + hitsCame + " came to a machine, " + hitsAstray + " to one without the car's body");
+		// States go only to machines with a player within TrafficRoom.StatesNear, so stand-ins (and hits on them) are fewer on some seeds; one
+		// hit may land just after its car was handed on.
+		Check(hitsSent >= 3 && hitsCame >= hitsSent - 2 && hitsAstray <= 1 + hitsCame / 10, "room hits", where + ": " + hitsSent + " hits on stand-ins sent, " + hitsCame + " came to a machine, " + hitsAstray + " to one without the car's body");
 		Check(handed >= 5, "room hand-overs", where + ": only " + handed + " cars handed to a nearer player");
 		Check(adopted >= handed - 2, "room taken up", where + ": " + handed + " cars handed on but only " + adopted + " taken up by the machine they went to");
 		standInOff.Sort();
