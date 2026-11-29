@@ -18,7 +18,7 @@ using UnityEngine;
 //   6. verges:  the step from a verge's outer edge to the ground (its inner edge is the road's edge by construction), under 0.1
 //   7. tracks:  the ground along farm tracks pressed into their bed, 0.3 under the track's line
 //   8. bases:   building bases round the main town: never above the ground, at most the slope allowance under it
-//   9. faces:   road, verge and water meshes with no upside-down flat faces, under 65000 vertices
+//   9. faces:   road, verge and water meshes with no upside-down flat faces and no zero normals (a white glow), under 65000 vertices
 //  11. ribbons:  farm tracks' and footpaths' ribbons over the drawn ground everywhere across them (away from paved roads, which
 //                they run under)
 //  12. sidewalks: a sidewalk's back on or over the ground, its kerb's foot under it
@@ -42,7 +42,9 @@ using UnityEngine;
 //                overlapping another; the boards drawn in their tiles' meshes
 //  19. holes:   round every junction (each paved road's ends and crossings), the tiles' road, verge, sidewalk and track meshes drawn
 //                from above at half a unit a pixel: the share of the roads' paving (each road's own strip, its cuts ignored) where no
-//                paved surface is on top (the ground, a verge or a sidewalk showing through a mouth), under 1%, and the worst place
+//                paved surface is on top (the ground, a verge or a sidewalk showing through a mouth), under 0.2%, and the worst place
+//                under 400 pixels (an L of two streets cut square for each other left 1,096, a T's through road cut under the end of
+//                the road ending on it 415, a main road hooking back into its end 1,168)
 //  20. joints:  where two roads carry on end to end (Network.Joints), their ends' edges meet: the same points and heights
 //  21. deadends: every dead end rounded off: a paved road's paving reaching on past its end, nothing past its verge; a track's or
 //                path's ribbon narrowed to a fifth
@@ -60,6 +62,14 @@ using UnityEngine;
 //  27. backroads: the back roads joined up (Network.Links, Throughs, Drives): few lane dead ends out in the country (a farm at the
 //                end of a long lane boxed in by water or hills), no through way hooking round on itself, and no main road (trunk,
 //                primary, secondary) ending anywhere but on another road or at the map's edge
+//  27b. alongside: no paved road lying along another (its centre line within the wider one's half width for 40 units or more,
+//                running the same way): a lane's through way routed straight back along its own lane was laid on top of it
+//                (Network.Build), five farms' lanes doubled, their junctions' stop lines on the other's paving
+//  27c. beside: no lane's end running in alongside the road it ends on (within both half widths and 10 more for over 1.6 times
+//                that and 10: coming in square it is within reach about that far), and no lane under 120 units with both ends on
+//                other roads: a link routed to a farm ran in beside the farm's own lane, grass between, and a through way from the
+//                farmyard closed a little triangle beside it (Network.Unbeside, ThroughShortest; the lane graph's lines ran over the
+//                grass, node 681); and no driven road cut out whole (Traffic.Driven: node 22's buried street had lanes)
 //  28. deer:    the deer's mesh (weights summing to one, no broken faces, bones and vertices in range); for three race seeds, every
 //                group's spots and the legs between them on the drawn ground, never in water above a deer's belly nor over a drop,
 //                every crossing place on the road it crosses, and every deer followed over half an hour of race time never deep in
@@ -74,6 +84,10 @@ using UnityEngine;
 //                there and back adding up to nothing; every lane's point past one glue plane landing on the other tunnel's floor in
 //                the same lane, going in; the ground under each open tunnel's floor and the road level into its mouth; the highway
 //                event's ends clear of both tunnels
+//  30. median:  the trunk's median is no lane (the owner, 2026-11-25): every junction lane a left-turn bay, ending at the mouth of a
+//                junction where its carriageway turns left and running through none; the bay on its own carriageway's side of the
+//                centre line, clear of the inner lane; K-rail on a few stretches only, each well clear of every junction, bay and
+//                opening, the median open to drive across over most of the trunk
 // Exits 1 if a check fails.
 internal static class Program
 {
@@ -93,6 +107,7 @@ internal static class Program
 			("bridges", Bridges),
 			("flooded", Flooded),
 			("water", Water),
+			("seastrip", SeaStrip),
 			("verges", Verges),
 			("tracks", Tracks),
 			("bases", Bases),
@@ -118,17 +133,29 @@ internal static class Program
 			("homes", Homes),
 			("clear", ClearOfRoads),
 			("backroads", BackRoads),
+			("alongside", Alongside),
+			("beside", Beside),
 			("deer", DeerChecks),
 			("wrap", WrapChecks),
+			("median", MedianChecks),
+			("bays", BayChecks),
+			("lights", SignalChecks),
+			("lanes", LaneChecks),
 		};
+		// Some checks' lines don't say FAIL themselves: the failing ones are named at the end.
+		List<string> failed = new List<string>();
 		foreach ((string name, Func<bool> check) in checks)
 		{
 			if (args.Length == 0 || Array.IndexOf(args, name) >= 0)
 			{
-				ok &= check();
+				if (!check())
+				{
+					ok = false;
+					failed.Add(name);
+				}
 			}
 		}
-		Console.WriteLine(ok ? "all checks pass" : "SOME CHECKS FAIL");
+		Console.WriteLine(ok ? "all checks pass" : "SOME CHECKS FAIL: " + string.Join(", ", failed));
 		return ok ? 0 : 1;
 	}
 
@@ -174,6 +201,10 @@ internal static class Program
 					{
 						bad++;
 						worst = Math.Max(worst, over);
+						if (bad <= 5)
+						{
+							Console.WriteLine("  under the terrain: " + r.Kind + " '" + r.Name + "' at (" + x.ToString("0") + ", " + z.ToString("0") + ") side " + f.ToString("0.00") + " by " + over.ToString("0.00"));
+						}
 					}
 				}
 			}
@@ -615,6 +646,680 @@ internal static class Program
 		return Parks.All.Count > 0 && paths == Parks.All.Count && high == 0 && shallow == 0 && onLawn == 0 && benchesBad == 0;
 	}
 
+	/// <summary>
+	/// The owner's report (0.32.0, world 7,548, -9,002): the ring of water round the sea stood as a strip with a wall along the foot of the
+	/// trunk's cutting south of the road. The tile's lake and sea quads (four vertices at one height, larger than a pond's) are sampled
+	/// every unit over x 7,500 to 7,700 and z -9,012 to -9,000: none may be above the ground.
+	/// </summary>
+	/// <summary>
+	/// The left-turn bays off the trunk (TurnBays): one at each site asked for; the road a lane wider all along the bay; and no road but
+	/// the bay's own two (the side road at its T, the junction behind) meeting the road anywhere on its widened stretch or its tapers, where
+	/// the widening would run through a junction it was not laid out for.
+	/// </summary>
+	private static bool BayChecks()
+	{
+		int unmatched = 0, narrow = 0, others = 0;
+		foreach ((double X, double Z) site in TurnBays.Sites)
+		{
+			int found = 0;
+			foreach (TurnBays.Bay b in TurnBays.Bays)
+			{
+				Network.Edge(Network.Roads[b.Road], b.Junction, 0, 0.0, out double jx, out double jz, out double _);
+				found += Math.Abs(jx - site.X) < TurnBays.SiteReach + 5.0 && Math.Abs(jz - site.Z) < TurnBays.SiteReach + 5.0 ? 1 : 0;
+			}
+			if (found != 1)
+			{
+				unmatched++;
+				Console.WriteLine("  bays: " + found + " bays at the site (" + site.X.ToString("0") + ", " + site.Z.ToString("0") + ")");
+			}
+		}
+		foreach (TurnBays.Bay b in TurnBays.Bays)
+		{
+			Network.Road road = Network.Roads[b.Road];
+			for (double s = b.S0; s <= b.S1; s += 1.0)
+			{
+				if (Math.Abs(Network.WideAt(road, s) - TurnBays.Extra) > 1e-6)
+				{
+					narrow++;
+					Console.WriteLine("  bays: road " + b.Road + " not a lane wider at " + s.ToString("0") + " along it, in its bay");
+					break;
+				}
+			}
+			for (int q = 0; q < Network.Roads.Count; q++)
+			{
+				Network.Road other = Network.Roads[q];
+				if (q == b.Road || q == b.Other || other.Kind > RoadKind.Lane || other.Count < 2)
+				{
+					continue;
+				}
+				for (int k = 0; k < other.Count; k++)
+				{
+					double best = double.MaxValue, bs = 0.0;
+					for (int i = 0; i + 1 < road.Count; i++)
+					{
+						if (road.S[i + 1] < road.WideA0 || road.S[i] > road.WideB1)
+						{
+							continue;
+						}
+						Lines.Project(road.X, road.Z, i, other.X[k], other.Z[k], out double t, out double d);
+						if (d < best)
+						{
+							best = d;
+							bs = road.S[i] + (road.S[i + 1] - road.S[i]) * t;
+						}
+					}
+					if (best > Network.Widened(road, bs) + other.Half + 1.0 || bs <= road.WideA0 || bs >= road.WideB1)
+					{
+						continue;
+					}
+					bool own = Math.Abs(bs - b.Back) < b.BackHalf + other.Half + 20.0;
+					if (!own)
+					{
+						others++;
+						Console.WriteLine("  bays: road " + q + " (" + other.Kind + ") meets road " + b.Road + " at " + bs.ToString("0") + " along it, on its widened stretch " + road.WideA0.ToString("0") + " to " + road.WideB1.ToString("0"));
+						break;
+					}
+				}
+			}
+		}
+		bool ok = unmatched == 0 && narrow == 0 && others == 0;
+		Console.WriteLine("bays: " + TurnBays.Bays.Count + " left-turn bays off the trunk at " + TurnBays.Sites.Length + " sites; sites without one " + unmatched + ", bays not a lane wider all along " + narrow + ", other roads meeting a widened stretch " + others + (ok ? "  ok" : "  FAIL"));
+		return ok;
+	}
+
+	private static bool MedianChecks()
+	{
+		int notBay = 0, through = 0, loose = 0, shortBays = 0, railNear = 0, railOnBay = 0;
+		double trunkLength = 0.0, railed = 0.0;
+		foreach (TrunkLanes.Zone z in TrunkLanes.Zones)
+		{
+			if (z.Kind != TrunkLanes.Median)
+			{
+				notBay++;
+			}
+			if (z.S1 - z.S0 < TrunkLanes.Taper * 2.0)
+			{
+				shortBays++;
+			}
+			double end = z.Dir > 0 ? z.S1 : z.S0;
+			bool leads = false;
+			foreach (TrunkLanes.Junction j in TrunkLanes.Junctions)
+			{
+				if (j.Road != z.Road)
+				{
+					continue;
+				}
+				if (j.S > z.S0 + 1.0 && j.S < z.S1 - 1.0)
+				{
+					through++;
+					Console.WriteLine("  median: the bay " + z.S0.ToString("0") + " to " + z.S1.ToString("0") + " runs through the junction at " + j.S.ToString("0"));
+				}
+				// The junction ahead of the bay's end, on the side its carriageway turns left into.
+				if (Math.Abs(j.S - (end + z.Dir * TrunkLanes.Mouth)) < 1.0 && (j.Side == 0 || j.Side == z.Dir))
+				{
+					leads = true;
+				}
+			}
+			if (!leads)
+			{
+				loose++;
+				Console.WriteLine("  median: the bay " + z.S0.ToString("0") + " to " + z.S1.ToString("0") + " (way " + z.Dir + ") ends at no junction where its carriageway turns left");
+			}
+		}
+		foreach (Network.Road road in Network.Roads)
+		{
+			if (road.Kind == RoadKind.Trunk && road.Count > 1)
+			{
+				trunkLength += road.S[road.Count - 1];
+			}
+		}
+		foreach (TrunkLanes.Rail r in TrunkLanes.Rails)
+		{
+			railed += r.S1 - r.S0;
+			Network.Road rr = Network.Roads[r.Road];
+			Network.Locate(rr, (r.S0 + r.S1) * 0.5, out int ri, out double rf);
+			Console.WriteLine("  median: K-rail " + ((r.S1 - r.S0) / 3.3).ToString("0") + " m real, its middle at (" + (rr.X[ri] + (rr.X[ri + 1] - rr.X[ri]) * rf).ToString("0") + ", " + (rr.Z[ri] + (rr.Z[ri + 1] - rr.Z[ri]) * rf).ToString("0") + ")");
+			foreach (TrunkLanes.Junction j in TrunkLanes.Junctions)
+			{
+				if (j.Road == r.Road && j.S > r.S0 - TrunkLanes.RailClear + 1.0 && j.S < r.S1 + TrunkLanes.RailClear - 1.0)
+				{
+					railNear++;
+					Console.WriteLine("  median: K-rail " + r.S0.ToString("0") + " to " + r.S1.ToString("0") + " within " + TrunkLanes.RailClear.ToString("0") + " of the junction at " + j.S.ToString("0"));
+				}
+			}
+			foreach (TrunkLanes.Zone z in TrunkLanes.Zones)
+			{
+				if (z.Road == r.Road && z.S1 > r.S0 && z.S0 < r.S1)
+				{
+					railOnBay++;
+				}
+			}
+		}
+		// The bay between the centre line and the inner lane, on its own side; the lanes clear of the median and inside the road.
+		bool section = TrunkLanes.BayOut > 0.0 && TrunkLanes.BayIn <= TrunkLanes.MedianHalf + TrunkLanes.InnerShoulder && TrunkLanes.InnerMid - TrunkLanes.LaneWidth * 0.5 >= TrunkLanes.MedianHalf + TrunkLanes.InnerShoulder
+			&& TrunkLanes.EdgeLine <= 40.0 && Math.Abs(Traffic.LaneOffset(Network.Roads.First(r => r.Kind == RoadKind.Trunk)) - TrunkLanes.OuterMid) < 1e-9;
+		double share = trunkLength > 0.0 ? railed / trunkLength : 1.0;
+		bool ok = notBay == 0 && through == 0 && loose == 0 && shortBays == 0 && railNear == 0 && railOnBay == 0 && section && TrunkLanes.Rails.Count > 0 && share < 0.3 && TrunkLanes.Zones.Count > 0;
+		Console.WriteLine("median: " + TrunkLanes.Junctions.Count + " junctions on the trunk, " + TrunkLanes.Zones.Count + " left-turn bays (" + notBay + " not bays, " + through + " through a junction, " + loose + " leading nowhere, " + shortBays + " too short); "
+			+ TrunkLanes.Rails.Count + " K-rails, " + (railed / 3.3).ToString("0") + " m real, " + (share * 100.0).ToString("0") + "% of the trunk (" + railNear + " near a junction, " + railOnBay + " on a bay); cross-section " + (section ? "ok" : "wrong") + "  " + (ok ? "ok" : "FAIL"));
+		return ok;
+	}
+
+	/// <summary>
+	/// The drawn traffic lights' masts (<see cref="SignalPoles"/>): every paved way into a junction with a light has one; no pole on a
+	/// road's paving, in the water or in another pole; and the drivers can see them from the stop line (the owner, on the first drawn
+	/// lights: heads over the stop line were seen only from 50 to 100 ft back): from the middle of the outer lane at the line, at least two
+	/// heads within 20 degrees of straight ahead and at least 40 ft past the line (the MUTCD's cone of vision and nearest far-side head);
+	/// heads more than 180 ft past it (its most) are reported. The lit junctions the same as the signs' (no fingerpost at a light, none
+	/// missing elsewhere). (From the old trafficview.)
+	/// </summary>
+	private static bool SignalChecks()
+	{
+		SignalPoles.Build();
+		int heads = 0, unseen = 0, tooFar = 0, onPaving = 0, together = 0, far = 0, shared = 0, ways = 0, spans = 0, boards = 0;
+		double near = 40.0 * 0.3048 * 3.3, most = 180.0 * 0.3048 * 3.3, cone = Math.Tan(20.0 * Math.PI / 180.0);
+		for (int i = 0; i < SignalPoles.All.Count; i++)
+		{
+			SignalPoles.Mast m = SignalPoles.All[i];
+			far += m.Far ? 1 : 0;
+			heads += m.Heads.Length + 1;
+			if (!SignalPoles.Clear(m.X, m.Z) || (m.Span > 0.0 && !SignalPoles.Clear(m.X2, m.Z2)))
+			{
+				onPaving++;
+			}
+			spans += m.Span > 0.0 ? 1 : 0;
+			boards += SignalPoles.Board(m) != null ? 1 : 0;
+			for (int j = 0; j < i; j++)
+			{
+				SignalPoles.Mast o = SignalPoles.All[j];
+				// One pole shared by two arms stands at the same spot; two poles nearly touching is the fault.
+				double dd = (o.X - m.X) * (o.X - m.X) + (o.Z - m.Z) * (o.Z - m.Z);
+				if (dd < 2.5 * 2.5 && dd > 1e-6)
+				{
+					together++;
+				}
+				shared += dd <= 1e-6 ? 1 : 0;
+			}
+		}
+		// Each way in: what its drivers see from the stop line.
+		var byWay = new Dictionary<(int, int), List<SignalPoles.Mast>>();
+		foreach (SignalPoles.Mast m in SignalPoles.All)
+		{
+			if (!byWay.TryGetValue((m.Node, m.Arm), out List<SignalPoles.Mast> l))
+			{
+				byWay[(m.Node, m.Arm)] = l = new List<SignalPoles.Mast>();
+			}
+			l.Add(m);
+		}
+		foreach (KeyValuePair<(int, int), List<SignalPoles.Mast>> kv in byWay)
+		{
+			ways++;
+			(int node, int arm) = kv.Key;
+			Traffic.Node n = Traffic.Nodes[node];
+			Network.Road road = Network.Roads[Traffic.Edges[Traffic.Links[node][arm]].Road];
+			Junctions.ArmOf(node, arm, out double dx, out double dz);
+			double hx = -dx, hz = -dz, rx = hz, rz = -hx, lane = SignalPoles.Lanes(road)[0];
+			double sx = n.X + dx * n.Box + rx * lane, sz = n.Z + dz * n.Box + rz * lane;
+			int seen = 0;
+			double closest = double.MaxValue;
+			foreach (SignalPoles.Mast m in kv.Value)
+			{
+				var at = new List<double>(m.Heads) { 1.35 };
+				foreach (double d in at)
+				{
+					double px = m.X + m.Ax * d - sx, pz = m.Z + m.Az * d - sz;
+					double along = px * hx + pz * hz, side = Math.Abs(px * rx + pz * rz);
+					closest = Math.Min(closest, along);
+					if (along >= near && side <= along * cone)
+					{
+						seen++;
+					}
+					if (along > most)
+					{
+						tooFar++;
+					}
+				}
+			}
+			if (seen < 2)
+			{
+				unseen++;
+				if (unseen <= 8)
+				{
+					Console.WriteLine("    lights not seen from the stop line: node " + node + " at (" + n.X.ToString("0") + ", " + n.Z.ToString("0") + ") arm " + arm + " (" + road.Kind + "), " + seen + " heads in view, the nearest " + (closest / 3.3 / 0.3048).ToString("0") + " ft past the line");
+				}
+			}
+		}
+		// Each way in with a mast has its stop line (the owner, 2026-11-25: "we need stop-lines for lights"), across its own side of the
+		// road a little behind where the cars' fronts stop, never wider than its road.
+		int noLine = 0;
+		foreach ((int node, int arm) in byWay.Keys)
+		{
+			if (!SignalPoles.StopLine(node, arm, out int lr, out double s0, out double s1, out double lo, out double hi) || hi - lo < 5.0
+				|| Math.Max(Math.Abs(lo), Math.Abs(hi)) > Network.Widened(Network.Roads[lr], (s0 + s1) * 0.5))
+			{
+				noLine++;
+				if (noLine <= 8)
+				{
+					Traffic.Node n = Traffic.Nodes[node];
+					Console.WriteLine("    no stop line: node " + node + " at (" + n.X.ToString("0") + ", " + n.Z.ToString("0") + ") arm " + arm);
+				}
+			}
+		}
+		foreach ((int sn, int sa) in SignalPoles.SkippedAt)
+		{
+			Traffic.Node node = Traffic.Nodes[sn];
+			Console.WriteLine("    no mast: node " + sn + " at (" + node.X.ToString("0") + ", " + node.Z.ToString("0") + ") arm " + sa + " (" + Network.Roads[Traffic.Edges[Traffic.Links[sn][sa]].Road].Kind + "), box " + node.Box.ToString("0"));
+		}
+		// The signs take a junction to have lights by the roads' classes alone (they are laid out long before the traffic): where they
+		// disagree, a lit junction keeps its fingerpost in front of the poles (the owner, 2026-11-25), or an unlit one loses it.
+		int litNoSign = 0, signNoLight = 0;
+		foreach (int node in TrafficSignals.Nodes)
+		{
+			Traffic.Node n = Traffic.Nodes[node];
+			if (!Signs.LitAt.Exists(p => (p.x - n.X) * (p.x - n.X) + (p.z - n.Z) * (p.z - n.Z) < 40.0 * 40.0))
+			{
+				litNoSign++;
+				Console.WriteLine("    lights the signs don't know of (a fingerpost there): node " + node + " at (" + n.X.ToString("0") + ", " + n.Z.ToString("0") + ")");
+			}
+		}
+		foreach ((double x, double z) in Signs.LitAt)
+		{
+			if (!TrafficSignals.Nodes.Exists(node => (Traffic.Nodes[node].X - x) * (Traffic.Nodes[node].X - x) + (Traffic.Nodes[node].Z - z) * (Traffic.Nodes[node].Z - z) < 40.0 * 40.0))
+			{
+				signNoLight++;
+				Console.WriteLine("    no fingerpost but no lights either: (" + x.ToString("0") + ", " + z.ToString("0") + ")");
+			}
+		}
+		bool ok = unseen == 0 && onPaving == 0 && together == 0 && SignalPoles.Skipped == 0 && noLine == 0 && litNoSign == 0 && signNoLight == 0;
+		Console.WriteLine("lights: " + SignalPoles.All.Count + " masts (" + far + " far side, " + shared + " sharing a pole) with " + heads + " heads; ways in with no mast " + SignalPoles.Skipped
+			+ ", ways in whose lights can't be seen from the stop line " + unseen + " of " + ways + ", poles on paving or in water " + onPaving + ", poles in each other " + together + ", ways in with no stop line " + noLine + ", spans " + spans + ", green boards " + boards + ", lit junctions with a fingerpost " + litNoSign + ", without lights or fingerpost " + signNoLight + ", heads past 180 ft " + tooFar + " (reported)" + (ok ? "  ok" : "  FAIL"));
+		return ok && SignalPoles.All.Count > 0;
+	}
+
+	private static readonly Dictionary<long, byte[]> laneMasks = new Dictionary<long, byte[]>();
+
+	/// <summary>Whether the drawn surfaces over the unit square holding (x, z) include one of <paramref name="bits"/> (as <see cref="SurfaceMask"/>).</summary>
+	private static bool Surface(double x, double z, int bits)
+	{
+		int tx = (int)Math.Floor(x / 250.0), tz = (int)Math.Floor(z / 250.0);
+		long key = ((long)tx << 32) | (uint)tz;
+		if (!laneMasks.TryGetValue(key, out byte[] mask))
+		{
+			laneMasks[key] = mask = SurfaceMask(tx, tz);
+		}
+		int i = Math.Min(249, Math.Max(0, (int)Math.Floor(x - tx * 250.0))), j = Math.Min(249, Math.Max(0, (int)Math.Floor(z - tz * 250.0)));
+		return (mask[j * 250 + i] & bits) != 0;
+	}
+
+	/// <summary>Kingsbridge's node 6 (the old traffic's "cars stuck here", where the road to Pinewick meets the town's link: <see cref="TurnBays.Sites"/>): its place, and the pair of moves that cross there (arms 2 to 0 against 0 to 1).</summary>
+	private const double Node6X = -2388.0, Node6Z = -4337.0;
+
+	/// <summary>
+	/// The lane graph and its conflict areas (docs/TRAFFIC_REWORK.md, phase 1): every lane coming to a junction has a way on and every one
+	/// leaving is reached; every connector's line and a car's width either side of it on the paving (a drive's ribbon for a drive);
+	/// every pair of connectors whose lines cross given a conflict area, node 6's Pinewick-road pair named; a car waiting at its stop line
+	/// short of every area it gives way at; at a junction with lights, each lane's end on the drawn stop line.
+	/// </summary>
+	private static bool LaneChecks()
+	{
+		Lanes.Ensure();
+		Console.WriteLine("    lane graph: " + Lanes.Report);
+		int deadIn = 0, unreached = 0;
+		for (int li = 0; li < Lanes.All.Count; li++)
+		{
+			Lanes.Lane l = Lanes.All[li];
+			if (l.Out.Count == 0 && Traffic.Links[l.To].Count >= 2)
+			{
+				deadIn++;
+				if (deadIn <= 6)
+				{
+					Traffic.Node n = Traffic.Nodes[l.To];
+					Console.WriteLine("    a lane with no way on: lane " + li + " (" + (l.Kind == Lanes.Bay ? "bay" : "lane " + l.Index) + ") into node " + l.To + " at (" + n.X.ToString("0") + ", " + n.Z.ToString("0") + ")");
+				}
+			}
+			if (l.In.Count == 0 && l.Kind == Lanes.Through && l.From >= 0 && Traffic.Links[l.From].Count >= 2)
+			{
+				unreached++;
+				if (unreached <= 6)
+				{
+					Traffic.Node n = Traffic.Nodes[l.From];
+					Console.WriteLine("    a lane nothing leads into: lane " + li + " (lane " + l.Index + ") out of node " + l.From + " at (" + n.X.ToString("0") + ", " + n.Z.ToString("0") + ")");
+				}
+			}
+		}
+		// On the paving: the line and a car's half width either side.
+		const double half = 2.2;
+		int offPaving = 0, offConnectors = 0, points = 0;
+		var worstOff = new List<(int c, int off)>();
+		var offWhy = new Dictionary<string, int>();
+		int middleOff = 0;
+		int[] offSizes = new int[4];
+		for (int ci = 0; ci < Lanes.Connectors.Count; ci++)
+		{
+			Lanes.Connector c = Lanes.Connectors[ci];
+			if (c.Turn == Lanes.Jump)
+			{
+				continue;
+			}
+			bool drive = Network.Roads[Traffic.Edges[Lanes.All[c.From].Edge].Road].Kind == RoadKind.Drive || Network.Roads[Traffic.Edges[Lanes.All[c.To].Edge].Road].Kind == RoadKind.Drive;
+			int bits = drive ? 1 | 8 : 1, off = 0;
+			for (int p = 0; p < c.X.Length; p++)
+			{
+				int a = Math.Max(0, p - 1), b = Math.Min(c.X.Length - 1, p + 1);
+				double hx = c.X[b] - c.X[a], hz = c.Z[b] - c.Z[a], len = Math.Sqrt(hx * hx + hz * hz);
+				if (len < 1e-9)
+				{
+					hx = 1.0;
+					hz = 0.0;
+					len = 1.0;
+				}
+				double rx = hz / len, rz = -hx / len;
+				foreach (double side in new[] { 0.0, -half, half })
+				{
+					points++;
+					double qx = c.X[p] + rx * side, qz = c.Z[p] + rz * side;
+					// The mask is the triangles sampled at each unit square's middle: a point near the edge of the paving may sit in a square
+					// whose middle is just off it, so a neighbouring square paved counts.
+					if (!Surface(qx, qz, bits) && !Surface(qx + 1.0, qz, bits) && !Surface(qx - 1.0, qz, bits) && !Surface(qx, qz + 1.0, bits) && !Surface(qx, qz - 1.0, bits))
+					{
+						off++;
+						middleOff += side == 0.0 ? 1 : 0;
+					}
+				}
+			}
+			if (off > 0)
+			{
+				offSizes[off <= 3 ? 0 : off <= 10 ? 1 : off <= 30 ? 2 : 3]++;
+				offPaving += off;
+				offConnectors++;
+				worstOff.Add((ci, off));
+				if (Environment.GetEnvironmentVariable("LANES_WHY") == "1")
+				{
+					string key = TurnName(c.Turn) + (c.Wide ? " wide" : "") + " " + Network.Roads[Traffic.Edges[Lanes.All[c.From].Edge].Road].Kind + ">" + Network.Roads[Traffic.Edges[Lanes.All[c.To].Edge].Road].Kind + (off * 3 > c.X.Length * 3 / 4 ? " much" : "");
+					offWhy[key] = offWhy.GetValueOrDefault(key) + 1;
+				}
+			}
+		}
+		foreach (var kv in offWhy.OrderByDescending(k => k.Value).Take(20))
+		{
+			Console.WriteLine("    off the paving by kind: " + kv.Value + " " + kv.Key);
+		}
+		worstOff.Sort((x, y) => y.off != x.off ? y.off.CompareTo(x.off) : x.c.CompareTo(y.c));
+		// LANES_WHY=all lists every connector off the paving.
+		for (int k = 0; k < Math.Min(Environment.GetEnvironmentVariable("LANES_WHY") == "all" ? worstOff.Count : 8, worstOff.Count); k++)
+		{
+			Lanes.Connector c = Lanes.Connectors[worstOff[k].c];
+			Traffic.Node n = Traffic.Nodes[c.Node];
+			Console.WriteLine("    off the paving: connector " + worstOff[k].c + " at node " + c.Node + " (" + n.X.ToString("0") + ", " + n.Z.ToString("0") + ") arms " + c.InArm + ">" + c.OutArm
+				+ " " + TurnName(c.Turn) + ", " + worstOff[k].off + " of " + (c.X.Length * 3) + " points");
+		}
+		// Every pair whose lines cross has an area (an independent test: the segments themselves).
+		int crossings = 0, missed = 0;
+		HashSet<long> paired = new HashSet<long>();
+		foreach (Conflicts.Area area in Conflicts.All)
+		{
+			paired.Add(((long)area.A << 32) | (uint)area.B);
+		}
+		for (int n = 0; n < Traffic.Nodes.Count; n++)
+		{
+			List<int> here = Lanes.AtNode[n];
+			for (int i = 0; i < here.Count; i++)
+			{
+				for (int j = i + 1; j < here.Count; j++)
+				{
+					Lanes.Connector a = Lanes.Connectors[here[i]], b = Lanes.Connectors[here[j]];
+					if (a.Turn == Lanes.Jump || b.Turn == Lanes.Jump || a.From == b.From || a.To == b.To || !LinesCross(a, b))
+					{
+						continue;
+					}
+					crossings++;
+					if (!paired.Contains(((long)Math.Min(here[i], here[j]) << 32) | (uint)Math.Max(here[i], here[j])))
+					{
+						missed++;
+						if (missed <= 6)
+						{
+							Console.WriteLine("    crossing with no conflict area: node " + n + " connectors " + here[i] + " and " + here[j]);
+						}
+					}
+				}
+			}
+		}
+		// Node 6: the old traffic let 2>0 and 0>1 through together.
+		int six = -1;
+		double sixD = double.MaxValue;
+		for (int n = 0; n < Traffic.Nodes.Count; n++)
+		{
+			double d = (Traffic.Nodes[n].X - Node6X) * (Traffic.Nodes[n].X - Node6X) + (Traffic.Nodes[n].Z - Node6Z) * (Traffic.Nodes[n].Z - Node6Z);
+			if (d < sixD && Traffic.Links[n].Count >= 3)
+			{
+				sixD = d;
+				six = n;
+			}
+		}
+		bool sixOk = false;
+		string sixWhat = "not found";
+		if (six >= 0 && sixD < 30.0 * 30.0)
+		{
+			sixWhat = "no conflict area";
+			foreach (Conflicts.Area area in Conflicts.All)
+			{
+				Lanes.Connector a = Lanes.Connectors[area.A], b = Lanes.Connectors[area.B];
+				if (a.Node != six || b.Node != six)
+				{
+					continue;
+				}
+				if ((a.InArm == 2 && a.OutArm == 0 && b.InArm == 0 && b.OutArm == 1) || (b.InArm == 2 && b.OutArm == 0 && a.InArm == 0 && a.OutArm == 1))
+				{
+					sixOk = area.Kind == Conflicts.Crossing && area.Yield != Conflicts.Follow;
+					sixWhat = KindName(area.Kind) + ", " + YieldName(area, a.InArm == 2 ? "2>0" : "0>1", a.InArm == 2 ? "0>1" : "2>0") + ", " + (area.A1 - area.A0).ToString("0") + " and " + (area.B1 - area.B0).ToString("0") + " long";
+					break;
+				}
+			}
+		}
+		if (six >= 0 && !sixOk && sixWhat == "no conflict area")
+		{
+			// No area: then their cars' bodies must keep well apart, as far as they can be grown before they meet.
+			int a = -1, b = -1;
+			foreach (int ci in Lanes.AtNode[six])
+			{
+				Lanes.Connector c = Lanes.Connectors[ci];
+				a = c.InArm == 2 && c.OutArm == 0 ? ci : a;
+				b = c.InArm == 0 && c.OutArm == 1 ? ci : b;
+			}
+			if (a >= 0 && b >= 0)
+			{
+				double grown = 0.0;
+				while (grown < 10.0 && !Conflicts.Meet(a, b, grown + 0.25))
+				{
+					grown += 0.25;
+				}
+				sixOk = grown >= 1.0;
+				sixWhat = "no conflict area: the bodies keep " + (2.0 * grown).ToString("0.0") + " apart" + (grown >= 10.0 ? " or more" : "") + " (2 wanted)";
+			}
+		}
+		Console.WriteLine("    node 6 (" + (six >= 0 ? six.ToString() : "?") + " at " + (six >= 0 ? Traffic.Nodes[six].X.ToString("0") + ", " + Traffic.Nodes[six].Z.ToString("0") : "?") + "): 2>0 against 0>1: " + sixWhat);
+		// A car waiting to go on stands clear of every area it gives way at (or may come second to): its lane's hold, how far back from
+		// the stop line that is, within the lane and no more than two cars' lengths (drivers wait back from a narrow lane's mouth so a car
+		// can turn in past them). A lane shorter than a car (two junctions' boxes all but
+		// touching) is no place to wait: its cars are let through both junctions as one, reported.
+		int early = 0, chained = 0, held = 0;
+		double mostHold = 0.0;
+		for (int li = 0; li < Lanes.All.Count; li++)
+		{
+			Lanes.Lane l = Lanes.All[li];
+			if (l.Hold <= 0.0)
+			{
+				continue;
+			}
+			held++;
+			if (l.Length < Traffic.CarLength)
+			{
+				chained++;
+				continue;
+			}
+			mostHold = Math.Max(mostHold, l.Hold);
+			if (l.Hold > 2.0 * Traffic.CarLength || l.Hold > l.Length)
+			{
+				early++;
+				if (early <= 6)
+				{
+					Traffic.Node n = Traffic.Nodes[l.To];
+					Console.WriteLine("    a car can't wait clear of the cars it gives way to: lane " + li + " (" + Network.Roads[Traffic.Edges[l.Edge].Road].Kind + ") into node " + l.To + " (" + n.X.ToString("0") + ", " + n.Z.ToString("0") + "), held back " + l.Hold.ToString("0.0"));
+				}
+			}
+		}
+		// At a junction with lights, every lane's end is on its way in's drawn stop line.
+		int offLine = 0, lines = 0;
+		foreach (int node in TrafficSignals.Nodes)
+		{
+			List<int> links = Traffic.Links[node];
+			for (int k = 0; k < links.Count; k++)
+			{
+				if (!SignalPoles.StopLine(node, k, out int road, out double s0, out double s1, out double lo, out double hi))
+				{
+					continue;
+				}
+				lines++;
+				foreach (int ci in Lanes.AtNode[node])
+				{
+					Lanes.Connector c = Lanes.Connectors[ci];
+					Lanes.Lane l = Lanes.All[c.From];
+					if (c.InArm != k)
+					{
+						continue;
+					}
+					double off = Lanes.Offset(l, l.End) * -l.Dir;
+					if (l.End < s0 - 1.0 || l.End > s1 + 1.0 || off < lo - 0.5 || off > hi + 0.5)
+					{
+						offLine++;
+						if (offLine <= 6)
+						{
+							Console.WriteLine("    a lane ending off its stop line: node " + node + " arm " + k + " lane " + c.From + " ends at " + l.End.ToString("0.0") + " (line " + s0.ToString("0.0") + "-" + s1.ToString("0.0") + "), " + off.ToString("0.0") + " across (line " + lo.ToString("0.0") + " to " + hi.ToString("0.0") + ")");
+						}
+						break;
+					}
+				}
+			}
+		}
+		int[] kinds = new int[4], yields = new int[5];
+		foreach (Conflicts.Area area in Conflicts.All)
+		{
+			kinds[area.Kind]++;
+			yields[area.Yield]++;
+		}
+		// Repeatable: built again from scratch, the same lanes, lines and areas to the last bit.
+		ulong first = LaneHash();
+		Lanes.Rebuild();
+		bool same = LaneHash() == first;
+		if (!same)
+		{
+			Console.WriteLine("    the lane graph built twice is not the same");
+		}
+		// Most turns are fillets: a sign slip in the fillet's solve left 9 of about 4,100 taking it, every other line a fallback.
+		int turns = 0, fillets = 0;
+		foreach (Lanes.Connector c in Lanes.Connectors)
+		{
+			if (c.Turn == Lanes.Left || c.Turn == Lanes.Right)
+			{
+				turns++;
+				fillets += c.Fillet ? 1 : 0;
+			}
+		}
+		bool filletsOk = fillets * 2 > turns;
+		bool ok = deadIn == 0 && unreached == 0 && offConnectors == 0 && missed == 0 && sixOk && early == 0 && offLine == 0 && same && filletsOk;
+		Console.WriteLine("lanes:   " + (same ? "repeatable; " : "NOT repeatable; ") + Lanes.All.Count + " lanes, " + Lanes.Connectors.Count + " connectors, " + Conflicts.All.Count + " conflict areas (" + kinds[0] + " crossing, " + kinds[1] + " merging, " + kinds[2] + " diverging, " + kinds[3] + " head on; "
+			+ (yields[0] + yields[1]) + " give way, " + yields[2] + " kept apart by lights, " + yields[3] + " first come, " + yields[4] + " follow); lanes with no way on " + deadIn + ", lanes nothing leads into " + unreached
+			+ ", connectors off the paving " + offConnectors + " (" + offPaving + " of " + points + " points, " + middleOff + " of them the line itself; by points off: " + offSizes[0] + " 1-3, " + offSizes[1] + " 4-10, " + offSizes[2] + " 11-30, " + offSizes[3] + " more), crossing pairs " + crossings + " with no area " + missed + ", node 6's pair " + (sixOk ? "ok" : "MISSING")
+			+ ", lanes held back from the stop line " + held + " (most " + mostHold.ToString("0.0") + "; shorter than a car, let through as one " + chained + "), held back more than two cars or off the lane " + early + ", lanes ending off the stop line " + offLine + " of " + lines + " lines, turns that are fillets " + fillets + " of " + turns + "; " + Lanes.BuildMs.ToString("0") + " ms" + (ok ? "  ok" : "  FAIL"));
+		return ok;
+	}
+
+	private static string TurnName(int turn)
+	{
+		return turn == Lanes.Straight ? "on" : turn == Lanes.Left ? "left" : turn == Lanes.Right ? "right" : turn == Lanes.Round ? "round" : "jump";
+	}
+
+	private static string KindName(int kind)
+	{
+		return kind == Conflicts.Crossing ? "crossing" : kind == Conflicts.Merging ? "merging" : kind == Conflicts.Diverging ? "diverging" : "head on";
+	}
+
+	private static string YieldName(Conflicts.Area area, string a, string b)
+	{
+		switch (area.Yield)
+		{
+			case Conflicts.YieldA: return a + " gives way";
+			case Conflicts.YieldB: return b + " gives way";
+			case Conflicts.Apart: return "kept apart by the lights";
+			case Conflicts.FirstCome: return "first come" + (area.Tie == Conflicts.YieldA ? " (" + a + " yields on a tie)" : area.Tie == Conflicts.YieldB ? " (" + b + " yields on a tie)" : "");
+			default: return "follow";
+		}
+	}
+
+	/// <summary>Whether two connectors' lines cross (a segment of one crossing a segment of the other, ends shared by both left out).</summary>
+	private static bool LinesCross(Lanes.Connector a, Lanes.Connector b)
+	{
+		for (int i = 0; i + 1 < a.X.Length; i++)
+		{
+			for (int j = 0; j + 1 < b.X.Length; j++)
+			{
+				double rx = a.X[i + 1] - a.X[i], rz = a.Z[i + 1] - a.Z[i], sx = b.X[j + 1] - b.X[j], sz = b.Z[j + 1] - b.Z[j];
+				double den = rx * sz - rz * sx;
+				if (Math.Abs(den) < 1e-12)
+				{
+					continue;
+				}
+				double qx = b.X[j] - a.X[i], qz = b.Z[j] - a.Z[i];
+				double t = (qx * sz - qz * sx) / den, u = (qx * rz - qz * rx) / den;
+				if (t >= 0.0 && t <= 1.0 && u >= 0.0 && u <= 1.0)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static bool SeaStrip()
+	{
+		const float tile = 250f;
+		int tx = (int)Math.Floor(7500.0 / tile), tz = (int)Math.Floor(-9006.0 / tile);
+		RoadMeshData water = WaterMesh.Build(tx, tz, tile);
+		double ox = tx * tile, oz = tz * tile;
+		int exposed = 0, samples = 0;
+		double worst = 0.0;
+		for (double x = 7500.5; x < 7700.0; x += 1.0)
+		{
+			for (double z = -9011.5; z < -9000.0; z += 1.0)
+			{
+				double ground = WorldGen.Height(x, z);
+				// The flat quads: every four vertices from the first quad after the rivers' ribbons are one axis-aligned square at a level.
+				for (int i = 0; i + 3 < water.Vertices.Length; i += 4)
+				{
+					Vector3 a = water.Vertices[i], d = water.Vertices[i + 3];
+					if (a.y != d.y || water.Vertices[i + 1].y != a.y || water.Vertices[i + 2].y != a.y || a.x != water.Vertices[i + 1].x || a.z != water.Vertices[i + 2].z)
+					{
+						continue;
+					}
+					double x0 = ox + Math.Min(a.x, d.x), x1 = ox + Math.Max(a.x, d.x), z0 = oz + Math.Min(a.z, d.z), z1 = oz + Math.Max(a.z, d.z);
+					if (x < x0 || x > x1 || z < z0 || z > z1)
+					{
+						continue;
+					}
+					samples++;
+					if (a.y > ground + 0.02)
+					{
+						exposed++;
+						worst = Math.Max(worst, a.y - ground);
+					}
+				}
+			}
+		}
+		bool ok = exposed == 0;
+		Console.WriteLine("seastrip: the sea's ring at the foot of the trunk's cutting (7,500 to 7,700, -9,012 to -9,000): " + exposed + " of " + samples + " water samples above the ground (worst " + worst.ToString("0.00") + ")  " + (ok ? "ok" : "FAIL"));
+		return ok;
+	}
+
 	private static bool Water()
 	{
 		int edges = 0, bad = 0, natural = 0, softened = 0, roads = 0, mesh = 0, meets = 0, beside = 0;
@@ -896,7 +1601,7 @@ internal static class Program
 
 	private static bool Faces()
 	{
-		int down = 0, most = 0;
+		int down = 0, most = 0, badNormals = 0;
 		for (int tz = -64; tz < 64; tz++)
 		{
 			for (int tx = -64; tx < 64; tx++)
@@ -910,6 +1615,20 @@ internal static class Program
 						continue;
 					}
 					most = Math.Max(most, d.Vertices.Length);
+					// No zero or broken normal: it is NaN in the lighting, a white glowing patch through the bloom (the trunk's
+					// junction lanes' paint narrowing to nothing at a taper's end, RoadMesh.Quad).
+					for (int k = 0; d.Normals != null && k < d.Normals.Length; k++)
+					{
+						Vector3 nk = d.Normals[k];
+						if (!(nk.sqrMagnitude > 0.5f && nk.sqrMagnitude < 1.5f))
+						{
+							if (badNormals < 5)
+							{
+								Console.WriteLine("  a broken normal (" + nk.x + ", " + nk.y + ", " + nk.z + ") at (" + (tx * 250f + d.Vertices[k].x).ToString("0.0") + ", " + (tz * 250f + d.Vertices[k].z).ToString("0.0") + ")");
+							}
+							badNormals++;
+						}
+					}
 					for (int m = 0; m < d.Triangles.Length; m++)
 					{
 						// A covered bridge's roof has an underside.
@@ -932,8 +1651,8 @@ internal static class Program
 				}
 			}
 		}
-		Console.WriteLine("faces:   " + down + " upside-down flat faces in road, verge, sidewalk, track, water and circuit meshes; most vertices in one mesh " + most);
-		return down == 0 && most < 65000;
+		Console.WriteLine("faces:   " + down + " upside-down flat faces in road, verge, sidewalk, track, water and circuit meshes; " + badNormals + " zero or broken normals; most vertices in one mesh " + most);
+		return down == 0 && badNormals == 0 && most < 65000;
 	}
 
 	private static bool Lots()
@@ -993,7 +1712,8 @@ internal static class Program
 	private static bool Ribbons()
 	{
 		int samples = 0, bad = 0;
-		double worst = 0.0;
+		double worst = 0.0, wx = 0.0, wz = 0.0;
+		string wroad = "";
 		foreach (Network.Road r in Network.Roads)
 		{
 			if (!Network.Unpaved(r.Kind))
@@ -1017,13 +1737,19 @@ internal static class Program
 						if (over > -0.02)
 						{
 							bad++;
-							worst = Math.Max(worst, over);
+							if (over > worst)
+							{
+								worst = over;
+								wx = x;
+								wz = z;
+								wroad = r.Name;
+							}
 						}
 					}
 				}
 			}
 		}
-		Console.WriteLine("ribbons: " + bad + " of " + samples + " track and path surface samples with the ground through them, worst " + worst.ToString("0.00"));
+		Console.WriteLine("ribbons: " + bad + " of " + samples + " track and path surface samples with the ground through them, worst " + worst.ToString("0.00") + (bad > 0 ? " ('" + wroad + "' at " + wx.ToString("0") + ", " + wz.ToString("0") + ")" : ""));
 		return bad * 1000 < samples && worst < 0.1;
 	}
 
@@ -1425,7 +2151,7 @@ internal static class Program
 
 	private static bool SignChecks()
 	{
-		int onRoad = 0, wet = 0, crowded = 0, undrawn = 0;
+		int onRoad = 0, wet = 0, crowded = 0, undrawn = 0, misplaced = 0;
 		foreach (Signs.Sign sign in Signs.All)
 		{
 			// A name sign stands behind the verge; a finger may reach over a verge (it is over a car's roof) but never over a road.
@@ -1461,7 +2187,9 @@ internal static class Program
 					Console.WriteLine("  a building (" + x.ToString("0.0") + ", " + z.ToString("0.0") + ", radius " + r.ToString("0.0") + ") on the sign at (" + sign.X.ToString("0.0") + ", " + sign.Z.ToString("0.0") + ")");
 				}
 			}
-			undrawn += own && d.Mesh != null && d.Mesh.Triangles[Buildings.Board].Length > 0 ? 0 : 1;
+			undrawn += sign.Hidden || (own && d.Mesh != null && d.Mesh.Triangles[Buildings.Board].Length > 0) ? 0 : 1;
+			// A fingerpost is hidden only at a junction with lights, where its places hang on the mast arms (the owner, 2026-11-25).
+			misplaced += sign.Hidden && !Signs.LitAt.Exists(q => (q.x - sign.X) * (q.x - sign.X) + (q.z - sign.Z) * (q.z - sign.Z) < 80.0 * 80.0) ? 1 : 0;
 		}
 		// The faces: inside the atlas and apart.
 		List<Signs.Face> faces = new List<Signs.Face>();
@@ -1495,8 +2223,8 @@ internal static class Program
 				overlap += p.X < q.X + q.W && q.X < p.X + p.W && p.Y < q.Y + q.H && q.Y < p.Y + p.H ? 1 : 0;
 			}
 		}
-		Console.WriteLine("signs:   " + Signs.NameSigns + " place-name signs, " + Signs.Fingerposts + " fingerposts (" + Signs.Fingers + " fingers): " + onRoad + " points over a road, " + wet + " posts in water, " + crowded + " buildings on a sign, " + undrawn + " not drawn; " + distinct.Count + " faces, " + outside + " outside the atlas, " + overlap + " overlapping");
-		return Signs.NameSigns > 0 && Signs.Fingerposts > 0 && onRoad == 0 && wet == 0 && crowded == 0 && undrawn == 0 && outside == 0 && overlap == 0;
+		Console.WriteLine("signs:   " + Signs.NameSigns + " place-name signs, " + Signs.Fingerposts + " fingerposts (" + Signs.Fingers + " fingers): " + onRoad + " points over a road, " + wet + " posts in water, " + crowded + " buildings on a sign, " + undrawn + " not drawn; " + Signs.Hidden + " fingerposts at lights left for the masts' " + Signs.Overheads.Count + " junctions' green boards (" + misplaced + " away from lights); " + distinct.Count + " faces, " + outside + " outside the atlas, " + overlap + " overlapping");
+		return Signs.NameSigns > 0 && Signs.Fingerposts > 0 && onRoad == 0 && wet == 0 && crowded == 0 && undrawn == 0 && misplaced == 0 && outside == 0 && overlap == 0;
 	}
 
 	/// <summary>
@@ -1759,7 +2487,7 @@ internal static class Program
 					c.At(c.StartS - Courses.HighwayBoxBack, out double sx, out double sz, out double _, out double sdx, out double sdz);
 					double ahead = (x - sx) * sdx + (z - sz) * sdz, left = (z - sz) * sdx - (x - sx) * sdz;
 					what = "the westbound carriageway behind the grid";
-					return !(across < 5.0 || across > c.Half - 4.0 || left < 0.0 || c.StartS - Courses.HighwayBoxBack + ahead > c.StartS - Courses.GridBack - 10.0);
+					return !(across < TrunkLanes.MedianHalf + TrunkLanes.InnerShoulder || across > c.Half - 4.0 || left < 0.0 || c.StartS - Courses.HighwayBoxBack + ahead > c.StartS - Courses.GridBack - 10.0);
 				}
 				if (lot != null)
 				{
@@ -2308,7 +3036,7 @@ internal static class Program
 			}
 		}
 		Console.WriteLine("holes:   " + spots.Count + " junctions; " + holes + " of " + nominal + " pixels of the roads' paving with no paved surface on top (" + (100.0 * holes / Math.Max(1, nominal)).ToString("0.00") + "%), the most " + worstHoles + " at (" + worstAt.x.ToString("0") + ", " + worstAt.z.ToString("0") + ")");
-		return holes * 100 < nominal;
+		return holes * 500 < nominal && worstHoles < 400;
 	}
 
 	private static bool Joints()
@@ -3358,6 +4086,369 @@ internal static class Program
 		Console.WriteLine("backroads: " + lanes + " lanes, " + Network.LinkCount + " of them links; " + dead + " lane dead ends in the country, " + hooks + " through ways hooking round; "
 			+ mainDead + " main road dead ends");
 		return dead <= 10 && hooks == 0 && mainDead == 0;
+	}
+
+	/// <summary>Paved roads lying along each other (see the list at the top, 27b).</summary>
+	private static bool Alongside()
+	{
+		int pairs = 0, checkedRoads = 0;
+		HashSet<long> seen = new HashSet<long>();
+		for (int r = 0; r < Network.Roads.Count; r++)
+		{
+			Network.Road road = Network.Roads[r];
+			if (Network.Unpaved(road.Kind) || road.Count < 2)
+			{
+				continue;
+			}
+			checkedRoads++;
+			// For each other road, the run of this road's samples (by distance along) whose point is on it, running the same way.
+			Dictionary<int, (double start, double last)> runs = new Dictionary<int, (double, double)>();
+			HashSet<int> on = new HashSet<int>();
+			for (int i = 0; i < road.Count; i++)
+			{
+				int a = Math.Max(0, i - 1), b = Math.Min(road.Count - 1, i + 1);
+				double tx = road.X[b] - road.X[a], tz = road.Z[b] - road.Z[a], tl = Math.Sqrt(tx * tx + tz * tz);
+				on.Clear();
+				foreach ((int o, int k) in Near(road.X[i], road.Z[i]))
+				{
+					if (o == r || on.Contains(o))
+					{
+						continue;
+					}
+					Network.Road other = Network.Roads[o];
+					double sx = other.X[k + 1] - other.X[k], sz = other.Z[k + 1] - other.Z[k], sl = sx * sx + sz * sz;
+					if (sl <= 0.0 || tl <= 0.0)
+					{
+						continue;
+					}
+					double u = Math.Max(0.0, Math.Min(1.0, ((road.X[i] - other.X[k]) * sx + (road.Z[i] - other.Z[k]) * sz) / sl));
+					double dx = road.X[i] - other.X[k] - sx * u, dz = road.Z[i] - other.Z[k] - sz * u;
+					double cos = Math.Abs(tx * sx + tz * sz) / (tl * Math.Sqrt(sl));
+					double wide = Math.Max(road.Half, other.Half);
+					if (dx * dx + dz * dz < wide * wide && cos > 0.9)
+					{
+						on.Add(o);
+					}
+				}
+				foreach (int o in on)
+				{
+					bool carries = i > 0 && runs.TryGetValue(o, out (double start, double last) run) && run.last == road.S[i - 1];
+					(double start, double last) now = (carries ? runs[o].start : road.S[i], road.S[i]);
+					runs[o] = now;
+					long key = ((long)Math.Min(r, o) << 32) | (uint)Math.Max(r, o);
+					if (now.last - now.start >= 40.0 && seen.Add(key))
+					{
+						pairs++;
+						if (pairs <= 10)
+						{
+							Network.Road other = Network.Roads[o];
+							Console.WriteLine("  " + road.Kind + " '" + road.Name + "' (" + r + ") along " + other.Kind + " '" + other.Name + "' (" + o + ") from " + now.start.ToString("0") + " at ("
+								+ road.X[i].ToString("0") + ", " + road.Z[i].ToString("0") + ")");
+						}
+					}
+				}
+			}
+		}
+		Console.WriteLine("alongside: " + checkedRoads + " paved roads, " + pairs + " pairs lying along each other for 40 units or more" + (pairs == 0 ? "" : "  FAIL"));
+		return pairs == 0;
+	}
+
+	/// <summary>Lanes' ends beside the road they end on, sliver lanes, buried roads driven (see the list at the top, 27c).</summary>
+	private static bool Beside()
+	{
+		int ends = 0, slivers = 0, buried = 0, lanes = 0, slanted = 0;
+		for (int r = 0; r < Network.Roads.Count; r++)
+		{
+			Network.Road road = Network.Roads[r];
+			if (Network.CutWhole(road))
+			{
+				if (Traffic.Driven(road))
+				{
+					buried++;
+					Console.WriteLine("  driven road cut out whole: " + road.Kind + " '" + road.Name + "' (" + r + ")");
+				}
+				continue;
+			}
+			if (road.Kind != RoadKind.Lane || road.Count < 2)
+			{
+				continue;
+			}
+			lanes++;
+			int onRoads = 0;
+			for (int end = 0; end < 2; end++)
+			{
+				int k = end == 0 ? 0 : road.Count - 1, step = end == 0 ? 1 : -1;
+				int on = -1;
+				double best = double.MaxValue;
+				for (int o = 0; o < Network.Roads.Count; o++)
+				{
+					Network.Road other = Network.Roads[o];
+					if (o == r || Network.Unpaved(other.Kind) || other.Kind >= RoadKind.Rally || Network.CutWhole(other))
+					{
+						continue;
+					}
+					double d = LineDistance(other, road.X[k], road.Z[k]);
+					if (d < other.Half + 2.0 && d < best)
+					{
+						best = d;
+						on = o;
+					}
+				}
+				if (on < 0)
+				{
+					continue;
+				}
+				Network.Road j = Network.Roads[on];
+				// Meeting another road's end, the two carry on as one lane: not a sliver's end.
+				int last = j.Count - 1;
+				if (Math.Abs(j.X[0] - road.X[k]) + Math.Abs(j.Z[0] - road.Z[k]) > 3.0 && Math.Abs(j.X[last] - road.X[k]) + Math.Abs(j.Z[last] - road.Z[k]) > 3.0)
+				{
+					onRoads++;
+					// How square it meets the road: its way over its last 30 against the road's there.
+					int b = k;
+					while (b + step >= 0 && b + step < road.Count && Math.Abs(road.S[b + step] - road.S[k]) < 30.0)
+					{
+						b += step;
+					}
+					double ax = road.X[k] - road.X[b], az = road.Z[k] - road.Z[b], al = Math.Sqrt(ax * ax + az * az);
+					int seg = Nearest(j, road.X[k], road.Z[k]);
+					double tx = j.X[seg + 1] - j.X[seg], tz = j.Z[seg + 1] - j.Z[seg], tl = Math.Sqrt(tx * tx + tz * tz);
+					if (al > 0.0 && tl > 0.0 && Math.Abs(ax * tx + az * tz) / (al * tl) > 0.5)
+					{
+						slanted++;
+						if (slanted <= 10)
+						{
+							Console.WriteLine("  lane '" + road.Name + "' (" + r + ") meets '" + j.Name + "' at a slant at (" + road.X[k].ToString("0") + ", " + road.Z[k].ToString("0") + ")");
+						}
+					}
+				}
+				double reach = j.Half + road.Half + 10.0, run = 0.0;
+				for (int i = k; i + step >= 0 && i + step < road.Count && LineDistance(j, road.X[i + step], road.Z[i + step]) < reach; i += step)
+				{
+					run += Math.Abs(road.S[i + step] - road.S[i]);
+				}
+				if (run > reach * 1.6 + 10.0)
+				{
+					ends++;
+					if (ends <= 10)
+					{
+						Console.WriteLine("  lane '" + road.Name + "' (" + r + ") runs in beside '" + j.Name + "' (" + on + ") for " + run.ToString("0") + " to (" + road.X[k].ToString("0") + ", " + road.Z[k].ToString("0") + ")");
+					}
+				}
+			}
+			if (onRoads == 2 && road.S[road.Count - 1] < 120.0)
+			{
+				slivers++;
+				Console.WriteLine("  sliver lane '" + road.Name + "' (" + r + "), " + road.S[road.Count - 1].ToString("0") + " long, at (" + road.X[0].ToString("0") + ", " + road.Z[0].ToString("0") + ")");
+			}
+		}
+		// Hooks: a paved road's line running past its end and turning back to it (within 40 of the end, a piece heading away from it).
+		int hooks = 0, apart = 0;
+		List<(double x, double z, int r)> tips = new List<(double, double, int)>();
+		for (int r = 0; r < Network.Roads.Count; r++)
+		{
+			Network.Road road = Network.Roads[r];
+			if (Network.Unpaved(road.Kind) || road.Kind >= RoadKind.Rally || road.Count < 6 || Network.CutWhole(road))
+			{
+				continue;
+			}
+			for (int end = 0; end < 2; end++)
+			{
+				int k = end == 0 ? 0 : road.Count - 1, step = end == 0 ? 1 : -1;
+				tips.Add((road.X[k], road.Z[k], r));
+				for (int i = k + step; i + step >= 0 && i + step < road.Count; i += step)
+				{
+					double dx = road.X[i] - road.X[k], dz = road.Z[i] - road.Z[k];
+					if (dx * dx + dz * dz > 1600.0)
+					{
+						break;
+					}
+					// The piece from i towards the end (i - step) heading away from the end.
+					double tx = road.X[i - step] - road.X[i], tz = road.Z[i - step] - road.Z[i];
+					if (tx * -dx + tz * -dz < 0.0)
+					{
+						hooks++;
+						if (hooks <= 10)
+						{
+							Console.WriteLine("  " + road.Kind + " '" + road.Name + "' (" + r + ") hooks back into its end at (" + road.X[k].ToString("0") + ", " + road.Z[k].ToString("0") + ")");
+						}
+						break;
+					}
+				}
+			}
+		}
+		// Road ends a few units apart (not one point, not well apart) away from a hub (whose arms end round the place): the joint
+		// between them leaves ground showing (Farm 82's drive, lane and through way).
+		for (int a = 0; a < tips.Count; a++)
+		{
+			for (int b = a + 1; b < tips.Count; b++)
+			{
+				double dx = tips[a].x - tips[b].x, dz = tips[a].z - tips[b].z, d = Math.Sqrt(dx * dx + dz * dz);
+				if (tips[a].r != tips[b].r && d > 1.0 && d < 8.0 && !Network.Hubs.Exists(h => Math.Abs(h.X - tips[a].x) < 30.0 && Math.Abs(h.Z - tips[a].z) < 30.0))
+				{
+					apart++;
+					if (apart <= 10)
+					{
+						Console.WriteLine("  road ends " + d.ToString("0.0") + " apart: " + tips[a].r + " and " + tips[b].r + " at (" + tips[a].x.ToString("0") + ", " + tips[a].z.ToString("0") + ")");
+					}
+				}
+			}
+		}
+		// Two paved roads alone at a place (their ends one point, no other road's end or paving there) not drawn as one road round
+		// the bend: each cut square for the other, the outside of the corner ground (Harrow, Ivybridge).
+		int unjoined = 0;
+		for (int a = 0; a < tips.Count; a++)
+		{
+			int mates = 0, mate = -1;
+			for (int b = 0; b < tips.Count; b++)
+			{
+				if (b != a && Math.Abs(tips[a].x - tips[b].x) < 0.5 && Math.Abs(tips[a].z - tips[b].z) < 0.5)
+				{
+					mates++;
+					mate = b;
+				}
+			}
+			if (mates != 1 || mate < a)
+			{
+				continue;
+			}
+			Network.Road ra = Network.Roads[tips[a].r], rb = Network.Roads[tips[mate].r];
+			bool aEnd0 = Math.Abs(ra.X[0] - tips[a].x) + Math.Abs(ra.Z[0] - tips[a].z) < 0.01, bEnd0 = Math.Abs(rb.X[0] - tips[mate].x) + Math.Abs(rb.Z[0] - tips[mate].z) < 0.01;
+			if ((aEnd0 ? ra.Joined0 : ra.Joined1) || (bEnd0 ? rb.Joined0 : rb.Joined1) || Network.Hubs.Exists(h => Math.Abs(h.X - tips[a].x) < 1.0 && Math.Abs(h.Z - tips[a].z) < 1.0))
+			{
+				continue;
+			}
+			bool other = false;
+			for (int o = 0; o < Network.Roads.Count && !other; o++)
+			{
+				Network.Road od = Network.Roads[o];
+				if (o != tips[a].r && o != tips[mate].r && !Network.Unpaved(od.Kind) && od.Kind < RoadKind.Rally && LineDistance(od, tips[a].x, tips[a].z) < od.Half + 2.0)
+				{
+					other = true;
+				}
+			}
+			if (!other)
+			{
+				unjoined++;
+				if (unjoined <= 10)
+				{
+					Console.WriteLine("  two roads alone at (" + tips[a].x.ToString("0") + ", " + tips[a].z.ToString("0") + ") not joined: " + tips[a].r + " and " + tips[mate].r);
+				}
+			}
+		}
+		// No routed road's end kinks (its line turning more than 15 degrees from one sample to the next within 60 of the end): an unhooked
+		// end taken straight to its point kinked 20 degrees, and the road meeting it there left a sliver of ground in its mouth
+		// (Kestrel). Town streets turn their corners on purpose.
+		int kinks = 0;
+		double worstKink = 0.0;
+		for (int r = 0; r < Network.Roads.Count; r++)
+		{
+			Network.Road rd = Network.Roads[r];
+			if (rd.Kind != RoadKind.Primary && rd.Kind != RoadKind.Secondary && rd.Kind != RoadKind.Lane)
+			{
+				continue;
+			}
+			// A kink is a turn at one sample with the line straight either side (a bend, a squared end, turns over several).
+			for (int i = 2; i + 2 < rd.Count; i++)
+			{
+				if (rd.S[i] > 60.0 && rd.S[i] < rd.S[rd.Count - 1] - 60.0)
+				{
+					continue;
+				}
+				double deg = TurnAt(rd, i), before = TurnAt(rd, i - 1), after = TurnAt(rd, i + 1);
+				if (Math.Max(before, after) * 3.0 > deg)
+				{
+					continue;
+				}
+				worstKink = Math.Max(worstKink, deg);
+				if (deg > 18.0)
+				{
+					kinks++;
+					if (kinks <= 10)
+					{
+						Console.WriteLine("  kink of " + deg.ToString("0") + " degrees in road " + r + " (" + rd.Kind + ") at (" + rd.X[i].ToString("0") + ", " + rd.Z[i].ToString("0") + ")");
+					}
+				}
+			}
+		}
+		bool ok = ends == 0 && slivers == 0 && buried == 0 && hooks == 0 && apart == 0 && slanted == 0 && unjoined == 0 && kinks == 0;
+		Console.WriteLine("beside:  " + lanes + " lanes, " + ends + " ends running in beside the road they end on, " + slivers + " sliver lanes, " + buried + " driven roads cut out whole, "
+			+ hooks + " paved road ends hooking back, " + apart + " pairs of road ends 1 to 8 apart, " + slanted + " lanes meeting a road more than 30 degrees off square, " + unjoined + " pairs of roads alone at a place not joined, " + kinks + " routed road ends kinking over 18 degrees at one sample (worst " + worstKink.ToString("0") + ")" + (ok ? "" : "  FAIL"));
+		return ok;
+	}
+
+	/// <summary>How far (degrees) a road's line turns at sample i, from the piece before it to the piece after.</summary>
+	private static double TurnAt(Network.Road rd, int i)
+	{
+		double ax = rd.X[i] - rd.X[i - 1], az = rd.Z[i] - rd.Z[i - 1], bx = rd.X[i + 1] - rd.X[i], bz = rd.Z[i + 1] - rd.Z[i];
+		double la = Math.Sqrt(ax * ax + az * az), lb = Math.Sqrt(bx * bx + bz * bz);
+		if (la < 1e-6 || lb < 1e-6)
+		{
+			return 0.0;
+		}
+		return Math.Acos(Math.Max(-1.0, Math.Min(1.0, (ax * bx + az * bz) / (la * lb)))) * 180.0 / Math.PI;
+	}
+
+	/// <summary>A hash of the whole lane graph and its conflict areas (every number's bits), for the repeatability check.</summary>
+	private static ulong LaneHash()
+	{
+		ulong h = 1469598103934665603UL;
+		void Mix(long v)
+		{
+			h = (h ^ (ulong)v) * 1099511628211UL;
+		}
+		void D(double v)
+		{
+			Mix(BitConverter.DoubleToInt64Bits(v));
+		}
+		foreach (Lanes.Lane l in Lanes.All)
+		{
+			Mix(l.Edge); Mix(l.Dir); Mix(l.Index); Mix(l.Kind); Mix(l.From); Mix(l.To); Mix(l.Parent); D(l.Start); D(l.End); D(l.Limit); D(l.Hold);
+			foreach (int o in l.Out) Mix(o);
+		}
+		foreach (Lanes.Connector c in Lanes.Connectors)
+		{
+			Mix(c.Node); Mix(c.From); Mix(c.To); Mix(c.Turn); D(c.Length); D(c.Limit); Mix(c.Wide ? 1 : 0);
+			for (int i = 0; i < c.X.Length; i++) { D(c.X[i]); D(c.Z[i]); D(c.Y[i]); }
+		}
+		foreach (Conflicts.Area a in Conflicts.All)
+		{
+			Mix(a.A); Mix(a.B); Mix(a.Kind); Mix(a.Yield); Mix(a.Tie); D(a.A0); D(a.A1); D(a.B0); D(a.B1);
+		}
+		return h;
+	}
+
+	/// <summary>The piece of a road nearest (x, z).</summary>
+	private static int Nearest(Network.Road road, double x, double z)
+	{
+		int best = 0;
+		double bd = double.MaxValue;
+		for (int i = 0; i + 1 < road.Count; i++)
+		{
+			double sx = road.X[i + 1] - road.X[i], sz = road.Z[i + 1] - road.Z[i], sl = sx * sx + sz * sz;
+			double u = sl > 0.0 ? Math.Max(0.0, Math.Min(1.0, ((x - road.X[i]) * sx + (z - road.Z[i]) * sz) / sl)) : 0.0;
+			double dx = x - road.X[i] - sx * u, dz = z - road.Z[i] - sz * u, d = dx * dx + dz * dz;
+			if (d < bd)
+			{
+				bd = d;
+				best = i;
+			}
+		}
+		return best;
+	}
+
+	/// <summary>How far (x, z) is from a road's centre line.</summary>
+	private static double LineDistance(Network.Road road, double x, double z)
+	{
+		double best = double.MaxValue;
+		for (int i = 0; i + 1 < road.Count; i++)
+		{
+			double sx = road.X[i + 1] - road.X[i], sz = road.Z[i + 1] - road.Z[i], sl = sx * sx + sz * sz;
+			double u = sl > 0.0 ? Math.Max(0.0, Math.Min(1.0, ((x - road.X[i]) * sx + (z - road.Z[i]) * sz) / sl)) : 0.0;
+			double dx = x - road.X[i] - sx * u, dz = z - road.Z[i] - sz * u;
+			best = Math.Min(best, dx * dx + dz * dz);
+		}
+		return Math.Sqrt(best);
 	}
 
 	/// <summary>The highway's wrap round (see the list at the top, 29).</summary>

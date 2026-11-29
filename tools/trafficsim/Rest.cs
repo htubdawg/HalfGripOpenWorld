@@ -10,7 +10,7 @@ using HalfGripOpenWorld;
 // centre of mass are read in the game; here a spread of them.
 internal static partial class Program
 {
-	private static bool Rest()
+	private static void Rest()
 	{
 		bool ok = true;
 		double[] x = { -1.65, 1.65, -1.65, 1.65 };
@@ -26,7 +26,7 @@ internal static partial class Program
 				TrafficRest.Result r = TrafficRest.Solve(x, y, z, Scale, cy, cz, Mass, g, K, RestLength, Radius);
 				if (!r.Ok)
 				{
-					Console.WriteLine("  rest: g " + g + ", centre of mass (" + cy + ", " + cz + "): not found  FAIL");
+					Console.WriteLine("  rest: g " + g + ", centre of mass (" + cy + ", " + cz + "): not found");
 					ok = false;
 					continue;
 				}
@@ -45,7 +45,7 @@ internal static partial class Program
 					{
 						ok = false;
 						Console.WriteLine("  rest: g " + g + ", centre of mass (" + cy + ", " + cz + "), offset " + offset + ": settles at " + height.ToString("0.0000") + " pitched "
-							+ pitch.ToString("0.0000") + ", worked out " + want.ToString("0.0000") + " pitched " + r.Pitch.ToString("0.0000") + "  FAIL");
+							+ pitch.ToString("0.0000") + ", worked out " + want.ToString("0.0000") + " pitched " + r.Pitch.ToString("0.0000"));
 					}
 				}
 				if (g == 20.0 && cy == 0.0 && cz == 0.0)
@@ -55,8 +55,8 @@ internal static partial class Program
 				}
 			}
 		}
-		Console.WriteLine("Rest on the springs: " + cases + " cases against the game's suspension run to a standstill, worst off by " + worst.ToString("0.00000") + (ok ? "" : "  FAIL"));
-		return ok;
+		Console.WriteLine("rest on the springs: " + cases + " cases against the game's suspension run to a standstill, worst off by " + worst.ToString("0.00000"));
+		Check(ok, "rest", "the cars' rest on their springs (TrafficRest) is not where the game's suspension settles");
 	}
 
 	/// <summary>The game's suspension run over time on flat ground until the car stands still: its root's height, its pitch and its springs.</summary>

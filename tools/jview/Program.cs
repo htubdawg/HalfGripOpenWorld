@@ -17,6 +17,7 @@ using UnityEngine;
 //   deadends <outdir> <count> <seed>   the same for dead ends
 //   measure [outdir]                   every paved junction end and crossing at 60 across: the totals and the worst 25
 //   hubs                               every hub (Network.Hub): place, arms, cuts, outline points, triangles, class
+//   bays                               every left-turn bay off the trunk (TurnBays): road, way, stretch, junction, the widening
 //   places                             every town, village and hamlet: name, kind, x, z (the teleport's villages are among them)
 //   near <x> <z> <radius>              the roads within radius: kind, samples, ends, gaps (each edge's cuts), length, joints, name
 //   dump <road> <from> <to>            a road's samples: x, z, height, distance along, side, cross-fall, drawn half width
@@ -24,12 +25,19 @@ using UnityEngine;
 //   pairs                              road ends meeting road ends: counts by distance, bend and height step
 //   ends                               what every road end meets (a bigger road, one of its class, a smaller, nothing)
 //   stubs                              paved dead ends more than half cut out under other roads
+//   beside                             paved road ends lying beside another paved road, close but not on it
+//   lanes <out.ppm> <x> <z> [span] [c...]  the lane graph over the meshes (Lanes, Conflicts): lanes' middles white, connectors by
+//                                      turn (going on blue, left orange, right green, round grey; swung wide brighter), stop points
+//                                      red ticks; with connector numbers, those alone, their conflict areas marked red along them
+//                                      and the car's body at each area's entry; the connectors and areas near the point on stdout
 //
 // The colours: asphalt by class (darker bigger), verge sand, sidewalk pale, tracks brown, ground green; centre lines one colour per
 // road. Marked: cyan, a road's own strip (cuts ignored) with nothing drawn on top (ground showing in a mouth); magenta, a smaller
 // road or a verge or sidewalk on top of a bigger road's strip, or two surfaces at one height (flicker); yellow, paving under the
 // ground; orange, neighbouring paving pixels more than 0.1 apart (a lip); red, the visible surface stepping more than 0.12 (often
 // just a verge's outer edge); white, buildings' outlines. JVIEW_CLEAN=1 leaves the marks and centre lines out (for pictures to show).
+// JVIEW_TEX=1 draws the trunk and the main roads with their textures' columns (the trunk's median, left-turn bays and lines; a main
+// road's lines and a bay off the trunk's paint) instead of one colour.
 //
 // "gap" counts cyan pixels, "poke" magenta (on a road's strip), "lip" orange; a street lying wholly along a bigger road is hidden
 // under it but still counted, so read the pictures, not only the numbers.
@@ -43,7 +51,7 @@ internal static class Program
 {
 	const float Tile = 250f;
 	static readonly TerrainGrid Terrain = new TerrainGrid(0, 0, 0, null);
-	static readonly System.Collections.Concurrent.ConcurrentDictionary<long, Lazy<List<(Vector3 a, Vector3 b, Vector3 c, int cat)>>> cache = new System.Collections.Concurrent.ConcurrentDictionary<long, Lazy<List<(Vector3, Vector3, Vector3, int)>>>();
+	static readonly System.Collections.Concurrent.ConcurrentDictionary<long, Lazy<List<(Vector3 a, Vector3 b, Vector3 c, int cat, Vector2 ua, Vector2 ub, Vector2 uc)>>> cache = new System.Collections.Concurrent.ConcurrentDictionary<long, Lazy<List<(Vector3, Vector3, Vector3, int, Vector2, Vector2, Vector2)>>>();
 
 	static int Main(string[] args)
 	{
@@ -54,7 +62,8 @@ internal static class Program
 			int rr = int.Parse(args[1]);
 			var road = Network.Roads[rr];
 			var others = args[2].Split(',').Select(int.Parse).ToList();
-			var mi = typeof(Network).GetMethod("Meet", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+			// (Network.Meet() is another method of the name: this is the one taking the road, the others and a distance.)
+			var mi = typeof(Network).GetMethods(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).First(m => m.Name == "Meet" && m.GetParameters().Length == 5);
 			var su = typeof(Network).GetMethod("Surface", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
 			for (double sv = 0; sv <= 24; sv += 2)
 			{
@@ -72,6 +81,17 @@ internal static class Program
 		if (mode == "hubs")
 		{
 			foreach (var h in Network.Hubs) Console.WriteLine(h.X.ToString("0") + " " + h.Z.ToString("0") + " arms " + h.Arm.Length + " cuts " + string.Join(",", h.Cut.Select(c => c.ToString("0"))) + " pts " + h.PX.Length + " tris " + (h.Tris == null ? 0 : h.Tris.Length / 3) + " kind " + h.Kind);
+			return 0;
+		}
+		if (mode == "bays")
+		{
+			// The left-turn bays off the trunk (TurnBays) and their roads' widening.
+			foreach (TurnBays.Bay b in TurnBays.Bays)
+			{
+				Network.Road rd = Network.Roads[b.Road];
+				Network.Edge(rd, b.Junction, 0, 0.0, out double jx, out double jz, out double _);
+				Console.WriteLine("bay on road " + b.Road + " '" + rd.Name + "' dir " + b.Dir + " from " + b.S0.ToString("0") + " to " + b.S1.ToString("0") + " junction " + b.Junction.ToString("0") + " at (" + jx.ToString("0") + ", " + jz.ToString("0") + ") into road " + b.Other + " '" + Network.Roads[b.Other].Name + "'; behind " + b.Back.ToString("0") + "; widened " + rd.WideA0.ToString("0") + " / " + rd.WideA1.ToString("0") + " / " + rd.WideB0.ToString("0") + " / " + rd.WideB1.ToString("0"));
+			}
 			return 0;
 		}
 		if (mode == "places")
@@ -111,6 +131,43 @@ internal static class Program
 				if (best > rad) continue;
 				Console.WriteLine(r + " " + rd.Kind + " n=" + rd.Count + " nearest sample " + bi + " d=" + best.ToString("0") + " start " + rd.X[0].ToString("0") + "," + rd.Z[0].ToString("0") + " end " + rd.X[rd.Count - 1].ToString("0") + "," + rd.Z[rd.Count - 1].ToString("0") + " gaps " + string.Join(";", rd.Gaps.Select(g => g.C0.ToString("0") + ".." + g.C1.ToString("0") + "[L" + g.L0.ToString("0") + ".." + g.L1.ToString("0") + " R" + g.R0.ToString("0") + ".." + g.R1.ToString("0") + "]")) + " len " + rd.S[rd.Count - 1].ToString("0") + " j " + rd.Joined0 + rd.Joined1 + " dead " + rd.Dead0 + rd.Dead1 + " name " + rd.Name);
 			}
+			return 0;
+		}
+		if (mode == "beside")
+		{
+			// Paved road ends lying beside another paved road, close but not on it (a stub run on past a junction, a lane stopped short
+			// of the road it should have met): the end's distance from the other road's line, between its half width and 30 past it.
+			int besides = 0;
+			for (int r = 0; r < Network.Roads.Count; r++)
+			{
+				var rd = Network.Roads[r];
+				if (Network.Unpaved(rd.Kind) || rd.Kind >= RoadKind.Rally || rd.Kind == RoadKind.Drive || Network.CutWhole(rd)) continue;
+				for (int end = 0; end < 2; end++)
+				{
+					int k = end == 0 ? 0 : rd.Count - 1;
+					double x = rd.X[k], z = rd.Z[k];
+					for (int o = 0; o < Network.Roads.Count; o++)
+					{
+						var od = Network.Roads[o];
+						if (o == r || Network.Unpaved(od.Kind) || od.Kind >= RoadKind.Rally || od.Kind == RoadKind.Drive || Network.CutWhole(od)) continue;
+						if (Math.Abs(od.X[0] - x) > od.S[od.Count - 1] + 40 && Math.Abs(od.X[od.Count - 1] - x) > od.S[od.Count - 1] + 40) continue;
+						double best = double.MaxValue;
+						for (int i = 0; i + 1 < od.Count; i++)
+						{
+							double sx = od.X[i + 1] - od.X[i], sz = od.Z[i + 1] - od.Z[i], sl = sx * sx + sz * sz;
+							double u = sl > 0 ? Math.Max(0, Math.Min(1, ((x - od.X[i]) * sx + (z - od.Z[i]) * sz) / sl)) : 0;
+							double dx = x - od.X[i] - sx * u, dz = z - od.Z[i] - sz * u;
+							best = Math.Min(best, Math.Sqrt(dx * dx + dz * dz));
+						}
+						if (best > od.Half + 1.0 && best < od.Half + rd.Half + 12.0)
+						{
+							besides++;
+							Console.WriteLine(r + " " + rd.Kind + " '" + rd.Name + "' end " + end + " at " + x.ToString("0") + " " + z.ToString("0") + " beside " + o + " " + od.Kind + " '" + od.Name + "' " + best.ToString("0.0") + " (half " + od.Half.ToString("0.0") + ")");
+						}
+					}
+				}
+			}
+			Console.WriteLine("ends beside a road: " + besides);
 			return 0;
 		}
 		if (mode == "stubs")
@@ -161,6 +218,15 @@ internal static class Program
 		if (mode == "ends")
 		{
 			Ends();
+			return 0;
+		}
+		if (mode == "lanes")
+		{
+			double span = args.Length > 4 ? double.Parse(args[4]) : 100.0;
+			var only = new List<int>();
+			for (int k = 5; k < args.Length; k++) only.Add(int.Parse(args[k]));
+			LaneOverlay(double.Parse(args[2]), double.Parse(args[3]), span, only);
+			Render(args[1], double.Parse(args[2]), double.Parse(args[3]), span, 600, out string st);
 			return 0;
 		}
 		if (mode == "at")
@@ -361,15 +427,15 @@ internal static class Program
 		return list;
 	}
 
-	static List<(Vector3, Vector3, Vector3, int)> TileTris(int tx, int tz)
+	static List<(Vector3, Vector3, Vector3, int, Vector2, Vector2, Vector2)> TileTris(int tx, int tz)
 	{
 		long key = ((long)tx << 32) | (uint)tz;
-		return cache.GetOrAdd(key, _ => new Lazy<List<(Vector3, Vector3, Vector3, int)>>(() => BuildTile(tx, tz))).Value;
+		return cache.GetOrAdd(key, _ => new Lazy<List<(Vector3, Vector3, Vector3, int, Vector2, Vector2, Vector2)>>(() => BuildTile(tx, tz))).Value;
 	}
 
-	static List<(Vector3, Vector3, Vector3, int)> BuildTile(int tx, int tz)
+	static List<(Vector3, Vector3, Vector3, int, Vector2, Vector2, Vector2)> BuildTile(int tx, int tz)
 	{
-		var list = new List<(Vector3, Vector3, Vector3, int)>();
+		var list = new List<(Vector3, Vector3, Vector3, int, Vector2, Vector2, Vector2)>();
 		RoadMeshData road = RoadMesh.Build(tx, tz, Tile, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks);
 		Vector3 o = new Vector3(tx * Tile, 0, tz * Tile);
 		void Add(RoadMeshData d, int baseCat)
@@ -388,7 +454,7 @@ internal static class Program
 				int[] t = d.Triangles[m];
 				for (int k = 0; k < t.Length; k += 3)
 				{
-					list.Add((d.Vertices[t[k]] + o, d.Vertices[t[k + 1]] + o, d.Vertices[t[k + 2]] + o, baseCat + m));
+					list.Add((d.Vertices[t[k]] + o, d.Vertices[t[k + 1]] + o, d.Vertices[t[k + 2]] + o, baseCat + m, d.Uv[t[k]], d.Uv[t[k + 1]], d.Uv[t[k + 2]]));
 				}
 			}
 		}
@@ -407,6 +473,28 @@ internal static class Program
 	};
 
 	static long Gap, Poke, Lip, Nominal, BigLip;
+	/// <summary>JVIEW_TEX=1: the trunk drawn with its texture's columns (RoadMesh.Trunk's layout, the paint's columns too), to look at its markings.</summary>
+	static readonly bool Textured = Environment.GetEnvironmentVariable("JVIEW_TEX") == "1";
+
+	/// <summary>The trunk texture's colour at (u, v), as RoadMesh.Trunk paints it (no grain): asphalt, the grass median, white and yellow lines.</summary>
+	static int[] TrunkTexel(float u, float v)
+	{
+		int x = Math.Max(0, Math.Min(79, (int)Math.Floor(u * 80f)));
+		int y = (int)Math.Floor((v * RoadMesh.TextureLength) % 40f + 40f) % 40;
+		if (x >= 28 && x < 52) return new[] { 92, 120, 61 };
+		if (x == 3 || x == 76) return new[] { 219, 219, 209 };
+		if ((x == 14 || x == 65) && y < 15) return new[] { 219, 219, 209 };
+		if (x == 26 || x == 53) return new[] { 217, 178, 51 };
+		return new[] { 69, 69, 74 };
+	}
+	/// <summary>The main road's texture (RoadMesh's TwoLane(28)): white edge lines in 2 from each side, the centre line dashed 25 of 40.</summary>
+	static int[] PrimaryTexel(float u, float v)
+	{
+		int x = Math.Max(0, Math.Min(27, (int)Math.Floor(u * 28f)));
+		int y = (int)Math.Floor((v * RoadMesh.TextureLength) % 40f + 40f) % 40;
+		if (x == 2 || x == 25 || (x == 14 && y < 25)) return new[] { 219, 219, 209 };
+		return new[] { 74, 74, 79 };
+	}
 	static readonly bool Clean = Environment.GetEnvironmentVariable("JVIEW_CLEAN") == "1";
 	static double[,] boxes;
 
@@ -428,7 +516,7 @@ internal static class Program
 	{
 		EnsureBoxes();
 		double x0 = cx - span / 2, z0 = cz - span / 2, step = span / px;
-		var tris = new List<(Vector3 a, Vector3 b, Vector3 c, int cat)>();
+		var tris = new List<(Vector3 a, Vector3 b, Vector3 c, int cat, Vector2 ua, Vector2 ub, Vector2 uc)>();
 		for (int tz = (int)Math.Floor(z0 / Tile) - 1; tz <= (int)Math.Floor((z0 + span) / Tile) + 1; tz++)
 		{
 			for (int tx = (int)Math.Floor(x0 / Tile) - 1; tx <= (int)Math.Floor((x0 + span) / Tile) + 1; tx++)
@@ -436,7 +524,7 @@ internal static class Program
 				tris.AddRange(TileTris(tx, tz));
 			}
 		}
-		float[] top = new float[px * px], second = new float[px * px], shade = new float[px * px];
+		float[] top = new float[px * px], second = new float[px * px], shade = new float[px * px], texU = new float[px * px], texV = new float[px * px];
 		int[] cat = new int[px * px], cat2 = new int[px * px], id = new int[px * px], id2 = new int[px * px];
 		for (int k = 0; k < top.Length; k++)
 		{
@@ -485,6 +573,9 @@ internal static class Program
 					int p = (px - 1 - j) * px + i;
 					if (y > top[p])
 					{
+						Vector2 tuv = tr.ua + (tr.ub - tr.ua) * (float)u + (tr.uc - tr.ua) * (float)v;
+						texU[p] = tuv.x;
+						texV[p] = tuv.y;
 						if (!deep) { if (y > top[p]) { top[p] = y; cat[p] = tr.cat; id[p] = tid; shade[p] = sh; } continue; }
 						second[p] = top[p];
 						cat2[p] = cat[p];
@@ -518,7 +609,7 @@ internal static class Program
 				bool through = false;
 				if (cat[p] >= 0 && top[p] >= g - 0.005)
 				{
-					col = Colours[cat[p]];
+					col = Textured && cat[p] == 0 ? TrunkTexel(texU[p], texV[p]) : Textured && cat[p] == 1 ? PrimaryTexel(texU[p], texV[p]) : Colours[Math.Min(cat[p], Colours.Length - 1)];
 					s = shade[p];
 					vis[p] = top[p];
 					roadPx++;
@@ -576,7 +667,9 @@ internal static class Program
 						if (d > road.Half - 0.4) continue;
 						int p = (px - 1 - j) * px + ii;
 						int cur = over[p];
-						if (cur < 0 || road.Kind < Network.Roads[cur].Kind || (road.Kind == Network.Roads[cur].Kind && r < cur)) over[p] = r;
+						// At a T the road carrying on is drawn over the one ending on it, whichever is bigger (Network.TeeOver).
+						bool wins = cur < 0 || (Network.TeeOver(r, cur, x, z, out bool tee) ? tee : road.Kind < Network.Roads[cur].Kind || (road.Kind == Network.Roads[cur].Kind && r < cur));
+						if (wins) over[p] = r;
 					}
 			}
 		}
@@ -654,6 +747,7 @@ internal static class Program
 						}
 					}
 				}
+		Overlay?.Invoke(img, x0, z0, step, px);
 		if (file != "/dev/null") using (var f = File.Create(file))
 		{
 			byte[] head = System.Text.Encoding.ASCII.GetBytes("P6\n" + px + " " + px + "\n255\n");
@@ -662,6 +756,92 @@ internal static class Program
 		}
 		badOut = gapPx + 3 * pokePx + lipPx;
 		stats = "gap=" + gapPx + " poke=" + pokePx + " lip=" + lipPx + " through=" + terrainThrough + " fight=" + fights + " steps=" + steps;
+	}
+
+	/// <summary>Drawn over a picture before it is written (the lane graph): the image, its corner, a pixel's size and its pixels a side.</summary>
+	static Action<byte[], double, double, double, int> Overlay;
+
+	static void LaneOverlay(double cx, double cz, double span, List<int> only)
+	{
+		Lanes.Ensure();
+		Console.WriteLine(Lanes.Report);
+		var shown = new List<int>();
+		for (int c = 0; c < Lanes.Connectors.Count; c++)
+		{
+			var cc = Lanes.Connectors[c];
+			if (only.Count > 0 ? only.Contains(c) : Array.Exists(cc.X, x => Math.Abs(x - cx) < span / 2) && Math.Abs(cc.Z[0] - cz) < span)
+			{
+				bool inside = false;
+				for (int p = 0; p < cc.X.Length; p++) inside |= Math.Abs(cc.X[p] - cx) < span / 2 && Math.Abs(cc.Z[p] - cz) < span / 2;
+				if (inside) shown.Add(c);
+			}
+		}
+		foreach (int c in shown)
+		{
+			var cc = Lanes.Connectors[c];
+			Console.WriteLine("c" + c + " node " + cc.Node + " " + cc.InArm + ">" + cc.OutArm + " turn " + cc.Turn + (cc.Wide ? " wide" : "") + " len " + cc.Length.ToString("0.0") + " limit " + cc.Limit.ToString("0.0") + " lanes " + cc.From + ">" + cc.To + " areas " + Conflicts.Of[c].Count);
+			if (only.Count > 0)
+			{
+				foreach (int a in Conflicts.Of[c])
+				{
+					var ar = Conflicts.All[a];
+					int o = ar.A == c ? ar.B : ar.A;
+					if (only.Count > 1 && !only.Contains(o)) continue;
+					Console.WriteLine("   with c" + o + " kind " + ar.Kind + " yield " + ar.Yield + " tie " + ar.Tie + " A " + ar.A0.ToString("0.0") + "-" + ar.A1.ToString("0.0") + " B " + ar.B0.ToString("0.0") + "-" + ar.B1.ToString("0.0"));
+				}
+			}
+		}
+		Overlay = (img, x0, z0, step, px) =>
+		{
+			void Dot(double x, double z, int r, int g, int b, int rad)
+			{
+				int i = (int)((x - x0) / step), j = (int)((z - z0) / step);
+				for (int dj = -rad; dj <= rad; dj++)
+					for (int di = -rad; di <= rad; di++)
+					{
+						int ii = i + di, jj = j + dj;
+						if (ii < 0 || jj < 0 || ii >= px || jj >= px) continue;
+						int p = (px - 1 - jj) * px + ii;
+						img[p * 3] = (byte)r; img[p * 3 + 1] = (byte)g; img[p * 3 + 2] = (byte)b;
+					}
+			}
+			void Line(double ax, double az, double bx, double bz, int r, int g, int b, int rad)
+			{
+				double len = Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+				int n = Math.Max(1, (int)(len / (step * 0.5)));
+				for (int k = 0; k <= n; k++) Dot(ax + (bx - ax) * k / n, az + (bz - az) * k / n, r, g, b, rad);
+			}
+			if (only.Count == 0)
+			{
+				foreach (var l in Lanes.All)
+				{
+					double lo = Math.Min(l.Start, l.End), hi = Math.Max(l.Start, l.End);
+					for (double s = lo; s <= hi; s += step)
+					{
+						Lanes.Point(l, s, out double x, out double z, out double _, out double _, out double _);
+						if (Math.Abs(x - cx) < span / 2 && Math.Abs(z - cz) < span / 2) Dot(x, z, l.Kind == Lanes.Bay ? 255 : 230, l.Kind == Lanes.Bay ? 200 : 230, l.Kind == Lanes.Bay ? 60 : 230, 0);
+					}
+					Lanes.Point(l, l.End, out double ex, out double ez, out double _, out double hx, out double hz);
+					Line(ex + hz * 2.5, ez - hx * 2.5, ex - hz * 2.5, ez + hx * 2.5, 220, 30, 30, 0);
+				}
+			}
+			foreach (int c in shown)
+			{
+				var cc = Lanes.Connectors[c];
+				int[] col = cc.Turn == Lanes.Straight ? new[] { 60, 120, 255 } : cc.Turn == Lanes.Left ? new[] { 255, 150, 30 } : cc.Turn == Lanes.Right ? new[] { 40, 220, 80 } : new[] { 160, 160, 160 };
+				if (cc.Wide) col = new[] { Math.Min(255, col[0] + 80), Math.Min(255, col[1] + 80), Math.Min(255, col[2] + 80) };
+				for (int p = 0; p + 1 < cc.X.Length; p++) Line(cc.X[p], cc.Z[p], cc.X[p + 1], cc.Z[p + 1], col[0], col[1], col[2], 0);
+				if (only.Count == 0) continue;
+				foreach (int a in Conflicts.Of[c])
+				{
+					var ar = Conflicts.All[a];
+					int o = ar.A == c ? ar.B : ar.A;
+					if (only.Count > 1 && !only.Contains(o)) continue;
+					double f0 = ar.A == c ? ar.A0 : ar.B0, f1 = ar.A == c ? ar.A1 : ar.B1;
+					for (int p = 0; p < cc.X.Length; p++) if (cc.D[p] >= f0 && cc.D[p] <= f1) Dot(cc.X[p], cc.Z[p], 255, 0, 0, 1);
+				}
+			}
+		};
 	}
 
 	/// <summary>Two different surfaces at nearly one height: road on road, verge on road, and so on (a mesh with itself is not a fight).</summary>

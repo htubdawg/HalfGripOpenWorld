@@ -1,0 +1,85 @@
+# Handoff
+
+The one handoff: **overwrite it** at the end of each session with where things stand and what is next. Don't append history or dated
+session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
+`docs/TESTING.md`, finished research in `docs/research/`.
+
+Last written 2026-11-29.
+
+## Where things stand
+
+- **The traffic rework goes to `main` as 0.33.0** (2026-11-29: the pull request from `traffic-rework-branch`'s work, `main` merged in
+  keeping the rework's tree; `main`'s only other work was the old traffic, which the rework replaces). The traffic is rebuilt from
+  scratch: **read `docs/TRAFFIC_REWORK.md` first**. The old traffic is on `traffic-test-branch` (kept, not to be worked on, but **read
+  it for what it already solved**). `traffic-rework-vanish` holds a tried-and-dropped kerb reroute; it can go.
+- Phases 0 to 5 built; phase 6 (rooms): `TrafficState`, the inputs queued, `TrafficRoom` (lockstep), and now **physics cars in a room**.
+- Rooms have passed a real two-machine test (item 78). Everything room-only is off alone
+  (`room` is null unless `EventLink.InRoom`); keep it that way so item 77 alone stays the guard.
+- **Physics cars in a room** (the session before) (the old room's rules, `traffic-test-branch`'s `TrafficRoom.cs` and `TrafficShared.cs`).
+  - `TrafficInputs` (pure, part of the simulation): `Input.Hand` (the driver hands a body to machine `Who`: applied only if it still
+    drives it and `Who` has a player in the step; `HandBody`, `Handing`); `Giving` (a give-back pending); `NearestMachine`,
+    `NearestHere` (from the applied bundle's players: the same on every machine), `HandTo` (another player within 300 when this one is
+    past it, or under half as far when this one is over 120 away), `AnyPlayerWithin`, `PlayerIn`; `LooseBy` (a car out of its day: the
+    machine whose body it was, `bodyBy` set by the change that lost it), `HasBodyOf` (drives, holds or has it loose).
+  - `TrafficRoom`: `Version` 2. `State` (car, x/y/z, turn in 2 bytes a part, velocity, health, flags alive/hurt/loose/dark), `States`
+    messages unreliably to all (`ILink.ToAllFast`, `EventLink.TrafficToAllFast`; 26 a message), `Playback` (the old room's; a jump of
+    over 60 between two states is stepped, not glided), `Damage` to one machine; `BodyCame`, `Damaged` call-backs.
+  - Game (`TrafficStandIns.cs`, new): states of this machine's bodies (driven, standing contact cars, loose; not ways) 15 a second;
+    stand-ins (`TrafficBody.Remote`: kinematic, `StandIn` plays back, smoke/lamps/wreck from flags, `Wreck(own)`) made from states of
+    a machine that has the body (at most 16, within 500), dropped when it no longer has it, the player is 1,500 away, or states stop
+    for 2 s (a loose car's kept); a car handed here becomes a physics car from its stand-in (`FromRemote`) or, with none, from its drawn
+    copy (`Adopt`), or is let go to the micro; a body whose take lost or that was handed on becomes a stand-in in place (`ToRemote`).
+    `TakeNearest` takes only cars nearest this player; `Bodies` hands a car on (`HandTo`); loose cars kept and given to the drivers
+    while any player is within 1,500. Hits on a stand-in go to the machine with the body (`TrafficBody.Damage` → `RemoteHit`).
+  - trafficsim `TRAFFICSIM_ROOM=only`: `PlaybackCheck` (the old one: path, jumps, lag, holding, a loose car never moved on, the states'
+    message size) and in `RoomDay` the machines hand cars over by `HandTo`, take up cars handed to them, send states over a lossy channel
+    (one in ten lost, any order) and play them back, send hits on stand-ins: checks hand-overs happen and are taken up, hits reach the
+    machine with the body, stand-ins within 15 of each machine's own simulation 95% of the time and 60 at worst (just after the stall,
+    the join and the debug skip left out).
+- Not done for rooms yet: on a client the contact sweep looking 0.5 s ahead (for the round trip); two machines both making a standing
+  contact car of one parked car (the first `Freeze` holds it; the second machine's body stays too); a car driving its way in or out of
+  a spot taken as a body by two machines (`TakeOnWay` now only if nearest, but both may `WindBack` its clock); a client's readings are
+  stamped with its own clock; the first `Hand` and the new messages are untested in game.
+
+## Next
+
+0. **Player cars choppy to the other player in a room** (the owner, 2026-11-29, after the two-machine test; driving felt fine on each
+   machine). Not settled whether it was our traffic's network load (estimated 50 to 70 KB/s each way with 60 physics cars a machine) or
+   the Multiplayer mod's own smoothing. The owner isn't testing now. **The cuts are made** (this session, nothing visible should change):
+   - Stand-in states only for bodies within `TrafficRoom.StatesNear` (600) of another machine's player (`TrafficLive.OtherPlayerWithin`):
+     stand-ins are only made within 500 anyway, so most states went to nobody.
+   - A machine's physics cars' readings go once a bundle come from the host (`TrafficRoom.readsDue`), or with any change (a give-back
+     keeps its last reading); the player's place still goes twice a step.
+   - Readings packed (`WritePacked`): the car as a varint, its place as 1/64-unit offsets from its machine's player (floats past 512),
+     heading and velocity in shorts, time from the message's first: about 19 bytes from 37. `Version` 3.
+   - Estimate with 60 physics cars: inputs about 5 KB/s (was about 18), the bundles' readings likewise; states only where players meet.
+   - trafficsim: `readings packed`/`repack`/`size` checks (61 readings in 1,192 bytes, off by under 0.01 units); the room run prints bytes a
+     second by kind each way (its pretend players drive few bodies: about 230 B/s inputs, 750 B/s bundles); `room hits` now allows for
+     fewer stand-ins (3 hits at least, 1 + a tenth astray).
+   - **The test for the owner, when they want it:** the room again. Still choppy: the Multiplayer mod's smoothing (then with `ShowTraffic`
+     off to be sure). Not yet done: trafficsim driving many bodies a machine to measure the real load.
+
+1. Item 78 passed in a real two-machine test (the owner, 2026-11-29).
+2. The rest of rooms from the list above if item 78 shows them (the contact sweep ahead on a client first).
+3. Phase 7 (density and polish) per `docs/TRAFFIC_REWORK.md`.
+4. Later: the last 24 cars without room at home; visitors to a car park household aren't counted in its public bays by the meso;
+   drop the contact physics' handling of cars pulling in or out and `Brake` if nothing needs them; `TrafficLive.Advance` on a worker if
+   the frame time shows it; seeds 65 to 96 now and then; right on red when it shows; the hole at (11145, -10111) and four end kinks;
+   `tools/jview` doesn't build (10 errors, `TrafficCars.cs` needs `Weather`/`Sky`: was so before).
+
+## Working with the owner
+
+- The owner doesn't know the map's place or street names and hasn't memorised the map: never ask them to decide about a place by its
+  name or node number. Make the call yourself, and when you do need them, show a picture.
+- **Check the old branch first.** Much of what phase 5 needs was solved on `traffic-test-branch`; the owner was angry at being offered
+  designs from scratch for a solved problem. Keep answers short and do the work.
+- The cars steer with the front wheels (the owner asked); say "the path is the rear axle's line" plainly if it comes up.
+- Homes: the owner's words, "they literally just park in the grass outside the house". Every car is drawn somewhere.
+
+## Checks
+
+- `tools/check.sh` (HalfGripRefs' game, the stub HalfGripTools built from `tools/halfgriptools-stub`): compiles with no warnings.
+- The stub HalfGripTools: `dotnet build tools/halfgriptools-stub/HalfGripTools.csproj -c Release -p:GameDir=<game> -o <dir>`.
+- Tools look for `../halfgriprefs/game`; with the repo cloned as `HalfGripRefs`, a symlink `halfgriprefs -> HalfGripRefs` does it.
+- This session: check.sh compiles with no warnings; trafficsim `TRAFFICSIM_ROOM=only` seeds 1 to 10, `TRAFFICSIM_STATE=only` 1 to 2 and
+  `TRAFFICSIM_GAME=only` seed 1: all checks pass. The full trafficsim on 1 to 32 wasn't rerun (its phases 2 to 4 don't use `TrafficLive`).

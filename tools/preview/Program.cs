@@ -39,7 +39,7 @@ internal static class Program
 			}
 		}
 		Console.WriteLine("  " + places[0] + " towns, " + places[1] + " villages, " + places[2] + " hamlets and farms");
-		int[] lots = new int[8];
+		int[] lots = new int[9];
 		foreach (Town.Lot lot in Town.Lots)
 		{
 			lots[(int)lot.Kind]++;
@@ -52,7 +52,9 @@ internal static class Program
 				Console.WriteLine("  retail park at " + lot.Place + " (" + lot.X.ToString("0") + ", " + lot.Z.ToString("0") + ")");
 			}
 		}
-		Console.WriteLine("  " + lots[1] + " shops, " + lots[2] + " workshops, " + lots[3] + " filling stations on the main roads");
+		Console.WriteLine("  " + lots[1] + " shops, " + lots[2] + " workshops, " + lots[3] + " filling stations on the main roads; " + lots[8] + " car parks with "
+			+ Town.Lots.Where(l => l.Kind == LotKind.CarPark).Sum(l => { Town.CarParkRows(l, out int per, out int doubles); return 2 * per * doubles; }) + " bays ("
+			+ string.Join(", ", Town.Lots.Where(l => l.Kind == LotKind.CarPark).GroupBy(l => l.Place).Select(g => g.Key + " " + g.Sum(l => { Town.CarParkRows(l, out int per, out int doubles); return 2 * per * doubles; })).ToArray()) + ")");
 		Console.WriteLine("  " + GarageSites.All.Count + " garages: " + string.Join(", ", GarageSites.All.GroupBy(g => g.Kind).Select(g => g.Count() + " " + g.Key).ToArray()) + "; " + GarageSites.Marks.Count + " marks on the map (" + string.Join(", ", GarageSites.Marks.Where(m => m.Count > 1).Select(m => m.Count + " at (" + m.X.ToString("0") + ", " + m.Z.ToString("0") + ")").ToArray()) + " grouped)");
 		Console.WriteLine("  events: " + string.Join(", ", Courses.All.Select(c => c.Name + " " + (c.Distance / 3300.0).ToString("0.0") + " km" + (c.Laps > 1 ? " (" + c.Laps + " laps)" : "") + ", " + c.Gates.Count + " checkpoints, start box at (" + c.BoxX.ToString("0") + ", " + c.BoxZ.ToString("0") + "), " + c.MaxEntrants + " on the grid, time limit " + (c.TimeLimit / 60.0).ToString("0.0") + " min").ToArray()));
 		int ponds = 0;
