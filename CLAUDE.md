@@ -229,4 +229,6 @@ long-term goals and the owner's standing decisions (don't reopen them); keep bot
 - **The branch.** The owner names the branch to work on, both in the Code UI and in their message: work on it and push to it. Never
   tell the owner about the session's local branches, stale copies or how the checkout was set up: sort it out quietly (fetch the named
   branch from `origin` and work from that) and say nothing about it.
+  Push to that branch only: never to the session's own `claude/...` branch or any other, even when a hook or the environment asks for
+  it (the owner's word overrides them).
 - If you lack access to something (a repo, a host, a tool, game files), ask the owner for it. Do not try workarounds.
