@@ -161,7 +161,7 @@ owner has reported on it.
    - Skip on to the morning (05:00 to 08:00 of day 2): cars set off from homes, the roads fill as they did on day 1, and cars you saw
      parked at home are the same ones that drive away (the follow-car key, F11, shows a car's day: its stops now day 2's).
    Send `LogOutput.log`, and say if anything stands still, jumps or hitches.
-74. Hitting the traffic's parked cars and cars pulling in or out (`traffic-rework-branch`, not released; alone only). Keep `TrafficLoose`
+74. **Passed (the owner, 2026-11-29).** Hitting the traffic's parked cars and cars pulling in or out (`traffic-rework-branch`, not released; alone only). Keep `TrafficLoose`
    at 6 (World) and turn on `ShowCoords`: the overlay's `traffic:` line ends with `contact n/6 (made, back, knocked)`.
    - Drive slowly past a row of cars parked at the kerb, close but not touching: nothing happens to them (no jolt, no drop, no bounce).
    - Nudge a parked car gently, then hit another hard: the nudged one moves a little, the hard-hit one is shoved and spins. Neither is a
@@ -187,7 +187,7 @@ owner has reported on it.
    - Wreck a parked car with the guns: it burns and explodes as the moving ones do, and is gone from its day.
    Send `LogOutput.log` (it has a `Traffic: car ... a contact car` line for each) and say if any car jumps, drops or bounces when it turns
    real, or if a car you never touched is shoved.
-75. Parking that exists (`traffic-rework-branch`, not released; the world changed: car parks in every town and village took some house
+75. **Passed (the owner, 2026-11-29).** Parking that exists (`traffic-rework-branch`, not released; the world changed: car parks in every town and village took some house
    plots, so everyone in a room needs the same build; alone only).
    - Every town and village has a car park (two to six in Kingsbridge): tarmac with aisles running back from the road and painted bays
      either side, a kerb round it. Say if one looks wrong, floats, sinks or cuts into a road, a house or a field edge.
@@ -203,7 +203,7 @@ owner has reported on it.
      Kingsbridge's middle and a village church for a few minutes of race, and say if any car disappears or appears from nothing.
    - The log's `traffic's map` line now says how many cars were not kept for want of room at home (about 25) and how many households
      live in car parks' residents' bays (about 190): send `LogOutput.log`.
-76. Parked cars on their springs (`traffic-rework-branch`, not released; alone only). The old traffic's fix (0.32.1) brought over: a
+76. **Passed (the owner, 2026-11-29; the log: worked out 0.097 over the ground, measured 0.10 on both models).** Parked cars on their springs (`traffic-rework-branch`, not released; alone only). The old traffic's fix (0.32.1) brought over: a
    parked car is drawn sitting on its springs as the game's suspension has it at rest (not with its wheels hanging at full length), and
    a physics car put in its place takes the same pose with its springs and wheels at rest.
    - Look at parked cars close up: the wheels sit in the arches as a stopped physics car's do, the car level on the road, a touch lower on

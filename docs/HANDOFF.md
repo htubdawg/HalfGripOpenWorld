@@ -64,9 +64,9 @@ Last written 2026-11-29.
 
 ## Next
 
-1. The owner tests items 76 (parked cars' springs), 75 (parking) and 74 in game (`docs/TESTING.md`). Unknown: whether the game's controller backs as asked at
-   manoeuvring speeds, and the wheelbase used for steering. Watch the frame time when cars plan ways near the player.
-2. After those tests (don't change `TrafficPhysics` under them): **the inputs as bundles**. `TrafficLive` takes every change from outside
+1. Done: the owner passed items 74, 75 and 76 in game (2026-11-29). The log: 123 to 138 fps, the traffic 0.6 to 1.4 ms a frame, the
+   worst frame (25.5 ms) an origin shift with tiles loading.
+2. **Next: the inputs as bundles**. `TrafficLive` takes every change from outside
    through one queue applied at the start of a step (`Mi.Read`, `TakeBody`, `GiveBody`, `LoseCar`, `Freeze`, `LetGoByBody`,
    `TookBody`, `WindBack`, `SkipAhead`, the players' places and bodies, `OtherBodies`); a change's result (`TakeBody`'s bool) is known
    only after that step, so `TrafficPhysics` waits for it. The micro's `PX`/`PZ` then take every player. trafficsim's physics checks must
@@ -99,4 +99,4 @@ Last written 2026-11-29.
 - Tools look for `../halfgriprefs/game`; with the repo cloned as `HalfGripRefs`, a symlink `halfgriprefs -> HalfGripRefs` does it.
 - This session: check.sh compiles (the same one warning); trafficsim's rest check passes (24 cases, worst 0.00000). The traffic's
   simulation wasn't touched, so its day checks weren't rerun.
-- In game: nothing of the last six sessions tested.
+- In game: items 74, 75 and 76 passed (2026-11-29).
