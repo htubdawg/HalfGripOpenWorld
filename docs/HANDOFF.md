@@ -42,6 +42,20 @@ Last written 2026-11-29.
 
 ## Next
 
+0. **Player cars choppy to the other player in a room** (the owner, 2026-11-29, after the two-machine test; driving felt fine on each
+   machine). Not settled whether it is our traffic's network load or the Multiplayer mod's own smoothing. The Multiplayer mod sends each
+   car 20 a second at about 70 bytes (about 1.4 KB/s); our traffic in a room, with up to 60 physics cars a machine, is about 50 to 70
+   KB/s each way: inputs to the host 8 a second with every physics car's reading (37 bytes each), the host's bundles 4 a second carrying
+   both machines' (in pieces past 3,800 bytes), and stand-in states 15 a second for every body (40 bytes each). Ours is mostly reliable on
+   the same Steam connection, so in bursts it could hold up the player cars' packets. (trafficsim's room measured far less: its pretend
+   players drive only a couple of bodies each.)
+   - **The test for the owner:** the same room with `ShowTraffic` off (no physics cars, so almost nothing sent). Still choppy: the
+     Multiplayer mod's smoothing. Smooth: our load.
+   - **Cuts to make either way** (nothing visible should change): stand-in states only for cars within 500 of another player (today every
+     body's state goes out, most to nobody near: the biggest saving); inputs once a step instead of twice (only the newest reading
+     counts); readings packed smaller (37 bytes to about 20: positions as offsets, the heading and velocity as halves). Should bring it to
+     a few KB/s in most play. Extend trafficsim's room check to drive many bodies a machine and report the bytes a second each way.
+
 1. Item 78 passed in a real two-machine test (the owner, 2026-11-29).
 2. The rest of rooms from the list above if item 78 shows them (the contact sweep ahead on a client first).
 3. Phase 7 (density and polish) per `docs/TRAFFIC_REWORK.md`.
