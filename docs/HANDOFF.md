@@ -8,9 +8,10 @@ Last written 2026-11-29.
 
 ## Where things stand
 
-- **Branch: `traffic-rework-branch`** (the owner: stay on it). The traffic is being rebuilt from scratch: **read
-  `docs/TRAFFIC_REWORK.md` first**. The old traffic is on `traffic-test-branch` (kept, not to be worked on, but **read it for what it
-  already solved**). `traffic-rework-vanish` holds a tried-and-dropped kerb reroute; what was worth keeping is on this branch; it can go.
+- **The traffic rework goes to `main` as 0.33.0** (2026-11-29: the pull request from `traffic-rework-branch`'s work, `main` merged in
+  keeping the rework's tree; `main`'s only other work was the old traffic, which the rework replaces). The traffic is rebuilt from
+  scratch: **read `docs/TRAFFIC_REWORK.md` first**. The old traffic is on `traffic-test-branch` (kept, not to be worked on, but **read
+  it for what it already solved**). `traffic-rework-vanish` holds a tried-and-dropped kerb reroute; it can go.
 - Phases 0 to 5 built; phase 6 (rooms): `TrafficState`, the inputs queued, `TrafficRoom` (lockstep), and now **physics cars in a room**.
 - Rooms have passed a real two-machine test (item 78). Everything room-only is off alone
   (`room` is null unless `EventLink.InRoom`); keep it that way so item 77 alone stays the guard.

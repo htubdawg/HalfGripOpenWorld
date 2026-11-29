@@ -36,13 +36,14 @@ generated from a fixed seed (the same for every player) the way real country com
   for a moment first (more at night), or, about half the time, darting over the road in front of the car (more if they were standing in it), timed so the first
   is in the road a moment before the car gets to their crossing and the others follow as it arrives; a shot near them or one of them killed sends them off too. In a room everybody sees the same deer do the same thing, and
   a deer killed by anybody lies dead in the same place for everybody, also for a player who joins later.
-- **Traffic:** being rebuilt (see `docs/TRAFFIC_REWORK.md`; on `traffic-rework-branch`, alone only so far). Every household's car
+- **Traffic:** rebuilt from scratch (see `docs/TRAFFIC_REWORK.md`), alone and in a room alike. Every household's car
   has plans for the day from the race's seed (work, the shops, friends, home) and the cars passing through circle the highway; every one
   is simulated all race long wherever it is, in detail round you (following, lane changes, giving way at junctions, the lights) and as
   queues on every road further off, so a queue you leave behind is still there when you come back. They stop behind your car and keep
   out of a junction you block. Parked on drives, at the kerb and in the car parks between trips. The moving cars near you (about 90 m)
   are real cars with physics, driving the same day: push one, shoot it or wreck it and it is gone from its day for the rest of the
-  race (a wreck is not a kill: no heal, ammo or combo). The rest, and parked cars, are like walls to hit for now. Where two busy roads meet (the
+  race (a wreck is not a kill: no heal, ammo or combo). Any other car you are about to touch, parked ones too, turns into a real car
+  just before you hit it, and carries on with its day if you leave it whole. In a room everybody sees the same traffic. Where two busy roads meet (the
   towns' links at the highway, the main roads in the towns) there are traffic lights, American style: a steel mast arm for each way
   in, across the junction so you see it from the stop line, with a yellow three-light head for each lane and one more on the pole,
   and green boards with the places each way. Each light runs a fixed-time plan from the race clock (the highway's left turns on a
