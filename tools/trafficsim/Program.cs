@@ -80,6 +80,15 @@ internal static partial class Program
 			Console.WriteLine(failures == 0 ? "all checks pass" : failures + " failures; failing: " + string.Join(", ", failed));
 			return failures == 0 ? 0 : 1;
 		}
+		if (Environment.GetEnvironmentVariable("TRAFFICSIM_ROOM") == "only")
+		{
+			for (int seed = first; seed < first + seeds; seed++)
+			{
+				RoomDay(seed, 10.0);
+			}
+			Console.WriteLine(failures == 0 ? "all checks pass" : failures + " failures; failing: " + string.Join(", ", failed));
+			return failures == 0 ? 0 : 1;
+		}
 		if (Environment.GetEnvironmentVariable("TRAFFICSIM_GAME") == "only")
 		{
 			for (int seed = first; seed < first + seeds; seed++)

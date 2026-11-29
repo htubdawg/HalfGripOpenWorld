@@ -114,6 +114,13 @@ namespace HalfGripOpenWorld
 		private TrackManager tm;
 		private System.Threading.Tasks.Task<TrafficLive> building;
 		private TrafficLive live;
+		/// <summary>
+		/// In a room, the traffic's lockstep (<see cref="TrafficRoom"/>), a state from the host being loaded on a worker, and (another machine)
+		/// how far its drawing runs behind its clock: never past the last step the host's bundles have run, eased back towards the clock.
+		/// </summary>
+		private TrafficRoom room;
+		private System.Threading.Tasks.Task<TrafficLive> loading;
+		private double drawBehind;
 		private bool failed;
 		private int raceSeed;
 		private double startSecond;
@@ -168,7 +175,87 @@ namespace HalfGripOpenWorld
 			}
 			int seed = raceSeed;
 			double start = startSecond;
+			TrafficRoom.DropAll();
 			building = System.Threading.Tasks.Task.Run(() => TrafficLive.Build(seed, start, Network.SpawnX, Network.SpawnZ));
+		}
+
+		/// <summary>The traffic's messages go through the game's network (the room's host settling each step's inputs).</summary>
+		private sealed class RoomLink : TrafficRoom.ILink
+		{
+			public bool IsHost => !EventLink.InRoom || HalfGripTools.Net.IsHost;
+
+			public ulong Local => EventLink.InRoom ? HalfGripTools.Net.LocalId : TrafficLive.Alone;
+
+			public void ToHost(byte[] data)
+			{
+				EventLink.TrafficToHost(data);
+			}
+
+			public void ToAll(byte[] data)
+			{
+				EventLink.TrafficToAll(data);
+			}
+
+			public void ToOne(ulong to, byte[] data)
+			{
+				EventLink.TrafficToOne(to, data);
+			}
+		}
+
+		/// <summary>
+		/// In a room, each frame before the traffic steps: the messages come read, players joined and left told to the room, a state from the
+		/// host loaded put in place. False while this machine waits for the host's state (its traffic stands still). Its inputs go to the
+		/// host after its physics cars are read (<see cref="TrafficRoom.Tick"/>).
+		/// </summary>
+		private bool RoomFrame()
+		{
+			if (room == null)
+			{
+				return true;
+			}
+			List<(ulong id, bool joined)> events = TrafficRoom.TakePlayerEvents();
+			if (events != null)
+			{
+				foreach ((ulong id, bool joined) in events)
+				{
+					if (joined)
+					{
+						room.PlayerJoined(id);
+					}
+					else
+					{
+						room.PlayerLeft(id);
+					}
+				}
+			}
+			List<(ulong from, byte[] data)> list = TrafficRoom.Take();
+			if (list != null)
+			{
+				foreach ((ulong from, byte[] data) in list)
+				{
+					room.Receive(from, data);
+				}
+			}
+			if (loading != null && loading.IsCompleted)
+			{
+				if (loading.IsFaulted || loading.Result == null)
+				{
+					Mod.Log.LogWarning("Traffic: the room's host's traffic could not be loaded: " + loading.Exception);
+					loading = null;
+					return false;
+				}
+				ClearPhysics();
+				live = loading.Result;
+				loading = null;
+				Live = live;
+				room.Attach(live);
+				Mod.Log.LogInfo("Traffic: the room's host's traffic loaded at step " + live.Steps + " (" + TrafficLive.Clock(live.M.Now) + ")");
+			}
+			if (room.AwaitingState || room.Live == null)
+			{
+				return false;
+			}
+			return true;
 		}
 
 		// ---- the bodies -------------------------------------------------------------------------------------------------------
@@ -703,6 +790,18 @@ namespace HalfGripOpenWorld
 				live = building.Result;
 				building = null;
 				Live = live;
+				if (EventLink.InRoom)
+				{
+					// Lockstep: every machine runs this traffic from the host's bundles of each step's inputs (TrafficRoom).
+					room = new TrafficRoom(new RoomLink());
+					room.StateCame = (at, state) =>
+					{
+						Mod.Log.LogInfo("Traffic: the room's host's traffic came (" + (state.Length / 1024) + " KB, step " + at + "): loading it");
+						loading = System.Threading.Tasks.Task.Run(() => TrafficState.Load(state));
+					};
+					room.Attach(live);
+					Mod.Log.LogInfo("Traffic: in a room, " + (room.IsHost ? "the host: settling each step's inputs" : "run from the host's bundles"));
+				}
 				Schedules p = live.Plans;
 				Mod.Log.LogInfo("Traffic: " + p.Cars.Count + " cars on a " + (p.Weekend ? "weekend day" : "weekday") + " from the race's seed (" + raceSeed + "), from "
 					+ TrafficLive.Clock(live.Start) + "; plans " + p.Report() + "; built in " + live.BuildMs.ToString("0") + " ms (the map: " + Traffic.Report + "); parking: "
@@ -741,11 +840,25 @@ namespace HalfGripOpenWorld
 					live.SkipAhead(Sky.Skipped - live.SkipAsked);
 				}
 				double now = live.DayAt(tm.TimeSinceRaceStart);
+				bool stepping = RoomFrame();
+				if (room != null && !room.IsHost)
+				{
+					// Drawn behind the clock as far as the host's bundles are (a step's pose is drawn a step behind it): never past the last
+					// step run, so the cars don't stand waiting for the next bundle, eased back as the bundles catch up.
+					double behind = now - live.M.Now;
+					drawBehind = behind > drawBehind ? behind : drawBehind + (behind - drawBehind) * Math.Min(1.0, Time.unscaledDeltaTime * 0.5);
+					now -= drawBehind;
+				}
 				bool show = Mod.ShowTraffic.Value && car != null;
 				// The physics cars' bodies read into their agents first: the step places them where their bodies are.
 				ReadBodies(now);
 				int day = live.DayIndex;
-				live.Advance(now);
+				if (stepping)
+				{
+					// This machine's inputs to the host (in a room) once its physics cars are read.
+					room?.Tick(Time.realtimeSinceStartupAsDouble);
+					live.Advance(now);
+				}
 				if (live.DayIndex != day)
 				{
 					Mod.Info("Traffic: the day's end; day " + (live.DayIndex + 1) + " begins, a " + (live.Today.Weekend ? "weekend day" : "weekday") + ": " + live.M.Begun
@@ -1324,6 +1437,9 @@ namespace HalfGripOpenWorld
 		{
 			Status = null;
 			Live = null;
+			room?.Detach();
+			room = null;
+			TrafficRoom.DropAll();
 			if (map != null)
 			{
 				Destroy(map);

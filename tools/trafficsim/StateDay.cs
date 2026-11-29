@@ -52,8 +52,10 @@ internal static partial class Program
 			w.Step(Meso.Step);
 			foreach (TrafficLive l in new[] { a, b })
 			{
+				// This machine's player isn't state (in a room each machine's own): set on both every step, as the game does.
 				l.PlayerX = w.SX;
 				l.PlayerZ = w.SZ;
+				l.HasPlayer = true;
 				l.WaitForNextDay();
 				l.Advance(l.DayAt(race));
 			}

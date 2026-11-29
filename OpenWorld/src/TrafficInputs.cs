@@ -16,6 +16,12 @@ namespace HalfGripOpenWorld
 	/// go as one whose car parked). The few things the game asks between a change and its step see it as made: a car being lost is drawn
 	/// nowhere (<see cref="Losing"/>), a car held is drawn where it was held (<see cref="Pose"/>), held is held (<see cref="Frozen"/>), a way's
 	/// clock wound back is wound back (<see cref="WayOf"/>), and the skip asked for is asked (<see cref="SkipAsked"/>).</para>
+	///
+	/// <para>Each step applies one <see cref="Bundle"/>: every machine's <see cref="Inputs"/> for it (its player's place and car, its loose
+	/// cars' bodies, its changes and readings), in the bundle's order. Alone it is this machine's queue, made at the step; in a room it is the
+	/// host's (<see cref="TrafficRoom"/>, through <see cref="Source"/>), the same on every machine, so every machine runs the same steps. Who
+	/// drives each physics car's body is part of the simulation (<see cref="DriverOf"/>): a take of a car another machine's body drives is
+	/// dropped, so the first in a step wins everywhere, and only its driver's readings and give-back count.</para>
 	/// No Unity types.
 	/// </summary>
 	internal sealed partial class TrafficLive
@@ -41,6 +47,8 @@ namespace HalfGripOpenWorld
 			WindBack,
 			/// <summary>The debug skip: the day moved <see cref="Change.Seconds"/> on.</summary>
 			Skip,
+			/// <summary>The room's host: machine <see cref="Change.Who"/> left; every body it drove is let go, every car it held let go on.</summary>
+			Left,
 		}
 
 		/// <summary>One change from the game: what, to which car, and what it carries.</summary>
@@ -51,11 +59,63 @@ namespace HalfGripOpenWorld
 			public bool Flag;
 			public double X, Z, Seconds, At;
 			public Micro.Reading Reading;
+			public ulong Who;
 		}
+
+		/// <summary>A physics car's reading for a step.</summary>
+		internal struct CarRead
+		{
+			public int Car;
+			public Micro.Reading R;
+		}
+
+		/// <summary>
+		/// One machine's inputs for one step: its player's car (where, and as a body the drivers see), the bodies of its loose cars lying on the
+		/// roads, the changes it made, in order, and its physics cars' latest readings.
+		/// </summary>
+		internal sealed class Inputs
+		{
+			public ulong From;
+			public bool HasPlayer, HasBody;
+			public double PX, PZ;
+			public Micro.Body Body;
+			public readonly List<Micro.Body> Others = new List<Micro.Body>();
+			public readonly List<Change> Changes = new List<Change>();
+			public readonly List<CarRead> Reads = new List<CarRead>();
+		}
+
+		/// <summary>What one step applies: every machine's inputs, in this order (alone, this machine's only).</summary>
+		internal sealed class Bundle
+		{
+			public long Step;
+			public readonly List<Inputs> Machines = new List<Inputs>();
+		}
+
+		/// <summary>This machine's id among the room's (alone, <see cref="Alone"/>): whose changes are its own.</summary>
+		internal const ulong Alone = 1;
+		[NonSerialized] internal ulong Local = Alone;
+
+		/// <summary>
+		/// In a room, the bundle for step n (null until the host's has come: the simulation waits). Alone (null), each step's bundle is this
+		/// machine's queue.
+		/// </summary>
+		[NonSerialized] internal Func<long, Bundle> Source;
+
+		/// <summary>In a room, this machine is the host: its clock sets the steps' pace and <see cref="Source"/> closes each bundle as it is due.</summary>
+		[NonSerialized] internal bool Leads;
+
+		/// <summary>Steps run since the build's (the bundles' numbers).</summary>
+		internal long Steps;
+
+		/// <summary>The inputs the last step applied: the players and bodies the micro's drivers see (<see cref="Micro.Move"/>).</summary>
+		private List<Inputs> stepIn = new List<Inputs>();
+
+		/// <summary>Per car, the machine whose body drives it (while it has one: <see cref="DriverOf"/>) and the machine that holds it still.</summary>
+		private ulong[] bodyBy, frozenBy;
 
 		/// <summary>The changes made since the last step, in order, and the physics cars' latest readings (one a car, in the order first read).</summary>
 		[NonSerialized] private readonly List<Change> inputs = new List<Change>();
-		[NonSerialized] private readonly List<(int car, Micro.Reading r)> readsIn = new List<(int, Micro.Reading)>();
+		[NonSerialized] private readonly List<CarRead> readsIn = new List<CarRead>();
 
 		/// <summary>
 		/// Per car, what is queued for it, so the game's questions before the step see its changes as made: takes and losses pending, the hold
@@ -66,10 +126,13 @@ namespace HalfGripOpenWorld
 		[NonSerialized] private double[] pendFreezeAt, pendWind;
 		[NonSerialized] private double pendSkip;
 
+		/// <summary>How many changes this machine's game made since its inputs last went (a room sends them at once).</summary>
+		internal int ChangesQueued => inputs.Count;
+
 		/// <summary>How many changes wait for the next step (trafficsim: run on until they are applied).</summary>
 		internal int Pending => inputs.Count + readsIn.Count;
 
-		private void Queue(Change c)
+		private void EnsurePending()
 		{
 			if (pendTake == null)
 			{
@@ -80,6 +143,11 @@ namespace HalfGripOpenWorld
 				pendFreezeAt = new double[n];
 				pendWind = new double[n];
 			}
+		}
+
+		private void Queue(Change c)
+		{
+			EnsurePending();
 			inputs.Add(c);
 			switch (c.What)
 			{
@@ -117,13 +185,13 @@ namespace HalfGripOpenWorld
 		{
 			for (int k = 0; k < readsIn.Count; k++)
 			{
-				if (readsIn[k].car == i)
+				if (readsIn[k].Car == i)
 				{
-					readsIn[k] = (i, r);
+					readsIn[k] = new CarRead { Car = i, R = r };
 					return;
 				}
 			}
-			readsIn.Add((i, r));
+			readsIn.Add(new CarRead { Car = i, R = r });
 		}
 
 		/// <summary>Car <paramref name="i"/>'s body let go at world (<paramref name="x"/>, <paramref name="z"/>) at the next step (<see cref="Micro.GiveBody"/>).</summary>
@@ -198,77 +266,254 @@ namespace HalfGripOpenWorld
 			return pendLose != null && pendLose[i] > 0;
 		}
 
-		/// <summary>The queued changes applied, in order, then the readings; the queue emptied. At the start of a step.</summary>
-		private void ApplyInputs()
+		/// <summary>The machine whose body drives car <paramref name="i"/> (0: none).</summary>
+		internal ulong DriverOf(int i)
 		{
-			if (inputs.Count == 0 && readsIn.Count == 0)
+			return Mi.HasBody(i) ? bodyBy[i] : 0UL;
+		}
+
+		/// <summary>Whether this machine drives car <paramref name="i"/>'s body, or waits to see whether its take of it counts.</summary>
+		internal bool DrivenHere(int i)
+		{
+			return Taking(i) || DriverOf(i) == Local;
+		}
+
+		/// <summary>The machine that holds car <paramref name="i"/> still (0: none).</summary>
+		internal ulong HolderOf(int i)
+		{
+			return frozen[i] ? frozenBy[i] : 0UL;
+		}
+
+		/// <summary>
+		/// This machine's inputs for the next step, the queue emptied into them: alone, the step's bundle; in a room, what is sent to the host.
+		/// The changes stay pending here (<see cref="Taking"/> and the rest) until a bundle brings them back.
+		/// </summary>
+		internal Inputs TakeOutgoing()
+		{
+			Inputs o = new Inputs { From = Local, HasPlayer = HasPlayer, PX = PlayerX, PZ = PlayerZ, HasBody = HasBody, Body = PlayerBody };
+			o.Others.AddRange(OtherBodies);
+			o.Changes.AddRange(inputs);
+			o.Reads.AddRange(readsIn);
+			inputs.Clear();
+			readsIn.Clear();
+			return o;
+		}
+
+		/// <summary>The players and bodies the micro's drivers see this step, from the bundle applied (every machine's).</summary>
+		private void MoveFromInputs(Micro mi)
+		{
+			mi.PX.Clear();
+			mi.PZ.Clear();
+			mi.Bodies.Clear();
+			foreach (Inputs m in stepIn)
+			{
+				if (m.HasPlayer)
+				{
+					mi.PX.Add(m.PX);
+					mi.PZ.Add(m.PZ);
+				}
+			}
+			foreach (Inputs m in stepIn)
+			{
+				if (m.HasBody)
+				{
+					mi.Bodies.Add(m.Body);
+				}
+			}
+			foreach (Inputs m in stepIn)
+			{
+				mi.Bodies.AddRange(m.Others);
+			}
+			ManoeuvreBodies(mi);
+		}
+
+		/// <summary>
+		/// Bundle <paramref name="b"/> applied at the start of a step: every machine's changes, machine by machine in the bundle's order, then
+		/// the readings; this machine's own no longer pending.
+		/// </summary>
+		private void ApplyInputs(Bundle b)
+		{
+			EnsurePending();
+			stepIn = b.Machines;
+			bool any = false;
+			foreach (Inputs m in b.Machines)
+			{
+				bool mine = m.From == Local;
+				foreach (Change c in m.Changes)
+				{
+					Apply(m.From, mine, c);
+					any |= mine;
+				}
+			}
+			if (any)
+			{
+				foreach (Inputs m in b.Machines)
+				{
+					if (m.From != Local)
+					{
+						continue;
+					}
+					foreach (Change c in m.Changes)
+					{
+						if (c.What == Input.Freeze || c.What == Input.LetGoByBody)
+						{
+							pendFreeze[c.Car] = 0;
+							pendFreezeAt[c.Car] = double.NaN;
+						}
+						if (c.What == Input.WindBack)
+						{
+							pendWind[c.Car] = 0.0;
+						}
+					}
+				}
+				pendSkip = 0.0;
+			}
+			foreach (Inputs m in b.Machines)
+			{
+				foreach (CarRead r in m.Reads)
+				{
+					// Only its driver's readings count (another's may come in the step its take lost).
+					if (r.Car >= 0 && r.Car < bodyBy.Length && DriverOf(r.Car) == m.From)
+					{
+						Mi.Read(r.Car, r.R);
+					}
+				}
+			}
+		}
+
+		/// <summary>One change from machine <paramref name="from"/> (<paramref name="mine"/>: this one's, pending here).</summary>
+		private void Apply(ulong from, bool mine, Change c)
+		{
+			int i = c.Car;
+			if (c.What == Input.Left)
+			{
+				DoLeft(c.Who);
+				return;
+			}
+			if (c.What == Input.Skip)
+			{
+				if (mine)
+				{
+					pendSkip -= c.Seconds;
+				}
+				DoSkip(c.Seconds);
+				return;
+			}
+			if (i < 0 || i >= bodyBy.Length)
 			{
 				return;
 			}
-			foreach (Change c in inputs)
+			switch (c.What)
 			{
-				int i = c.Car;
-				switch (c.What)
-				{
-					case Input.Take:
+				case Input.Take:
+					if (mine && pendTake[i] > 0)
+					{
 						pendTake[i]--;
-						Mi.TakeBody(i, c.Reading, c.Flag);
+					}
+					// The first take in a step wins: a car another machine's body drives stays its.
+					if (Mi.HasBody(i) && bodyBy[i] != from)
+					{
 						break;
-					case Input.Give:
+					}
+					if (Mi.TakeBody(i, c.Reading, c.Flag))
+					{
+						bodyBy[i] = from;
+					}
+					break;
+				case Input.Give:
+					if (DriverOf(i) == from)
+					{
 						Mi.GiveBody(i, c.X, c.Z);
-						break;
-					case Input.LoseMicro:
+					}
+					break;
+				case Input.LoseMicro:
+					if (mine && pendLose[i] > 0)
+					{
 						pendLose[i]--;
-						if (Mi.Agents[i] != null)
-						{
-							Mi.LoseCar(i);
-						}
-						break;
-					case Input.LoseCar:
+					}
+					if (Mi.Agents[i] != null && (!Mi.HasBody(i) || bodyBy[i] == from))
+					{
+						Mi.LoseCar(i);
+					}
+					break;
+				case Input.LoseCar:
+					if (mine && pendLose[i] > 0)
+					{
 						pendLose[i]--;
-						DoLoseCar(i);
-						break;
-					case Input.Freeze:
-						DoFreeze(i, c.Flag, c.At);
-						break;
-					case Input.LetGoByBody:
-						DoLetGoByBody(i);
-						break;
-					case Input.TookBody:
-						DoTookBody(i);
-						break;
-					case Input.WindBack:
+					}
+					DoLoseCar(i);
+					break;
+				case Input.Freeze:
+					if (c.Flag && !frozen[i])
+					{
+						frozenBy[i] = from;
+					}
+					DoFreeze(i, c.Flag, c.At);
+					break;
+				case Input.LetGoByBody:
+					DoLetGoByBody(i);
+					break;
+				case Input.TookBody:
+					DoTookBody(i);
+					break;
+				case Input.WindBack:
+					if (mine)
+					{
 						pendWind[i] -= c.Seconds;
-						DoWindBack(i, c.Seconds);
-						break;
-					case Input.Skip:
-						pendSkip -= c.Seconds;
-						DoSkip(c.Seconds);
-						break;
-				}
+					}
+					DoWindBack(i, c.Seconds);
+					break;
 			}
-			foreach (Change c in inputs)
+		}
+
+		/// <summary>
+		/// Machine <paramref name="who"/> left the room: every body it drove let go where it was last read (the car drives on as the others do),
+		/// every car it held still let go on (no one is left to knock it).
+		/// </summary>
+		private void DoLeft(ulong who)
+		{
+			if (who == 0UL)
 			{
-				if (c.What == Input.Freeze || c.What == Input.LetGoByBody)
+				return;
+			}
+			for (int i = 0; i < bodyBy.Length; i++)
+			{
+				if (DriverOf(i) == who && Mi.BodyReading(i, out Micro.Reading r))
 				{
-					pendFreeze[c.Car] = 0;
-					pendFreezeAt[c.Car] = double.NaN;
+					Mi.GiveBody(i, r.X, r.Z);
 				}
-				if (c.What == Input.WindBack)
+				if (frozen[i] && frozenBy[i] == who)
 				{
-					pendWind[c.Car] = 0.0;
+					DoFreeze(i, false, double.NaN);
 				}
 			}
-			if (inputs.Count > 0)
+		}
+
+		/// <summary>
+		/// A hash of the simulation's state now, cheap enough for every few seconds (the room's out-of-step check): the clock, the steps, every
+		/// car's pose and what it is doing, and who drives and holds each.
+		/// </summary>
+		internal ulong Hash()
+		{
+			ulong h = 14695981039346656037UL;
+			void Mix(ulong v)
 			{
-				pendSkip = 0.0;
+				h ^= v;
+				h *= 1099511628211UL;
 			}
-			inputs.Clear();
-			foreach ((int car, Micro.Reading r) in readsIn)
+			Mix((ulong)BitConverter.DoubleToInt64Bits(M.Now));
+			Mix((ulong)Steps);
+			Mix((ulong)BitConverter.DoubleToInt64Bits(Skip));
+			for (int i = 0; i < x1.Length; i++)
 			{
-				Mi.Read(car, r);
+				Mix((ulong)BitConverter.DoubleToInt64Bits(x1[i]));
+				Mix((ulong)BitConverter.DoubleToInt64Bits(z1[i]));
+				Mix((ulong)BitConverter.DoubleToInt64Bits(hx1[i]));
+				Mix(k1[i]);
+				Mix(DriverOf(i));
+				Mix(HolderOf(i));
 			}
-			readsIn.Clear();
+			return h;
 		}
 	}
 }

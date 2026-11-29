@@ -141,6 +141,18 @@ namespace HalfGripOpenWorld
 			SettleFrom(a, x, z);
 		}
 
+		/// <summary>Car <paramref name="i"/>'s body's last reading, if a body drives it.</summary>
+		internal bool BodyReading(int i, out Reading r)
+		{
+			r = default;
+			if (readings == null || !HasBody(i))
+			{
+				return false;
+			}
+			r = readings[i];
+			return true;
+		}
+
 		/// <summary>Whether car <paramref name="i"/> is driven by a body.</summary>
 		internal bool HasBody(int i)
 		{

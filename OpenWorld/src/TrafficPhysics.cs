@@ -184,7 +184,7 @@ namespace HalfGripOpenWorld
 				{
 					// Its body was destroyed under it: the car can't drive on without one.
 					letGo.Add(c);
-					if (live.Mi.Agents[c] != null && (live.Mi.Agents[c].Driven || live.Taking(c)))
+					if (live.Mi.Agents[c] != null && live.DrivenHere(c))
 					{
 						live.LoseMicro(c);
 					}
@@ -193,8 +193,9 @@ namespace HalfGripOpenWorld
 				Micro.Agent a = live.Mi.Agents[c];
 				Meso.Vehicle v = live.M.Cars[c];
 				Origin.World(b.Rb.position, out double x, out double z);
-				// A take waiting for the step (TrafficInputs): driven as if taken until the step says.
-				if (a == null || !(a.Driven || live.Taking(c)))
+				// A take waiting for the step (TrafficInputs): driven as if taken until the step says; in a room, a take another machine's beat
+				// in the same step lets it go.
+				if (a == null || !live.DrivenHere(c))
 				{
 					letGo.Add(c);
 					if (v.Mode == Meso.Mode.Gone)

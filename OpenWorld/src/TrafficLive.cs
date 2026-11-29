@@ -40,16 +40,19 @@ namespace HalfGripOpenWorld
 		/// <summary>Not state (<see cref="TrafficState"/>): a loaded traffic begins the next day's plans again itself when it is due.</summary>
 		[NonSerialized] private System.Threading.Tasks.Task<Schedules> nextDay;
 
-		/// <summary>The player's car (world x, z), given to the micro as its one player; none before the race has a car.</summary>
-		internal double PlayerX, PlayerZ;
-		internal bool HasPlayer;
+		/// <summary>
+		/// This machine's player's car (world x, z), given to the micro as a player (alone its one; in a room every machine's comes in the
+		/// step's bundle, <see cref="TakeOutgoing"/>); none before the race has a car. This machine's own, so not state.
+		/// </summary>
+		[NonSerialized] internal double PlayerX, PlayerZ;
+		[NonSerialized] internal bool HasPlayer;
 
 		/// <summary>The player's car as the micro's drivers see it (they stop behind it, follow it, keep out of a junction it blocks); none: unseen.</summary>
-		internal Micro.Body PlayerBody;
-		internal bool HasBody;
+		[NonSerialized] internal Micro.Body PlayerBody;
+		[NonSerialized] internal bool HasBody;
 
-		/// <summary>Other bodies on the roads the drivers see: physics cars gone from their day (wrecks, cars knocked off their line) where they lie.</summary>
-		internal readonly List<Micro.Body> OtherBodies = new List<Micro.Body>();
+		/// <summary>Other bodies on the roads the drivers see: this machine's physics cars gone from their day (wrecks, cars knocked off their line) where they lie.</summary>
+		[NonSerialized] internal readonly List<Micro.Body> OtherBodies = new List<Micro.Body>();
 
 		/// <summary>Per car its pose at the step before last (0) and the last step (1): middle, way faced, road height (scene), what it is doing.</summary>
 		private readonly double[] x0, z0, hx0, hz0, y0, x1, z1, hx1, hz1, y1;
@@ -107,23 +110,7 @@ namespace HalfGripOpenWorld
 			Start = start;
 			Today = plans;
 			Mi = new Micro(m);
-			Mi.Move = mi =>
-			{
-				mi.PX.Clear();
-				mi.PZ.Clear();
-				if (HasPlayer)
-				{
-					mi.PX.Add(PlayerX);
-					mi.PZ.Add(PlayerZ);
-				}
-				mi.Bodies.Clear();
-				if (HasBody)
-				{
-					mi.Bodies.Add(PlayerBody);
-				}
-				mi.Bodies.AddRange(OtherBodies);
-				ManoeuvreBodies(mi);
-			};
+			Mi.Move = MoveFromInputs;
 			Parking = new TrafficParking(m.Day);
 			Mi.PullOutAlong = PullOutAlong;
 			Mi.PullOutTime = PullOutTime;
@@ -148,6 +135,8 @@ namespace HalfGripOpenWorld
 			early = new bool[n];
 			frozen = new bool[n];
 			byBody = new bool[n];
+			bodyBy = new ulong[n];
+			frozenBy = new ulong[n];
 			m.Held = frozen;
 			x0 = new double[n];
 			z0 = new double[n];
@@ -189,6 +178,8 @@ namespace HalfGripOpenWorld
 			live.PlayerX = px;
 			live.PlayerZ = pz;
 			live.HasPlayer = true;
+			// The build's step sees the spawn as its one player (in a room every machine builds from the same spawn, so the same).
+			live.stepIn = new List<Inputs> { new Inputs { From = 0UL, HasPlayer = true, PX = px, PZ = pz } };
 			live.M.Run(start + Meso.Step);
 			live.Snapshot();
 			live.Snapshot();
@@ -234,16 +225,34 @@ namespace HalfGripOpenWorld
 
 		/// <summary>
 		/// Runs the simulation on to day second <paramref name="now"/>, at most <see cref="MostSteps"/> steps this call, into the next day at
-		/// 03:00 (every car is planned home by 02:30). Returns how many it ran.
+		/// 03:00 (every car is planned home by 02:30). Returns how many it ran. In a room (<see cref="Source"/>) the host's clock sets the pace
+		/// (<see cref="Leads"/>: it closes a bundle as each step is due); another machine runs a step for each of the host's bundles come,
+		/// whatever its clock, and waits for the next.
 		/// </summary>
 		internal int Advance(double now)
 		{
 			long started = System.Diagnostics.Stopwatch.GetTimestamp();
 			int steps = 0;
-			while (M.Now + Meso.Step <= now + 1e-9 && steps < MostSteps)
+			bool clocked = Source == null || Leads;
+			while ((!clocked || M.Now + Meso.Step <= now + 1e-9) && steps < MostSteps)
 			{
-				// The game's changes since the last step, in the order it made them (TrafficInputs).
-				ApplyInputs();
+				// The step's inputs (TrafficInputs): alone this machine's changes since the last step, in the order it made them; in a room the
+				// host's bundle of every machine's.
+				Bundle b;
+				if (Source == null)
+				{
+					b = new Bundle { Step = Steps };
+					b.Machines.Add(TakeOutgoing());
+				}
+				else
+				{
+					b = Source(Steps);
+					if (b == null)
+					{
+						break;
+					}
+				}
+				ApplyInputs(b);
 				double dayEnd = (DayIndex + 1) * Traffic.DaySeconds;
 				if (nextDay == null && M.Now >= dayEnd - PlanAhead - 1e-9)
 				{
@@ -262,6 +271,7 @@ namespace HalfGripOpenWorld
 				HoldFrozen();
 				M.Run(M.Now + Meso.Step);
 				Snapshot();
+				Steps++;
 				steps++;
 			}
 			// The boundary's events are trafficsim's: the game keeps none (a day's would pile up).

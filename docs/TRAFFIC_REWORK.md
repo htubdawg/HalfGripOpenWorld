@@ -346,8 +346,12 @@ network.
    Begun 2026-11-28: the trig made exact everywhere (`DetMath.Atan2`, `Asin`, `Acos`), and the whole state saved and loaded
    (`TrafficState`; trafficsim's `TRAFFICSIM_STATE=only`: the loaded traffic byte for byte the saved one, and the two still the same
    after ten minutes run side by side, also over the day's end). The inputs queued (2026-11-29, `TrafficInputs`): every change from the
-   game and the readings go through one queue applied at the start of a step, the game waiting for a take's result. Next: `TrafficRoom`
-   (the queue sent to the host, its bundles applied) and its trafficsim check on pretend machines.
+   game and the readings go through one queue applied at the start of a step, the game waiting for a take's result. `TrafficRoom`
+   (2026-11-29): each step applies a bundle of every machine's inputs (alone this machine's queue; in a room the host's), who drives a
+   body kept in the simulation (the first take in a step wins), the host applying its bundle as read back from the bytes, a hash every
+   5 s, Hello and the state or the bundles since, a leaver's bodies and holds let go; trafficsim's `TRAFFICSIM_ROOM=only` (five
+   pretend machines: every state byte for byte the host's). The game runs it in a room (`TrafficCars`, `EventLink`). Next: the handing
+   on of physics cars to a nearer player and the stand-ins drawn from the old room's states (`Playback`, `Damage`).
 7. **Density and polish.** Full survey traffic, more through traffic on the highway (goal: ten times), lamps at night.
 
 Each phase updates `docs/HANDOFF.md`, `docs/PLAN.md`, CLAUDE.md's file table and the README.
