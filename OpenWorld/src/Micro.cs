@@ -158,8 +158,10 @@ namespace HalfGripOpenWorld
 		/// <summary>The players' positions; trafficsim moves them through <see cref="Move"/> before each step.</summary>
 		internal readonly List<double> PX = new List<double>(), PZ = new List<double>();
 		internal Action<Micro> Move;
-		/// <summary>Called after every micro step (trafficsim's checks).</summary>
+		/// <summary>Called after every micro step (trafficsim's checks; the game never sets it).</summary>
+#pragma warning disable CS0649
 		internal Action<Micro> After;
+#pragma warning restore CS0649
 
 		/// <summary>
 		/// Where a parked car pulling out onto a lane comes onto it (the game: a little ahead of its spot at the kerb, so it drives out

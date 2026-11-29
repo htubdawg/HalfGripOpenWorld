@@ -60,14 +60,13 @@ Last written 2026-11-29.
 
 ## Checks
 
-- `tools/check.sh` (HalfGripRefs' game, the stub HalfGripTools built from `tools/halfgriptools-stub`): compiles (one unused-field
-  warning).
+- `tools/check.sh` (HalfGripRefs' game, the stub HalfGripTools built from `tools/halfgriptools-stub`): compiles with no warnings.
 - `trafficsim` `TRAFFICSIM_GAME=only` seeds 1 to 10: all checks pass.
 - The full trafficsim on 1 to 32: all checks pass (its game day for seed 1 rerun after the last physics change: passes).
 - `TRAFFICSIM_STATE=only` seeds 1 to 10: all checks pass.
 - meshcheck: all checks pass. preview: passes (52 car parks, 1,392 bays); farview passes.
 - The stub HalfGripTools: `dotnet build tools/halfgriptools-stub/HalfGripTools.csproj -c Release -p:GameDir=<game> -o <dir>`.
 - Tools look for `../halfgriprefs/game`; with the repo cloned as `HalfGripRefs`, a symlink `halfgriprefs -> HalfGripRefs` does it.
-- This session: check.sh compiles (the same one warning); `TRAFFICSIM_GAME=only` seeds 1 to 10 and `TRAFFICSIM_STATE=only` seeds 1 to
+- This session: check.sh compiles with no warnings; `TRAFFICSIM_GAME=only` seeds 1 to 10 and `TRAFFICSIM_STATE=only` seeds 1 to
   10: all checks pass; meshcheck builds. The full trafficsim on 1 to 32 wasn't rerun (its phases 2 to 4 don't use `TrafficLive`).
 - In game: items 74, 75 and 76 passed (2026-11-29).
