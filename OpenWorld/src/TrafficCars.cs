@@ -74,6 +74,10 @@ namespace HalfGripOpenWorld
 			/// <summary>The body's box in the car's frame (units), the wheels' lowest point and radius, and half the wheelbase.</summary>
 			public Bounds Box;
 			public float Bottom, WheelRadius, Axle;
+			/// <summary>Where the car stands at rest on its springs as the game's suspension has it (<see cref="TrafficRest"/>), shared by every look.</summary>
+			public Rest Rest;
+			/// <summary>For each of <see cref="Wheels"/>, the game's wheel it copies (its index in the controller's order, front then back; -1 none).</summary>
+			public int[] WheelCtl;
 			/// <summary>The enemy car's headlight, in the car's frame.</summary>
 			public bool HasLight;
 			public Vector3 LightAt;
@@ -169,6 +173,27 @@ namespace HalfGripOpenWorld
 
 		// ---- the bodies -------------------------------------------------------------------------------------------------------
 
+		/// <summary>
+		/// The enemy car at rest on its springs (<see cref="TrafficRest"/>): its root's height over the ground and its pitch, how much a
+		/// surface's offset sinks it, and for each wheel (in its controller's order, front then back, as the game's <c>wheels</c>) its spring's
+		/// length and where it is drawn in its parent's frame. Worked out from the first physics body woken at the race's start
+		/// (<see cref="LearnRestFrom"/>), as the game's own <c>Start</c> leaves it: the prefab can't give it (its rigidbody reports no centre
+		/// of mass, and the wheels' places the suspension uses are only taken in <c>Start</c>). Until then not <see cref="Ok"/>: the wheels
+		/// are drawn at the springs' full length and a physics car is put down where the drawn one is, as before. Without it a parked car
+		/// stood on its springs at full length and the physics car that took its place sank onto them and bounced (the owner, on the old
+		/// traffic and again on the rework).
+		/// </summary>
+		internal sealed class Rest
+		{
+			public bool Ok;
+			public float Height, PitchDeg, Sink;
+			public float[] Length;
+			public Vector3[] Local;
+		}
+
+		/// <summary>The rest every look shares (one car, one suspension).</summary>
+		private readonly Rest rest = new Rest();
+
 		/// <summary>One look for each of the enemy car's models (its <see cref="CarSkinController.carModels"/>; the whole car if it has none).</summary>
 		private Look[] MakeLooks(GameObject prefab)
 		{
@@ -179,10 +204,11 @@ namespace HalfGripOpenWorld
 			{
 				lightTemplate = lights.spotlight.GetComponent<Light>();
 			}
+			List<Transform> ctl = ControllerWheels(prefab);
 			List<Look> made = new List<Look>();
 			for (int i = 0; i < Math.Max(1, models.Length); i++)
 			{
-				Look look = MakeLook(prefab, skin, models, i);
+				Look look = MakeLook(prefab, skin, models, i, ctl);
 				if (look != null)
 				{
 					made.Add(look);
@@ -199,9 +225,10 @@ namespace HalfGripOpenWorld
 		/// A copy of model <paramref name="index"/>'s meshes (and the wheels, which every model shares) as plain renderers under an inactive
 		/// root, laid out as in the car with the car's own scale: everything a model shows when the game puts it on, nothing that is switched
 		/// off (the guns, the nitro flames) and no effects, sounds or scripts. The wheels are let down to where the game draws them with the
-		/// springs at full length (the prefab has them where a loaded spring would put them, so a parked copy squatted).
+		/// springs at full length (the prefab has them where a loaded spring would put them, so a parked copy squatted) until the rest is
+		/// known (<see cref="LearnRestFrom"/> moves them there).
 		/// </summary>
-		private Look MakeLook(GameObject prefab, CarSkinController skin, GameObject[] models, int index)
+		private Look MakeLook(GameObject prefab, CarSkinController skin, GameObject[] models, int index, List<Transform> ctl)
 		{
 			Transform root = prefab.transform;
 			GameObject template = new GameObject("Traffic car " + index) { layer = layer };
@@ -217,6 +244,7 @@ namespace HalfGripOpenWorld
 			Bounds box = default, wheelBox = default;
 			float wheelRadius = 0f;
 			Dictionary<Transform, Vector3> wheelPlace = WheelPlaces(prefab);
+			Dictionary<Transform, Transform> wheelOf = new Dictionary<Transform, Transform>();
 			foreach (MeshRenderer r in root.GetComponentsInChildren<MeshRenderer>(true))
 			{
 				MeshFilter f = r.GetComponent<MeshFilter>();
@@ -242,6 +270,7 @@ namespace HalfGripOpenWorld
 					if (lowered.Add(wc))
 					{
 						wc.localPosition = local;
+						wheelOf[wc] = wheel;
 					}
 					b.center += (toCar * wheel.parent.localToWorldMatrix).MultiplyVector(local - wheel.localPosition);
 				}
@@ -281,7 +310,7 @@ namespace HalfGripOpenWorld
 				shadowModes[k] = renderers[k].shadowCastingMode;
 			}
 			Transform[] all = template.GetComponentsInChildren<Transform>(true);
-			List<int> paintAt = new List<int>(), wheelAt = new List<int>();
+			List<int> paintAt = new List<int>(), wheelAt = new List<int>(), wheelCtl = new List<int>();
 			List<Vector3> axles = new List<Vector3>();
 			for (int k = 0; k < renderers.Length; k++)
 			{
@@ -295,6 +324,7 @@ namespace HalfGripOpenWorld
 				if (wheels.Contains(all[k]))
 				{
 					wheelAt.Add(k);
+					wheelCtl.Add(wheelOf.TryGetValue(all[k], out Transform of) ? ctl.IndexOf(of) : -1);
 					// The car's right in the wheel's parent's frame: the axle it turns on, whatever way the wheel's own frame faces.
 					Quaternion parent = Quaternion.Inverse(template.transform.rotation) * all[k].parent.rotation;
 					axles.Add(Quaternion.Inverse(parent) * Vector3.right);
@@ -351,6 +381,8 @@ namespace HalfGripOpenWorld
 				WheelRadius = Mathf.Max(0.5f, wheelRadius),
 				Axle = anyWheel ? Mathf.Max(2f, wheelBox.extents.z * 0.85f) : Mathf.Max(2f, box.extents.z * 0.6f),
 				ShadowModes = shadowModes,
+				Rest = rest,
+				WheelCtl = wheelCtl.ToArray(),
 			};
 			if (lightTemplate != null)
 			{
@@ -363,9 +395,31 @@ namespace HalfGripOpenWorld
 			return look;
 		}
 
+		/// <summary>The enemy car's wheels in its controller's order (front then back, none missing), as the game's <c>wheels</c> are.</summary>
+		private static List<Transform> ControllerWheels(GameObject prefab)
+		{
+			List<Transform> wheels = new List<Transform>();
+			CarControllerNew cc = prefab.GetComponent<CarControllerNew>();
+			if (cc == null)
+			{
+				return wheels;
+			}
+			foreach (List<Transform> list in new[] { cc.frontWheels, cc.backWheels })
+			{
+				foreach (Transform w in list ?? new List<Transform>())
+				{
+					if (w != null)
+					{
+						wheels.Add(w);
+					}
+				}
+			}
+			return wheels;
+		}
+
 		/// <summary>
-		/// Where each of the enemy car's wheels is drawn on a copy (in its parent's frame): as the game draws it with the spring at full length,
-		/// its place widened by 1.1 as <c>InitializeWheels</c> widens it and let down by (length - 0.3).
+		/// Where each of the enemy car's wheels is drawn on a copy (in its parent's frame) until the rest is known: as the game draws it with
+		/// the spring at full length, its place widened by 1.1 as <c>InitializeWheels</c> widens it and let down by (length - 0.3).
 		/// </summary>
 		private static Dictionary<Transform, Vector3> WheelPlaces(GameObject prefab)
 		{
@@ -376,20 +430,131 @@ namespace HalfGripOpenWorld
 				return at;
 			}
 			Transform root = prefab.transform;
+			foreach (Transform w in ControllerWheels(prefab))
+			{
+				Vector3 place = root.InverseTransformPoint(w.position);
+				Vector3 shown = new Vector3(place.x * 1.1f, place.y - (cc.suspensionRestLength - 0.3f), place.z);
+				at[w] = w.parent.InverseTransformPoint(root.TransformPoint(shown));
+			}
+			return at;
+		}
+
+		/// <summary>
+		/// Works out the rest (<see cref="Rest"/>) from body <paramref name="b"/>, woken and started (its controller's <c>Start</c> has run),
+		/// from what the game itself uses: the wheels' places as <c>InitializeWheels</c> took them, the rigidbody's mass and centre of mass
+		/// (Unity's, from the car's collider), the springs, the wheel radius, the scale and the scene's gravity. Then every drawn car's wheels
+		/// (and the copies' templates) are moved to where the game draws them at rest. Once a race.
+		/// </summary>
+		internal void LearnRestFrom(TrafficBody b)
+		{
+			if (rest.Ok || b == null || b.Cc == null || b.Rb == null || looks == null)
+			{
+				return;
+			}
+			CarControllerNew cc = b.Cc;
+			CarControllerNew.WheelData[] data = cc.wheels;
+			List<Transform> wheels = new List<Transform>();
 			foreach (List<Transform> list in new[] { cc.frontWheels, cc.backWheels })
 			{
 				foreach (Transform w in list ?? new List<Transform>())
 				{
-					if (w == null)
+					if (w != null)
 					{
-						continue;
+						wheels.Add(w);
 					}
-					Vector3 place = root.InverseTransformPoint(w.position);
-					Vector3 shown = new Vector3(place.x * 1.1f, place.y - (cc.suspensionRestLength - 0.3f), place.z);
-					at[w] = w.parent.InverseTransformPoint(root.TransformPoint(shown));
 				}
 			}
-			return at;
+			int n = wheels.Count;
+			if (data == null || data.Length != n || n == 0)
+			{
+				Mod.Log.LogWarning("Traffic: the physics car's wheels are not as expected (" + (data == null ? "none" : data.Length.ToString()) + " for " + n + "); parked cars stay at the springs' full length");
+				return;
+			}
+			double[] x = new double[n], y = new double[n], z = new double[n];
+			for (int i = 0; i < n; i++)
+			{
+				if (data[i] == null)
+				{
+					Mod.Log.LogWarning("Traffic: the physics car's wheels are not set up yet; parked cars stay at the springs' full length");
+					return;
+				}
+				x[i] = data[i].localPosition.x;
+				y[i] = data[i].localPosition.y;
+				z[i] = data[i].localPosition.z;
+			}
+			Transform root = b.transform;
+			Vector3 com = b.Rb.centerOfMass;
+			float scale = root.lossyScale.y;
+			float g = -Physics.gravity.y;
+			float radius = data[0].radius;
+			TrafficRest.Result r = TrafficRest.Solve(x, y, z, scale, com.y, com.z, b.Rb.mass, g, data[0].springStiffness, data[0].restLength, radius);
+			string numbers = "gravity " + g.ToString("0.##") + ", mass " + b.Rb.mass.ToString("0") + ", centre of mass " + com.ToString("0.000") + ", scale "
+				+ scale.ToString("0.##") + ", springs " + data[0].springStiffness.ToString("0") + " of " + data[0].restLength.ToString("0.00") + ", wheels "
+				+ string.Join(" ", System.Linq.Enumerable.Select(data, d => d.localPosition.ToString("0.00")));
+			if (!r.Ok)
+			{
+				Mod.Log.LogWarning("Traffic: the cars' rest on their springs not found (" + numbers + "); parked cars stay at the springs' full length");
+				return;
+			}
+			rest.Length = new float[n];
+			rest.Local = new Vector3[n];
+			for (int i = 0; i < n; i++)
+			{
+				rest.Length[i] = (float)r.Length[i];
+				// As the game's Update draws it: the place less (length - 0.3), in the root's frame (unscaled), which the wheel's parent shares.
+				Vector3 inRoot = new Vector3((float)x[i], (float)(y[i] - (r.Length[i] - 0.3)), (float)z[i]);
+				rest.Local[i] = wheels[i].parent.InverseTransformPoint(root.TransformPoint(inRoot));
+			}
+			rest.Height = (float)r.Height;
+			rest.PitchDeg = (float)(r.Pitch * 180.0 / Math.PI);
+			rest.Sink = (float)r.Sink;
+			rest.Ok = true;
+			int moved = ApplyRest();
+			Mod.Log.LogInfo("Traffic: the cars at rest on their springs (" + numbers + "): springs " + string.Join(", ", System.Linq.Enumerable.Select(rest.Length, l => l.ToString("0.000")))
+				+ ", root " + rest.Height.ToString("0.000") + " over the ground, pitched " + rest.PitchDeg.ToString("0.00") + " deg; " + moved + " drawn cars' wheels moved there");
+		}
+
+		/// <summary>Every drawn car's wheels (drawn and spare, and the looks' templates) put where the game draws them at rest. Returns how many drawn cars.</summary>
+		private int ApplyRest()
+		{
+			foreach (Look look in looks)
+			{
+				Transform[] all = look.Template.GetComponentsInChildren<Transform>(true);
+				for (int i = 0; i < look.Wheels.Length; i++)
+				{
+					int c = look.WheelCtl[i];
+					if (c >= 0 && c < rest.Local.Length)
+					{
+						all[look.Wheels[i]].localPosition = rest.Local[c];
+					}
+				}
+			}
+			foreach (View v in drawn.Values)
+			{
+				RestWheels(v);
+			}
+			foreach (Stack<View> s in spare)
+			{
+				foreach (View v in s)
+				{
+					RestWheels(v);
+				}
+			}
+			return drawn.Count;
+		}
+
+		/// <summary>A drawn car's wheels put at rest, and the car stood again at the rest height where it is next drawn.</summary>
+		private void RestWheels(View v)
+		{
+			for (int i = 0; i < v.Wheels.Length; i++)
+			{
+				int c = v.Look.WheelCtl[i];
+				if (c >= 0 && c < rest.Local.Length)
+				{
+					v.Wheels[i].localPosition = rest.Local[c];
+				}
+			}
+			v.PlacedX = double.NaN;
 		}
 
 		/// <summary>Whether a material glows (a lamp): emission on and brighter than a trace.</summary>
@@ -813,8 +978,8 @@ namespace HalfGripOpenWorld
 			Vector3 mid = Origin.Local(x, (float)refY, z);
 			float axle = v.Look.Axle;
 			float top = (float)Math.Max(refY, WorldGen.Height(x, z)) + 6f;
-			bool hf = Ground(mid + fwd * axle, top, out float yf);
-			bool hb = Ground(mid - fwd * axle, top, out float yb);
+			bool hf = Ground(mid + fwd * axle, top, out float yf, out float of);
+			bool hb = Ground(mid - fwd * axle, top, out float yb, out float ob);
 			if (!hf && !hb)
 			{
 				return false;
@@ -822,15 +987,34 @@ namespace HalfGripOpenWorld
 			if (!hf)
 			{
 				yf = yb;
+				of = ob;
 			}
 			if (!hb)
 			{
 				yb = yf;
+				ob = of;
 			}
-			float pitch = Mathf.Atan2(yf - yb, axle * 2f) * Mathf.Rad2Deg;
-			Quaternion turn = Quaternion.LookRotation(fwd, Vector3.up) * Quaternion.Euler(-pitch, 0f, 0f);
-			// The wheels' bottom on the ground under the middle.
-			Vector3 at = new Vector3(mid.x, (yf + yb) * 0.5f, mid.z) - turn * new Vector3(0f, v.Look.Bottom, 0f);
+			Rest r = v.Look.Rest;
+			Vector3 at;
+			Quaternion turn;
+			if (r != null && r.Ok)
+			{
+				// Standing as the physics car will: the game's springs read a surface's offset (the ground's, the verges' and tracks' -0.1) as
+				// that much more length, so the car sits lower there; at its rest height over the ground and pitched as at rest.
+				yf += of * r.Sink;
+				yb += ob * r.Sink;
+				float slope = Mathf.Atan2(yf - yb, axle * 2f) * Mathf.Rad2Deg;
+				Quaternion ground = Quaternion.LookRotation(fwd, Vector3.up) * Quaternion.Euler(-slope, 0f, 0f);
+				turn = ground * Quaternion.Euler(-r.PitchDeg, 0f, 0f);
+				at = new Vector3(mid.x, (yf + yb) * 0.5f, mid.z) + ground * new Vector3(0f, r.Height, 0f);
+			}
+			else
+			{
+				float pitch = Mathf.Atan2(yf - yb, axle * 2f) * Mathf.Rad2Deg;
+				turn = Quaternion.LookRotation(fwd, Vector3.up) * Quaternion.Euler(-pitch, 0f, 0f);
+				// The wheels' bottom on the ground under the middle.
+				at = new Vector3(mid.x, (yf + yb) * 0.5f, mid.z) - turn * new Vector3(0f, v.Look.Bottom, 0f);
+			}
 			v.Root.SetPositionAndRotation(at, turn);
 			if (!v.Go.activeSelf)
 			{
@@ -842,9 +1026,20 @@ namespace HalfGripOpenWorld
 		/// <summary>The height of the ground, road or lot under scene point <paramref name="p"/>, looked for down from <paramref name="top"/>.</summary>
 		private bool Ground(Vector3 p, float top, out float y)
 		{
+			return Ground(p, top, out y, out _);
+		}
+
+		/// <summary>As <see cref="Ground(Vector3, float, out float)"/>, with the surface's suspension offset there (its <see cref="HandlingModifier"/>'s, as the game's springs read it; 0 with none).</summary>
+		private bool Ground(Vector3 p, float top, out float y, out float offset)
+		{
+			offset = 0f;
 			if (Physics.Raycast(new Vector3(p.x, top, p.z), Vector3.down, out RaycastHit hit, 24f, groundMask, QueryTriggerInteraction.Ignore))
 			{
 				y = hit.point.y;
+				if (hit.collider != null && hit.collider.TryGetComponent(out HandlingModifier handling))
+				{
+					offset = handling.Resolve(hit.point).suspensionOffset;
+				}
 				return true;
 			}
 			y = 0f;

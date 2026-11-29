@@ -40,6 +40,8 @@ internal static partial class Program
 	{
 		int first = args.Length > 0 ? int.Parse(args[0]) : 1;
 		int seeds = args.Length > 1 ? int.Parse(args[1]) : 32;
+		// The cars at rest on their springs first: no map needed.
+		Rest();
 		var watch = System.Diagnostics.Stopwatch.StartNew();
 		Network.Ensure();
 		Console.WriteLine("layout built in " + watch.ElapsedMilliseconds + " ms");

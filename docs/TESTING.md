@@ -203,3 +203,13 @@ owner has reported on it.
      Kingsbridge's middle and a village church for a few minutes of race, and say if any car disappears or appears from nothing.
    - The log's `traffic's map` line now says how many cars were not kept for want of room at home (about 25) and how many households
      live in car parks' residents' bays (about 190): send `LogOutput.log`.
+76. Parked cars on their springs (`traffic-rework-branch`, not released; alone only). The old traffic's fix (0.32.1) brought over: a
+   parked car is drawn sitting on its springs as the game's suspension has it at rest (not with its wheels hanging at full length), and
+   a physics car put in its place takes the same pose with its springs and wheels at rest.
+   - Look at parked cars close up: the wheels sit in the arches as a stopped physics car's do, the car level on the road, a touch lower on
+     grass, verges and tracks.
+   - Nudge parked cars and cars waiting in a queue so they turn into physics cars: nothing should drop, rise, bounce or have its wheels
+     slide in or out at the swap.
+   - Send `LogOutput.log`: the line `Traffic: the cars at rest on their springs (...)` early in the race gives the numbers (no warning
+     beside it), and with `VerboseLog` `Traffic: body model N stands ... (worked out: ...)` compares the measured height with the
+     worked-out one (on tarmac they should agree to about a hundredth).

@@ -4,7 +4,7 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-11-28 (eighth session that day).
+Last written 2026-11-29.
 
 ## Where things stand
 
@@ -13,7 +13,15 @@ Last written 2026-11-28 (eighth session that day).
   already solved**). `traffic-rework-vanish` holds the last session's tried-and-dropped kerb reroute; what was worth keeping from it is
   now on this branch (the vanish check, the parking count, a car sent on from a full lot keeping its place); the branch can go.
 - Phases 0 to 5 built; phase 6 (rooms) begun (`TrafficState`, done); see the plan's next steps below.
-- **This session: parking that exists** (the owner: the cars vanishing at their stop are fixed by building the parking, not routing round
+- **This session: parked cars on their springs** (the owner: the old traffic branch's suspension fix brought in; a parked car's springs
+  were at full length and a physics car taking its place bounced onto them). Ported from `bea2e17` and `3e48373` (on `main` since
+  0.32.1): `TrafficRest.cs` as it was; in `TrafficCars` the shared `Rest`, `LearnRestFrom` (from the first warm body, once its
+  controller's `Start` has run), `ApplyRest`, `Stand` at the rest height and pitch with the surface's suspension offset (`Ground` reads
+  the `HandlingModifier`); in `TrafficPhysics` `WarmPool` learns it, `PlaceAsDrawn` (all three places a body takes a drawn car's place:
+  moving, on its way, contact) and `TrafficBody.Settle` (springs' `lastLength`, wheels at rest). No deferred settle (`settleLater`) is
+  needed here: the rework only ever uses woken bodies from the pool. The solver's check (from the old `trafficview`) is now the first
+  thing `trafficsim` runs. In game: `docs/TESTING.md` item 76.
+- **Last session: parking that exists** (the owner: the cars vanishing at their stop are fixed by building the parking, not routing round
   it). The world changed (car parks took house plots): everyone in a room needs the same build. In game: `docs/TESTING.md` item 75.
   - **Car parks** (`Town.CarParks`, `LotKind.CarPark`): every town and village, sized to what its high street, offices and church bring
     at once (1.5 a tower, 0.7 a high-street shop, 2 a church, worked out from the plans over 29 seeds; half as many again, 12 at least)
@@ -56,7 +64,7 @@ Last written 2026-11-28 (eighth session that day).
 
 ## Next
 
-1. The owner tests item 75 (parking) and item 74 in game (`docs/TESTING.md`). Unknown: whether the game's controller backs as asked at
+1. The owner tests items 76 (parked cars' springs), 75 (parking) and 74 in game (`docs/TESTING.md`). Unknown: whether the game's controller backs as asked at
    manoeuvring speeds, and the wheelbase used for steering. Watch the frame time when cars plan ways near the player.
 2. After those tests (don't change `TrafficPhysics` under them): **the inputs as bundles**. `TrafficLive` takes every change from outside
    through one queue applied at the start of a step (`Mi.Read`, `TakeBody`, `GiveBody`, `LoseCar`, `Freeze`, `LetGoByBody`,
@@ -89,4 +97,6 @@ Last written 2026-11-28 (eighth session that day).
 - meshcheck: all checks pass. preview: passes (52 car parks, 1,392 bays); farview passes.
 - The stub HalfGripTools: `dotnet build tools/halfgriptools-stub/HalfGripTools.csproj -c Release -p:GameDir=<game> -o <dir>`.
 - Tools look for `../halfgriprefs/game`; with the repo cloned as `HalfGripRefs`, a symlink `halfgriprefs -> HalfGripRefs` does it.
-- In game: nothing of the last five sessions tested.
+- This session: check.sh compiles (the same one warning); trafficsim's rest check passes (24 cases, worst 0.00000). The traffic's
+  simulation wasn't touched, so its day checks weren't rerun.
+- In game: nothing of the last six sessions tested.

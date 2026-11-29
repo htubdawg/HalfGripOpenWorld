@@ -18,6 +18,8 @@
     <Compile Include="PhysicsDay.cs" />
     <Compile Include="StateDay.cs" />
     <Compile Include="ParkingCount.cs" />
+    <Compile Include="Rest.cs" />
+    <Compile Include="../../OpenWorld/src/TrafficRest.cs" />
     <Compile Include="../../OpenWorld/src/TrafficState.cs" />
     <Compile Include="../../OpenWorld/src/TrafficLive.cs" />
     <Compile Include="../../OpenWorld/src/TrafficParking.cs" />

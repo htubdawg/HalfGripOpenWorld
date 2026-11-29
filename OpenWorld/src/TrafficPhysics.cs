@@ -340,7 +340,7 @@ namespace HalfGripOpenWorld
 				}
 				b.LookIndex = look;
 				Vector3 fwd = v.Root.forward;
-				b.Place(RestPlace(v.Root.position, look, 0.15f), v.Root.rotation);
+				PlaceAsDrawn(b, v, 0.15f);
 				b.Begin(this, c, fwd * (float)a.V);
 				LearnStats(b);
 				int n = live.Mi.WayAhead(c, 4.0, b.WayX, b.WayZ, out bool _);
@@ -377,7 +377,7 @@ namespace HalfGripOpenWorld
 				b.Skin.ApplySkin(SkinFor(look, paint));
 			}
 			b.LookIndex = look;
-			b.Place(RestPlace(v.Root.position, look, 0.15f), v.Root.rotation);
+			PlaceAsDrawn(b, v, 0.15f);
 			b.Begin(this, c, new Vector3((float)vx, 0f, (float)vz));
 			b.StartWay(v.LastX, v.LastZ);
 			b.Way = m;
@@ -900,7 +900,7 @@ namespace HalfGripOpenWorld
 				b.Skin.ApplySkin(SkinFor(look, paint));
 			}
 			b.LookIndex = look;
-			b.Place(RestPlace(v.Root.position, look, 0.15f), v.Root.rotation);
+			PlaceAsDrawn(b, v, 0.15f);
 			bool parked = v.LastKind == TrafficLive.Parked;
 			if (stand)
 			{
@@ -979,6 +979,8 @@ namespace HalfGripOpenWorld
 		{
 			if (warming != null)
 			{
+				// Started now (its controller's Start ran as it woke): the rest is worked out from it, once.
+				LearnRestFrom(warming);
 				warming.gameObject.SetActive(false);
 				warming.Rb.isKinematic = false;
 				if (warming.Ec.audioSource != null)
@@ -1162,7 +1164,32 @@ namespace HalfGripOpenWorld
 				r.sum += h;
 				r.n++;
 				restHeight[b.LookIndex] = r;
+				if (r.n == 3)
+				{
+					// The worked-out rest beside what the game's physics did (on tarmac they should agree to a hundredth or so; the verges, the
+					// ground and the tracks sit 0.1 lower).
+					Rest rest = looks[b.LookIndex].Rest;
+					Mod.Info("Traffic: body model " + b.LookIndex + " stands " + (r.sum / r.n).ToString("0.00") + " over the ground on its springs"
+						+ (rest != null && rest.Ok ? " (worked out: " + rest.Height.ToString("0.00") + ")" : " (cars are put down there from now on)"));
+				}
 			}
+		}
+
+		/// <summary>
+		/// Puts body <paramref name="b"/> where drawn car <paramref name="v"/> is. With the rest worked out (<see cref="Rest"/>) the drawn car
+		/// already stands exactly as the physics car does at rest, so the body goes to the same pose with its springs and wheels at rest too:
+		/// nothing drops, bounces or moves. Without it, as before: a little up (<paramref name="drop"/>) or at the learned height.
+		/// </summary>
+		private void PlaceAsDrawn(TrafficBody b, View v, float drop)
+		{
+			Rest r = v.Look.Rest;
+			if (r != null && r.Ok)
+			{
+				b.Place(v.Root.position, v.Root.rotation);
+				b.Settle(r);
+				return;
+			}
+			b.Place(RestPlace(v.Root.position, b.LookIndex, drop), v.Root.rotation);
 		}
 
 		/// <summary>Where to put a body of model <paramref name="look"/> standing in for a drawn car at <paramref name="drawn"/>: over the ground at its rest height once known, else <paramref name="drop"/> up.</summary>
@@ -1305,6 +1332,36 @@ namespace HalfGripOpenWorld
 				Rb.interpolation = RigidbodyInterpolation.None;
 			}
 			ClearTrails();
+		}
+
+		/// <summary>
+		/// The springs and the wheels as at rest (<see cref="TrafficCars.Rest"/>), after <see cref="Place"/>: each of the game's wheels' last
+		/// length (so the damper sees no movement on the first step: a stale length from the pool kicked the body) and each wheel drawn where
+		/// the game draws it at rest (it eases its wheels there a tenth a frame, so from the pool's pose they slid into place). Bodies are only
+		/// used woken (<see cref="TrafficCars.WarmPool"/>), so the controller's wheels are set up.
+		/// </summary>
+		internal void Settle(TrafficCars.Rest rest)
+		{
+			if (Cc == null || rest.Length == null || Cc.wheels == null || Cc.wheels.Length != rest.Length.Length)
+			{
+				return;
+			}
+			for (int i = 0; i < rest.Length.Length; i++)
+			{
+				if (Cc.wheels[i] != null)
+				{
+					Cc.wheels[i].lastLength = rest.Length[i];
+				}
+			}
+			int front = Cc.frontWheels != null ? Cc.frontWheels.Count : 0;
+			for (int i = 0; i < rest.Local.Length; i++)
+			{
+				Transform w = i < front ? Cc.frontWheels[i] : (Cc.backWheels != null && i - front < Cc.backWheels.Count ? Cc.backWheels[i - front] : null);
+				if (w != null)
+				{
+					w.localPosition = rest.Local[i];
+				}
+			}
 		}
 
 		/// <summary>Starts driving car <paramref name="car"/>, moving at <paramref name="velocity"/>.</summary>
