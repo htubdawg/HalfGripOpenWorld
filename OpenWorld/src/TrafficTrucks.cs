@@ -107,8 +107,8 @@ namespace HalfGripOpenWorld
 			}
 			yr = hr ? yr : yf;
 			yf = hf ? yf : yr;
-			float pitch = Mathf.Atan2(yf - yr, TruckBase) * Mathf.Rad2Deg;
-			Quaternion turn = Quaternion.LookRotation(fwd, Vector3.up) * Quaternion.Euler(-pitch, 0f, 0f);
+			// The steer axle a wheelbase ahead of the tandem, "behind" by minus that.
+			Quaternion turn = Quaternion.LookRotation(fwd, Vector3.up) * Quaternion.Euler((float)TruckRig.Tilt(yr, yf, -TruckBase), 0f, 0f);
 			r.Tractor.SetPositionAndRotation(new Vector3(rear.x, yr, rear.z), turn);
 
 			// The trailer from the fifth wheel (its origin coupled at the tractor's kingpin) to the ground under its tandem.
@@ -116,8 +116,7 @@ namespace HalfGripOpenWorld
 			Vector3 back = new Vector3((float)tx, 0f, (float)tz);
 			Vector3 axle = king - back * trail;
 			float ya = Ground(new Vector3(axle.x, 0f, axle.z), top, out float yt) ? yt : yr;
-			float tpitch = Mathf.Atan2(king.y - ya, trail) * Mathf.Rad2Deg;
-			r.Trailer.SetPositionAndRotation(king, Quaternion.LookRotation(back, Vector3.up) * Quaternion.Euler(tpitch, 0f, 0f));
+			r.Trailer.SetPositionAndRotation(king, Quaternion.LookRotation(back, Vector3.up) * Quaternion.Euler((float)TruckRig.Tilt(king.y, ya, trail), 0f, 0f));
 
 			// The front wheels steered toward the way the pose point goes, the wheels turned by the distance driven.
 			float steer = Mathf.Clamp(Mathf.Atan2((float)(dx * hz - dz * hx), (float)(dx * hx + dz * hz)) * Mathf.Rad2Deg, -35f, 35f);

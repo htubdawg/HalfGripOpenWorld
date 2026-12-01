@@ -61,6 +61,20 @@ namespace HalfGripOpenWorld
 			return reset;
 		}
 
+		/// <summary>
+		/// The tilt for Unity's rotation about the body's crosswise axis (Euler x, degrees: positive tips the nose down, the forward axis
+		/// turning toward -y) that puts a point <paramref name="back"/> behind the body's origin at <paramref name="rearY"/> with the origin at
+		/// <paramref name="originY"/>. The trailer: its origin at the kingpin, its tandem on the ground. The tractor: its origin at its tandem,
+		/// its steer axle <paramref name="back"/> = minus the wheelbase ahead. (The first build had the trailer's sign the wrong way round:
+		/// on a grade its tandem floated, by twice the drop over its length. <c>tools/trafficsim</c> checks both.)
+		/// </summary>
+		internal static double Tilt(double originY, double rearY, double back)
+		{
+			// Turned by t about x, a point back along -z goes to y = back sin t: so sin t = (rearY - originY) / back.
+			double s = Math.Max(-1.0, Math.Min(1.0, (rearY - originY) / back));
+			return DetMath.Asin(s) * 180.0 / Math.PI;
+		}
+
 		/// <summary>An axle at (<paramref name="ax"/>, <paramref name="az"/>) drawn after the point (<paramref name="px"/>, <paramref name="pz"/>)
 		/// <paramref name="dist"/> ahead of it, along the line between them: its new place and the way from it to the point (unit).</summary>
 		internal static void Follow(double px, double pz, ref double ax, ref double az, double dist, out double ux, out double uz)

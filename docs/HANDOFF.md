@@ -30,6 +30,10 @@ Last written 2026-12-01 (tractor trailers on the highway: simulation, drawing, p
     for the boxes, `Part` meshes on Default). **Before building anything drawn, copy how the car traffic does it.** Also: a fault drawing
     trucks is logged and leaves the rest of the traffic running; the overlay's traffic line counts the trucks drawn; the log notes the
     first truck drawn.
+  - **Fixed after the owner's second drive (a screenshot in a room): the drawn trailer's tandem floating** feet over the road. Its tilt
+    had the wrong sign: on any grade it tipped nose down instead of up, lifting the tandem by twice the drop over its length. Both tilts
+    are `TruckRig.Tilt` now; trafficsim's `TiltCheck` (in `TruckDay`) puts the trailer's tandem and the tractor's steer axle on the
+    ground on grades against Unity's rotation written out on its own.
   - **Drawn.** `TrafficTrucks` (part of `TrafficCars`): trucks never get the enemy car's copy (they are not in `drawn`, so no physics car
     or contact car code ever takes one); a rig of `TruckMesh`'s tractor, trailer and 18 wheels hangs off the sim's pose point by
     `TruckRig` (the tractrix: drive tandem trailing the pose point, trailer tandem trailing the kingpin), stood on the ground, front

@@ -35,8 +35,32 @@ internal static partial class Program
 		return false;
 	}
 
+	/// <summary>
+	/// The drawn rig's tilts (TruckRig.Tilt) against Unity's rotation, written out on its own: Quaternion.Euler(t, 0, 0) turns forward
+	/// (0, 0, 1) to (0, -sin t, cos t). The trailer's tandem, its kingpin up or down a grade from it, and the tractor's steer axle, up or
+	/// down from its tandem, must land on the ground (the first build's trailer floated on every grade, its tilt's sign reversed).
+	/// </summary>
+	private static void TiltCheck()
+	{
+		double worst = 0.0;
+		foreach (double drop in new[] { -3.0, -1.0, 0.0, 0.7, 2.5 })
+		{
+			// The trailer: origin at the kingpin (y 0), the tandem TrailerBase behind on ground at -drop.
+			double t = TruckRig.Tilt(0.0, -drop, TruckRig.TrailerBase) * Math.PI / 180.0;
+			double y = -(-TruckRig.TrailerBase) * Math.Sin(t);
+			worst = Math.Max(worst, Math.Abs(y - -drop));
+			// The tractor: origin at the tandem (y 0), the steer axle a wheelbase ahead on ground at drop.
+			double wb = TruckModel.TractorWheels[1] * 3.3;
+			double u = TruckRig.Tilt(0.0, drop, -wb) * Math.PI / 180.0;
+			worst = Math.Max(worst, Math.Abs(-wb * Math.Sin(u) - drop));
+		}
+		Console.WriteLine("  trucks' tilts: the trailer's tandem and the tractor's steer axle at most " + worst.ToString("0.0000") + " off the ground on grades");
+		Check(worst < 0.01, "truck tilt", "a drawn truck's wheels off the ground on a grade by " + worst.ToString("0.000"));
+	}
+
 	private static void TruckDay(int seed)
 	{
+		TiltCheck();
 		double start = Schedules.StartOf(StartHourOf(seed));
 		Meso.Ensure();
 		int road = -1;
