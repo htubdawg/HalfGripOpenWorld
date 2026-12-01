@@ -8,7 +8,17 @@ Last written 2026-12-01.
 
 ## Where things stand
 
-- **The highway's Signal Ahead signs** (2026-12-01, `small-polish-branch`, 0.34.0, in-game test item 79). The owner's spec: like
+- **The highway's crests and dips rounded** (2026-12-01, `small-polish-branch`, 0.34.1, in-game test item 80). The owner: numerous spots
+  sharply drop or rise like a ramp; the grades themselves are fine, it is the lack of a transition. Measured: every height step on the
+  trunk (`Hold`, `Dry`'s embankments over water, the ways into the tunnels, the trunk spawn's level stretch) left a plain corner, the
+  grade going 0 to 5% between two samples 8 apart: 17 such corners of 4 to 6%. `Network.Round` now fits the trunk's heights afresh
+  right after its build (least squares on heights plus a stiffness on second differences, a banded solve; the outer 700 of each end
+  and bridge decks held, never under the water floor), before any other road joins it: the grade now changes at most 0.21% a sample,
+  the steepest piece 2.8% (was 5%), heights moved under a unit over most of it; the coastal dip at (7,777, -8,929) filled by up to 5
+  (it went 4.6 under the sea between embankments). The trunk was levelled for a spawn grid nobody used (the spawn moves to the main
+  town's link road, `SpawnOnLink`): it is levelled now only if that road is missing (`LevelGrid`). meshcheck `profile` checks it.
+  Not done: the other road classes have the same kind of corners (lower speeds); `RoundStiffness` (40,000) and `RoundKeepEnds` to tune.
+- **The highway's Signal Ahead signs** (2026-12-01, `small-polish-branch`, 0.34.0 (now 0.34.1), in-game test item 79). The owner's spec: like
   Pennsylvania's active Signal Ahead (photos in the session): a yellow SIGNAL AHEAD diamond on a mast arm, a yellow beacon each side
   flashing in turn **all the time**, a RED panel set into the diamond's top above SIGNAL (the owner corrected the first try, which had it over the diamond) lit (steady) **just before yellow** (we use 3 s, `SignalAhead.Lead`) through the
   amber and red, dark on green; **on the highway only**. `SignalAhead.cs` lays them out (each trunk way into a lit junction, 8 s at the limit

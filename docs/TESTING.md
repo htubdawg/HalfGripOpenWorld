@@ -251,3 +251,12 @@ owner has reported on it.
    - Say if a sign stands in a side road's mouth, on a bridge or under one, in a tree or a house, floats or sinks, or can't be read (the
      legend mirrored, the RED too dim by day or too bright at night).
    - The log says `Traffic lights: ... 18 Signal Ahead signs on the highway (0 ways in with no clear spot)`.
+
+80. The highway's crests and dips rounded (`small-polish-branch`, 0.34.1, not released; the world changed: the trunk's heights, and the
+   roads meeting it with them, so everyone in a room needs this build).
+   - Drive the whole highway at speed both ways. Where it used to tip from level onto a slope (or back) at one point, like a ramp, the
+     slope should now come in and go out over about a hundred metres: no throw at a crest, no slam at a dip. Worst before: by the coast
+     east of the main town (about x 6,900 to 8,300 on the overlay), the lake beyond it (x 9,400 to 10,000), the east tunnel's run-in.
+   - The coast there: the road no longer dips into a cutting below the sea between the stretches on embankment; say if water shows
+     over the road or at the foot of a bank, or the ground pokes through the road's edge anywhere along the highway.
+   - Side roads meeting the highway should still meet it flush (no step at a mouth), the lights and signs standing right.

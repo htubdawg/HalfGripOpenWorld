@@ -12,6 +12,8 @@ using UnityEngine;
 //               later of one class) poking through the other (junctions, crossings), by more than 0.02
 //   3. float:   road centres floating more than 0.5 over the ground
 //   4. grades:  drawn road pieces no steeper than their class's grade allows (Network.Leeway near junctions)
+//   4b. profile: the trunk's grade never changing by more than 0.5% from one piece to the next: every height step left a plain
+//                corner, level to 5% between two samples, and at speed each threw the car up or dropped it like a ramp (Network.Round)
 //   5. bridges: every point of a road surface over a river's water at least 4 above the water
 //   5b. flooded: no road surface under any water surface drawn over it (a river's out to where its surface is drawn, a lake's or
 //                the sea's on its cells and the cells round them)
@@ -104,6 +106,7 @@ internal static class Program
 			("poke", Poke),
 			("float", Float),
 			("grades", Grades),
+			("profile", Profile),
 			("bridges", Bridges),
 			("flooded", Flooded),
 			("water", Water),
@@ -397,6 +400,42 @@ internal static class Program
 			}
 		}
 		Console.WriteLine("grades:  " + bad + " of " + pieces + " drawn road pieces steeper than their class allows, steepest " + worst.ToString("0.00") + " times its limit");
+		return bad == 0;
+	}
+
+	/// <summary>The most the trunk's grade may change from one piece to the next (8 units): Network.Round's vertical curves change
+	/// it 0.2% at most, the old corners up to 6%.</summary>
+	private const double ProfileKink = 0.005;
+
+	private static bool Profile()
+	{
+		int joints = 0, bad = 0;
+		double worst = 0.0, wx = 0.0, wz = 0.0;
+		foreach (Network.Road r in Network.Roads)
+		{
+			if (r.Kind != RoadKind.Trunk)
+			{
+				continue;
+			}
+			for (int i = 1; i + 1 < r.Count; i++)
+			{
+				double g0 = (r.Y[i] - r.Y[i - 1]) / Math.Max(1e-6, r.S[i] - r.S[i - 1]);
+				double g1 = (r.Y[i + 1] - r.Y[i]) / Math.Max(1e-6, r.S[i + 1] - r.S[i]);
+				double d = Math.Abs(g1 - g0);
+				joints++;
+				if (d > worst)
+				{
+					worst = d;
+					wx = r.X[i];
+					wz = r.Z[i];
+				}
+				if (d > ProfileKink)
+				{
+					bad++;
+				}
+			}
+		}
+		Console.WriteLine("profile: " + bad + " of " + joints + " joints along the trunk where its grade changes by over " + (ProfileKink * 100.0).ToString("0.0") + "%, most " + (worst * 100.0).ToString("0.00") + "% at (" + wx.ToString("0") + ", " + wz.ToString("0") + ")  " + (bad == 0 ? "ok" : "FAIL"));
 		return bad == 0;
 	}
 

@@ -29,7 +29,7 @@ floating origin. Current release: see `OpenWorld/mod.json`.
 | `WorldGen.cs`, `Noise.cs`, `Rng.cs`, `Heap.cs` | The land's height function (layers) and the deterministic randomness and ordering under it |
 | `Rivers.cs` | Drainage (priority flood), rivers and lakes, and their cut into the land |
 | `Places.cs` | Settlement scores and placement in tiers; softening the land under places; farmland reach |
-| `Network.cs` | The road hierarchy: routing, sharing, junctions, profiles, bridges, grown streets and tracks, the back roads joined up (links where the way by road is a long detour, through ways from dead ends), drives and their homes, the ground's road beds |
+| `Network.cs` | The road hierarchy: routing, sharing, junctions, profiles, bridges, grown streets and tracks, the back roads joined up (links where the way by road is a long detour, through ways from dead ends), drives and their homes, the ground's road beds; the trunk's profile rounded into vertical curves before anything joins it (`Round`) |
 | `TownPlan.cs` | The towns' streets ring by ring (seafront, old roads, back lanes, ring roads, terrace patches, crescents and closes), streets meeting square, ground kept for the retail park and market place (part of `Network`) |
 | `TrunkLanes.cs` | The trunk's cross-section (a grass median 24 wide, flush, two lanes each way, narrow shoulders) and what is laid in its median, worked out once from the layout (built at the end of `Network.Build`): at each side road the median opening and a left-turn bay for the carriageway turning left there (no shoulder lanes, no median lanes to merge from: the owner, "the median is not meant to be used as a lane"), and K-rail on a few stretches clear of junctions. Paint and rails: `RoadMesh` draws them (`TrunkPaint`, `KRail`), the traffic will drive the bays. No Unity types |
 | `TurnBays.cs` | Left-turn bays off the trunk, at the T's of main roads listed in `Sites` (Kingsbridge's node 6): `Network.Bays` lays each out before the junctions are cut and widens its road by a lane (`Road.Wide`, `Network.WideAt`, `Network.Widened`: the through lanes half a lane out each, a painted median between them that becomes the bay); `RoadMesh` draws and paints it (`WideStrip`, `BayPaint`: yellow lines, the bay's white line, a turn arrow), `TrafficSignals` gives it a flashing yellow arrow, `SignalPoles` hangs the arrow head. No Unity types |
@@ -148,7 +148,8 @@ floating origin. Current release: see `OpenWorld/mod.json`.
   scale, junctions, grades, ground meets roads, repeatability, tile time, the back roads' detours and the farmland's reach to a road)
   and draws a map; look at it after any generator change.
 - `dotnet run -c Release --project tools/meshcheck [-p:GameDir=<game folder>]` runs the world against Unity's types: road surfaces under
-  the terrain (clip), roads poking through the roads drawn over them (poke), roads floating (float), grades, bridges clear of the
+  the terrain (clip), roads poking through the roads drawn over them (poke), roads floating (float), grades, the trunk's grade changing
+  smoothly, no corner like a ramp (profile), bridges clear of the
   water, river water meeting its banks (water), verges meeting the ground, farm track beds, building bases (bases), mesh faces
   (faces), lots, track and path ribbons over the ground (ribbons), sidewalk kerbs, roads under drawn water (flooded), plants in
   the water (plants), ponds, lawns and benches (parks), the events' gates and start boxes (events), paving showing ground or a
