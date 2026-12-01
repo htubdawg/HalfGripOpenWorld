@@ -366,3 +366,12 @@ owner has reported on it.
      sent`, yours `taken`).
    - Drive off and let the other player stay by it: it is handed to them (log `Traffic: truck N handed to ...` on yours, `handed here by`
      on theirs) and drives on from where it was, no jump or drop on either screen.
+
+90. Shooting trucks (`small-polish-branch`, 0.37.2, not released). Get within about 90 m of a truck so it is physics (`trucks n/4`).
+   - Shoot the cab: the engine smokes from the first hits (over the hood, ahead of the windscreen), thicker as you keep on; enough shots
+     wreck it (flames, a blast after 8 s, log `Traffic: truck N wrecked`). It should take about twice what a traffic car takes.
+   - Shoot the trailer: nothing happens to the truck.
+   - Rockets or a barrel's blast near the cab, the ram into the cab, crashing into the cab: each hurts it as it would a car. Crashing into
+     the van: no damage to the truck.
+   - No kill counted for a truck (no heal, ammo, combo or "WRECKED"), as with the traffic's cars.
+   - In a room: the other player shoots the truck you drive: it smokes and wrecks on both screens.

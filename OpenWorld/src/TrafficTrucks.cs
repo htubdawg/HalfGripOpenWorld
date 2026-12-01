@@ -684,8 +684,10 @@ namespace HalfGripOpenWorld
 				return;
 			}
 			byte flags = (byte)((b.Alive ? TrafficRoom.FlagAlive : 0) | (b.Smoking ? TrafficRoom.FlagHurt : 0) | (loose || b.Loose ? TrafficRoom.FlagLoose : 0));
-			outStates.Add(BodyState(car, b.Tractor, b.Health, flags));
-			outStates.Add(BodyState(car, b.Trailer, b.Health, (byte)(flags | TrafficRoom.FlagTrailer)));
+			// Health as a share of the cab's (states carry 0 to 100).
+			float share = 100f * b.Health / Mathf.Max(1f, b.MaxHealth);
+			outStates.Add(BodyState(car, b.Tractor, share, flags));
+			outStates.Add(BodyState(car, b.Trailer, share, (byte)(flags | TrafficRoom.FlagTrailer)));
 		}
 
 		private static TrafficRoom.State BodyState(int car, Rigidbody rb, float health, byte flags)
@@ -923,7 +925,9 @@ namespace HalfGripOpenWorld
 				b.GroundMask = groundMask;
 				b.Tractor = tgo.AddComponent<Rigidbody>();
 				b.Trailer = rgo.AddComponent<Rigidbody>();
-				tgo.AddComponent<TruckPart>().Truck = b;
+				TruckPart cab = tgo.AddComponent<TruckPart>();
+				cab.Truck = b;
+				cab.Tractor = true;
 				rgo.AddComponent<TruckPart>().Truck = b;
 				int n = TruckModel.TractorWheels.Length / 3, m = TruckModel.TrailerWheels.Length / 3;
 				b.TractorWheels = new Transform[n];
@@ -941,6 +945,8 @@ namespace HalfGripOpenWorld
 				}
 				float carMass = tm != null && tm.playerCarController != null && tm.playerCarController.rb != null ? tm.playerCarController.rb.mass : CarKg;
 				b.Setup(carMass / CarKg);
+				CarControllerNew enemyCar = tm != null && tm.enemyCarPrefab != null ? tm.enemyCarPrefab.GetComponentInChildren<CarControllerNew>(true) : null;
+				b.SetHealth(enemyCar != null && enemyCar.carStats != null ? enemyCar.carStats.health : 100f);
 				Effects(b);
 				b.Headlight = TruckLamp(tgo.transform);
 				try
@@ -969,11 +975,16 @@ namespace HalfGripOpenWorld
 			{
 				return;
 			}
-			Vector3 at = new Vector3(0f, 2.6f, 4.2f) * TruckMesh.Scale;
+			// Over the engine: on the hood top (1.86 m up) ahead of the cab.
+			Vector3 at = new Vector3(0f, 1.95f, 4.6f) * TruckMesh.Scale;
 			EnemyCarEffectController fx = ec.effectsController;
 			if (fx != null)
 			{
 				b.Smoke = Copy(fx.smokeEffect, b.Tractor.transform, at);
+				if (b.Smoke != null)
+				{
+					b.SmokeRate = b.Smoke.emission.rateOverTimeMultiplier;
+				}
 				b.Fire = Copy(fx.fireEffect, b.Tractor.transform, at);
 				b.SmallBang = fx.smallExplosionEffect;
 				b.BigBang = fx.bigExplosionEffect;

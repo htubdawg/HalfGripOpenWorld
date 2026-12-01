@@ -51,8 +51,11 @@ namespace HalfGripOpenWorld
 		/// <summary>The hardest the brakes stop (a share of g) and the engine's most (units a second²).</summary>
 		private const float BrakeG = 0.6f;
 		private static readonly float MostAccel = (float)Driver.Accel;
-		/// <summary>Health, and the speed change of a hit (units a second) under which it does nothing.</summary>
-		internal const float FullHealth = 100f, HitFrom = 2.5f * 3.3f;
+		/// <summary>
+		/// The speed change of a hit (units a second) under which it does nothing. Its health is the cab's (the owner: the trailer takes no
+		/// damage, the cab twice a car's health, <see cref="CabHealths"/> of the enemy car's), set as it is made (<see cref="SetHealth"/>).
+		/// </summary>
+		internal const float HitFrom = 2.5f * 3.3f, CabHealths = 2f;
 		/// <summary>
 		/// The gravity a truck feels (units a second²): real gravity at the world's scale (9.81 m/s², 3.3 units a metre), or the scene's if
 		/// that is more. A truck's springs, grip, tipping and bends are worked out at real scale; whatever the scene's gravity leaves short is
@@ -69,7 +72,11 @@ namespace HalfGripOpenWorld
 		internal Transform[] TractorWheels, TrailerWheels;
 		internal bool[] Steers;
 		internal Light Headlight;
-		internal float Health = FullHealth;
+		internal float Health = 200f, MaxHealth = 200f;
+		/// <summary>The enemy car's health (a hit from something with no rule of the game's is reckoned in it).</summary>
+		internal float CarHealth = 100f;
+		/// <summary>The engine smoke's emission as copied (it grows as the cab is hurt).</summary>
+		internal float SmokeRate;
 		internal bool Alive = true;
 		/// <summary>Out of the day (wrecked, torn apart, on its side, stuck): no driver, on its brakes.</summary>
 		internal bool Loose;
@@ -329,7 +336,7 @@ namespace HalfGripOpenWorld
 			{
 				TrafficRoom.State s = Play.Newest;
 				vt = new Vector3(s.Vx, s.Vy, s.Vz);
-				Health = Mathf.Max(1f, Mathf.Min(Health, s.Health));
+				Health = Mathf.Max(1f, Mathf.Min(Health, s.Health * MaxHealth / 100f));
 			}
 			if (PlayTrailer.Count > 0)
 			{
@@ -411,12 +418,12 @@ namespace HalfGripOpenWorld
 				return;
 			}
 			TrafficRoom.State s = Play.Newest;
-			Health = s.Health;
-			if (s.Hurt && !smoking && Alive && Smoke != null)
+			// Its health is sent as a share of the cab's (states carry 0 to 100).
+			Health = s.Health * MaxHealth / 100f;
+			if (s.Hurt && Alive)
 			{
 				smoking = true;
-				ParticleSystem.EmissionModule e = Smoke.emission;
-				e.enabled = true;
+				EngineSmoke();
 			}
 			if (!s.Alive && Alive)
 			{
@@ -711,10 +718,26 @@ namespace HalfGripOpenWorld
 			}
 		}
 
-		/// <summary>A hit on either body: the speed change its impulse gives the whole rig; past <see cref="HitFrom"/> it takes damage.</summary>
-		internal void Hit(Collision c)
+		/// <summary>The cab's health: <see cref="CabHealths"/> times the enemy car's <paramref name="carHealth"/>.</summary>
+		internal void SetHealth(float carHealth)
 		{
-			if (!Alive || c == null)
+			CarHealth = Mathf.Max(1f, carHealth);
+			MaxHealth = Health = CabHealths * CarHealth;
+		}
+
+		/// <summary>
+		/// A hit on the cab (<paramref name="tractor"/>; the trailer takes none, the owner's rule): the speed change its impulse gives the whole
+		/// rig, past <see cref="HitFrom"/> damage reckoned in the enemy car's health (a full hit, about 40 mph's change, takes a car's worth: half
+		/// the cab). Not the player's car: the game's own crash damage counts for it (<see cref="TruckDamage"/>), as on any enemy car.
+		/// </summary>
+		internal void Hit(Collision c, bool tractor)
+		{
+			if (!Alive || c == null || !tractor)
+			{
+				return;
+			}
+			CarControllerNew cc = c.collider != null ? c.collider.GetComponentInParent<CarControllerNew>() : null;
+			if (cc != null && cc.isPlayer)
 			{
 				return;
 			}
@@ -729,8 +752,7 @@ namespace HalfGripOpenWorld
 			{
 				return;
 			}
-			// A full hit (about 40 mph's change) wrecks it.
-			Damage((dv - HitFrom) / (18f * 3.3f - HitFrom) * FullHealth);
+			Damage((dv - HitFrom) / (18f * 3.3f - HitFrom) * CarHealth);
 		}
 
 		internal void Damage(float amount)
@@ -748,15 +770,28 @@ namespace HalfGripOpenWorld
 			Health -= amount;
 			if (Health > 0f)
 			{
-				if (!smoking && Health < FullHealth * 0.6f && Smoke != null)
-				{
-					smoking = true;
-					ParticleSystem.EmissionModule e = Smoke.emission;
-					e.enabled = true;
-				}
+				// The engine smokes from the first hit, as a car does, thicker as the cab is hurt.
+				smoking = true;
+				EngineSmoke();
 				return;
 			}
 			Wreck();
+		}
+
+		/// <summary>The engine's smoke on, from half its copied rate when just hurt to twice it near a wreck.</summary>
+		private void EngineSmoke()
+		{
+			if (Smoke == null)
+			{
+				return;
+			}
+			ParticleSystem.EmissionModule e = Smoke.emission;
+			e.enabled = true;
+			if (SmokeRate > 0f)
+			{
+				float hurt = 1f - Mathf.Clamp01(Health / Mathf.Max(1f, MaxHealth));
+				e.rateOverTimeMultiplier = SmokeRate * (0.5f + 1.5f * hurt);
+			}
 		}
 
 		/// <summary>The trailer torn loose at the pin: out of the day, both halves lying where they end up.</summary>
@@ -829,12 +864,14 @@ namespace HalfGripOpenWorld
 	internal sealed class TruckPart : MonoBehaviour
 	{
 		internal TruckBody Truck;
+		/// <summary>The cab (the only part that takes damage), not the trailer.</summary>
+		internal bool Tractor;
 
 		private void OnCollisionEnter(Collision c)
 		{
 			if (Truck != null && c.rigidbody != Truck.Tractor && c.rigidbody != Truck.Trailer)
 			{
-				Truck.Hit(c);
+				Truck.Hit(c, Tractor);
 			}
 		}
 	}

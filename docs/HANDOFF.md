@@ -4,9 +4,21 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (tractor trailers in a room).
+Last written 2026-12-01 (tractor trailers: gun damage).
 
 ## Where things stand
+
+- **Trucks take the player's weapons** (2026-12-01, `small-polish-branch`, 0.37.2, in-game test item 90). The owner: "obviously we need
+  gun damage. The trailer will take no damage, the cab will have double HP as a regular car. Include the engine smoking from damage too."
+  The game's weapons each look up an `EnemyController` on what they hit (no shared path), so `TruckDamage` patches each: `Gun.HandleEnemyCollision`
+  (bullets), `AreaBlast.Apply` (rockets, barrels), `Ram.OnCollisionEnter` (counted when its `lastHitTime` moves), `CarControllerNew.OnCollisionEnter`
+  (the player's crash damage, `ComputeCrashDamage` by reflection, when its `lastCrashDamageTime` moves; `TruckBody.Hit` now skips the
+  player's car so it isn't counted twice). Only the cab's collider (`TruckPart.Tractor`); the trailer takes nothing, its impulse hits too.
+  Health: `CabHealths` 2 times the enemy car's `carStats.health` (`SetHealth`); other hits reckoned in a car's health. Engine smoke on the
+  hood top from the first hit, its rate from half to twice the copied one as health drops (`EngineSmoke`). In a room a stand-in's hits go
+  to the machine with the bodies as before; health goes in states as a share (states carry 0 to 100). Not the spike (it impales an enemy
+  car by its controller); drawn trucks far off are walls, as drawn cars are. check.sh compiles with no warnings; meshcheck and jview
+  leave `TruckDamage.cs` out (meshcheck builds). Not seen in game.
 
 - **Tractor trailers in a room** (2026-12-01, `small-polish-branch`, 0.37.1, in-game test item 89). The owner: "finish hooking the new
   tractor trailers up to multiplayer". Done as the car stand-ins are (`TrafficStandIns`), in `TrafficTrucks`' room part and `TruckBody`:
