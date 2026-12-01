@@ -1786,11 +1786,15 @@ namespace HalfGripOpenWorld
 			{
 				return false;
 			}
+			// An empty lane out still has to hold the cars going onto it, the first up to its stop line (where it may have to stop): a
+			// lane between two junctions close together holds only a car or two, and the next in would stand in the box. (One too short to
+			// stand on at all is one junction with the next: Through looks past it.)
+			bool roomEmpty = OneBox(c) || Meso.Reach(to) - Lanes.All[to].Hold - entry >= need - Driver.Gap0;
 			if (LaneMicro[to])
 			{
 				if (onLane[to].Count == 0)
 				{
-					return true;
+					return roomEmpty;
 				}
 				int k = onLane[to][0];
 				Agent t = Agents[k];
@@ -1805,7 +1809,7 @@ namespace HalfGripOpenWorld
 			{
 				return along + Gone(vt, along) - Traffic.CarLength - entry >= need;
 			}
-			return true;
+			return roomEmpty;
 		}
 
 		/// <summary>

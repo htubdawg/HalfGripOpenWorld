@@ -4,10 +4,16 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01.
+Last written 2026-12-01 (the micro box fix).
 
 ## Where things stand
 
+- **Fixed: a micro car left standing in a junction's box** (2026-12-01, `small-polish-branch`, 0.36.1). trafficsim's `micro box`
+  at node 433 (-12,661, -7,091), a trunk junction whose stretch of trunk on to the lit node 18 is only 28.6 box to box since the
+  wider shoulder (room for two cars). `Micro.RoomPast` said "room" whenever the lane out was empty, without counting the cars
+  already in the box going onto it: three cars went in behind each other as node 18 went red, the third stood in 433's box. An
+  empty lane out now has to hold the cars going onto it, the first up to its stop line (`roomEmpty`); a lane too short to stand on
+  at all (`OneBox`) is left to `Through` as before (without that, every such pair deadlocked). Not seen in game.
 - **Shoopz, the start** (2026-12-01, `small-polish-branch`, 0.36.0, in-game test item 82). The owner: a garage and parking lot off
   the road at the spawn, the spawn points in its bays, no start lights or grid decals at the spawn (the events keep their lights). Asked
   for a Sheetz parody named Shoopz in Sheetz's red and white with a brick store, nose-in bays, 20 for a full room, a garage at a pump,
@@ -29,9 +35,6 @@ Last written 2026-12-01.
   - The respawn's free-slot search covers the 20 bays; the garage at the pump is a respawn choice like any.
   - meshcheck `spawn` (new) and `garages` (the islands and pylon as obstacles) pass. Seen only in a flat-colour render so far
     (scratch); to tune from the owner's screenshots: sizes, the sign's size, the store's look (plain for now on purpose).
-  - trafficsim (seeds 1 to 4) fails `micro box` at node 433 (-12,661, -7,091): car 3345 standing 1 s in the box on seeds 1 and 4
-    (and seed 1 with every junction micro). The same before Shoopz (93678ab), so it came in earlier, probably with 0.35.1's wider
-    shoulder (trafficsim was not run then). Not fixed yet: look at node 433's connectors 1813/1814 next.
 - **The highway's outer shoulder widened** (0.35.1, item 81): `TrunkLanes.OuterShoulder` 10 (was 4), the trunk 92 across (`TrunkLanes.Half`,
   `Width`, `Shift`: the texture's columns moved by `Shift`). Streets, tracks, paths and drives walked by `Network.Walk` stop short of
   running alongside the trunk (one village street, Carrow's, ran on to its new edge and took its height in steps). Not run since:
