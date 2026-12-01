@@ -420,7 +420,8 @@ namespace HalfGripOpenWorld
 					Lettering.Set(px, n, n, true, x, y, r, g, b);
 				}
 			}
-			foreach ((string text, int top) in new[] { ("SIGNAL", 21), ("AHEAD", 36) })
+			// Lower than centred: the RED panel is set into the top of the diamond above them.
+			foreach ((string text, int top) in new[] { ("SIGNAL", 26), ("AHEAD", 37) })
 			{
 				Lettering.Draw(px, n, n, true, (n - Lettering.Width(text)) / 2, top, text, 1, 12, 12, 12);
 			}
@@ -447,7 +448,7 @@ namespace HalfGripOpenWorld
 		/// <summary>
 		/// One Signal Ahead sign (<see cref="SignalAhead.Warn"/>) in its frame (its foot at 0, the road <paramref name="road"/> over the
 		/// foot): the pole and footing, a mast arm over the lanes, the diamond hung in front of the arm (its face in <paramref name="face"/>,
-		/// its back and edges grey), the RED box over its top corner (the box in <paramref name="b"/>, its face in <paramref name="box"/>),
+		/// its back and edges grey), the RED panel set into the diamond's top above the legend (its face in <paramref name="box"/>, a rim in <paramref name="b"/>),
 		/// a beacon either side at the arm (lenses in <paramref name="beacons"/>: the drivers' left, then right). Returns the pole's top.
 		/// </summary>
 		internal static float Ahead(SignalAhead.Warn w, float road, Builder b, Builder face, Builder box, Builder[] beacons)
@@ -487,13 +488,12 @@ namespace HalfGripOpenWorld
 			// Its brackets to the arm, behind it.
 			b.Box(arm * at + up * mid + f * 0.2f, arm, up, f, 0.12f, half * 0.8f, 0.2f, Colour(Dark));
 
-			// The RED box over the top corner, on a short bracket.
+			// The RED panel in the diamond's top, above SIGNAL: a dark rim proud of the face, the legend's face just in front of it.
 			float bh = (float)SignalAhead.BoxHalfH, bw = (float)SignalAhead.BoxHalfW;
-			Vector3 bc = arm * at + up * (mid + half + 0.25f + bh) + f * 0.35f;
-			b.Box(bc, s, up, f, bw, bh, 0.3f, Colour(Black));
-			b.Box(arm * at + up * (mid + half + 0.12f) + f * 0.3f, s, up, f, 0.12f, 0.15f, 0.12f, Colour(Dark));
-			Vector3 bfc = bc + f * 0.31f;
-			Vector3 bx = right * (bw - 0.12f), by = up * (bh - 0.12f);
+			Vector3 bc = ff + up * (float)SignalAhead.BoxUp + f * 0.04f;
+			b.Box(bc, s, up, f, bw + 0.08f, bh + 0.08f, 0.04f, Colour(Dark));
+			Vector3 bfc = bc + f * 0.05f;
+			Vector3 bx = right * bw, by = up * bh;
 			box.QuadUv(bfc - bx - by, bfc + bx - by, bfc + bx + by, bfc - bx + by, f, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f));
 
 			// A beacon either side at the arm: a yellow one-lens head, its lens and visor toward the drivers.

@@ -49,8 +49,12 @@ namespace HalfGripOpenWorld
 		/// <summary>No road passing over the trunk within this of the sign (it would hide it, or the arm would hit its deck).</summary>
 		private const double OverClear = 60.0;
 
-		/// <summary>The diamond's half diagonal (a 48 in sign, about 1.2 m a side), the beacons' distance out from its middle, the RED box's half width and half height.</summary>
-		internal const double Half = 2.83, BeaconOut = Half + 1.0, BoxHalfW = 1.6, BoxHalfH = 0.7;
+		/// <summary>
+		/// The diamond's half diagonal (a 48 in sign, about 1.2 m a side), the beacons' distance out from its middle; the RED panel set into
+		/// the diamond's top above SIGNAL (the owner, 2026-12-01: "the RED goes inside the diamond"): its middle over the diamond's, its half
+		/// width and half height.
+		/// </summary>
+		internal const double Half = 2.83, BeaconOut = Half + 1.0, BoxUp = 1.15, BoxHalfW = 0.75, BoxHalfH = 0.3;
 
 		/// <summary>The diamond's bottom corner over the road (17 ft, as the lights' heads).</summary>
 		internal const double Clearance = 17.0;

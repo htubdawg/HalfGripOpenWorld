@@ -49,7 +49,7 @@ generated from a fixed seed (the same for every player) the way real country com
   and green boards with the places each way. Each light runs a fixed-time plan from the race clock (the highway's left turns on a
   green arrow, Kingsbridge's bay on a flashing yellow arrow), so everyone in a room sees the same lights. On the highway, about 200 m
   before each set of lights, a SIGNAL AHEAD sign hangs over the lanes with a yellow beacon either side flashing in turn; the red RED
-  over it lights a few seconds before the light ahead turns amber and stays lit until it is green again: pass it lit and you will meet
+  in its top lights a few seconds before the light ahead turns amber and stays lit until it is green again: pass it lit and you will meet
   red.
 - **Far view:** past the loaded ground the whole country is drawn at low detail (its land use, water, woods standing up, the main
   roads), so the mountains, the coast and the towns are seen to the horizon on a clear day; past where it is drawn, the land is

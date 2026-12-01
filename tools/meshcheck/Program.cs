@@ -1108,7 +1108,7 @@ internal static class Program
 		SignalMesh.Ahead(w, 0f, b, face, box, beacons);
 		byte[] faceTex = SignalMesh.AheadFace(), boxTex = SignalMesh.AheadBox(true);
 		const int W = 480, H = 400;
-		double scale = 12.0;
+		double scale = 40.0;
 		byte[] img = new byte[W * H * 3];
 		double[] depth = new double[W * H];
 		for (int k = 0; k < img.Length; k += 3)
@@ -1135,7 +1135,7 @@ internal static class Program
 				for (int k = 0; k < 3; k++)
 				{
 					Vector3 d = p[k] - centre;
-					q[k] = new Vector2((float)(W * 0.5 + Vector3.Dot(d, right) * scale), (float)(H * 0.45 - (p[k].y - SignalAhead.Clearance - SignalAhead.Half) * scale));
+					q[k] = new Vector2((float)(W * 0.5 + Vector3.Dot(d, right) * scale), (float)(H * 0.5 - (p[k].y - SignalAhead.Clearance - SignalAhead.Half) * scale));
 				}
 				float shade = 0.55f + 0.45f * Mathf.Max(0f, Vector3.Dot(part.N[i0], f));
 				int x0 = (int)Math.Max(0, Math.Floor(Math.Min(q[0].x, Math.Min(q[1].x, q[2].x)))), x1 = (int)Math.Min(W - 1, Math.Ceiling(Math.Max(q[0].x, Math.Max(q[1].x, q[2].x))));
