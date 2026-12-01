@@ -374,7 +374,7 @@ owner has reported on it.
    - Rockets or a barrel's blast near the cab, the ram or the spike into the cab, crashing into the cab: each hurts it as it would a car.
      Crashing into the van: no damage to the truck.
    - Shoot a tyre (cab or trailer): a puff and a bang, the wheel gone, that corner sagging (one of a pair of duals: a little), back after
-     6 s; the shot does no damage. Shoot out the steer tyres at speed: it pulls and drags.
+     45 s (a traffic car's shot-out tyre too); the shot does no damage. Shoot out the steer tyres at speed: it pulls and drags.
    - No kill counted for a truck (no heal, ammo, combo or "WRECKED"), as with the traffic's cars.
    - In a room: the other player shoots the truck you drive: it smokes and wrecks on both screens; a tyre they shoot out is gone on both,
      and your truck sags on it.

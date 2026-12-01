@@ -23,7 +23,8 @@ Last written 2026-12-01 (tractor trailers: gun damage).
     hit, thicker as health drops (`EngineSmoke`). Health in states as a share (they carry 0 to 100).
   - Tyres: the game's guns test the enemy cars' tyres first (`CarTireDamage.Seen`); `TruckTyrePatch` tests the trucks' eighteen after it (the
     enemy car's ellipsoid; up to 1.5 units past the hit, as the tyres sit inside the cab's box and under the trailer's), bursts the nearest
-    (`TruckBody.ShootTyre`: the enemy car's puff and sound, the wheel hidden, 6 s as the game's `deadTime`; its contact's spring and grip
+    (`TruckBody.ShootTyre`: the enemy car's puff and sound, the wheel hidden for `TyreDead` 45 s, the traffic cars' `CarTireDamage.deadTime` set the same (the owner: the game's 6 s
+    came back "within seconds", but not forever); its contact's spring and grip
     scaled by the share of its wheels left, so duals keep half) and `TruckShotPatch` stops that shot damaging what is behind. In a room the
     shooter sends it to everybody (`TrafficRoom.Tyre`, Msg 8, reliable) and each machine bursts it on its body or stand-in.
   - check.sh compiles with no warnings; meshcheck and jview leave `TruckDamage.cs` out. Not seen in game.

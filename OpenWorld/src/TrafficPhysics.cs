@@ -1677,8 +1677,17 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		/// <summary>Whether its tyres' time flat has been set (the game adds their component as the body first wakes).</summary>
+		private bool tyresSet;
+
 		private void FixedUpdate()
 		{
+			if (!tyresSet && TryGetComponent(out CarTireDamage tyres))
+			{
+				// A shot-out tyre stays flat as long as a truck's (the game's own 6 s came back too soon: the owner).
+				tyres.deadTime = TruckBody.TyreDead;
+				tyresSet = true;
+			}
 			if (Car < 0 && !Loose)
 			{
 				return;

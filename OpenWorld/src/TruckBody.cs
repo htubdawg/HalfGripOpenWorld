@@ -121,8 +121,11 @@ namespace HalfGripOpenWorld
 		/// <summary>Every truck's bodies in the scene, physics or stand-in (the guns test their tyres).</summary>
 		internal static readonly System.Collections.Generic.List<TruckBody> Live = new System.Collections.Generic.List<TruckBody>();
 
-		/// <summary>A burst tyre comes back after this (seconds), as the enemy car's does.</summary>
-		internal const float TyreDead = 6f;
+		/// <summary>
+		/// A burst tyre comes back after this (seconds; the traffic's cars' too, set in their physics step). The owner: the game's 6 s
+		/// came back "within seconds"; not forever either.
+		/// </summary>
+		internal const float TyreDead = 45f;
 		/// <summary>Each drawn wheel's time left burst (seconds): the tractor's, then the trailer's.</summary>
 		private float[] tractorDead, trailerDead;
 
