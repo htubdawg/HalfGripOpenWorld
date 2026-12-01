@@ -166,6 +166,7 @@ namespace HalfGripOpenWorld
 			root.AddComponent<Sky>().Setup(tm, paved.ToArray(), unpaved.ToArray());
 			// The deer, drawn from the race's seed as the sky is (placed on a worker; seen once they are).
 			root.AddComponent<Deer>().Setup(tm, lit);
+			root.AddComponent<ChristmasTrees>().Setup(lit, assets);
 			// The traffic, from the race's seed too (its plans made on a worker; simulated and drawn once they are).
 			root.AddComponent<TrafficCars>().Setup(tm, lit, assets);
 			// The traffic lights, each on its fixed-time plan from the race clock (laid out on a worker; built once they are).
@@ -499,4 +500,94 @@ namespace HalfGripOpenWorld
 			}
 		}
 	}
+
+	/// <summary>The host's date may arrive after the scene. Build once when it arrives and let the world root carry the trees through origin shifts.</summary>
+	internal sealed class ChristmasTrees : MonoBehaviour
+	{
+		private Shader shader;
+		private WorldAssets assets;
+		private Mesh mesh;
+		private Material bulbs;
+		private bool glowing;
+
+		internal void Setup(Shader lit, WorldAssets owner)
+		{
+			shader = lit;
+			assets = owner;
+		}
+
+		private void Update()
+		{
+			if (mesh == null)
+			{
+				RaceSeason season = Weather.Season;
+				if (season == null || !season.Date.HasValue)
+				{
+					return;
+				}
+				if (!season.Decorations)
+				{
+					enabled = false;
+					return;
+				}
+				try
+				{
+					Build();
+				}
+				catch (Exception e)
+				{
+					enabled = false;
+					Mod.Log.LogWarning("Could not build Christmas trees: " + e);
+					return;
+				}
+			}
+			bool night = WeatherView.Active && (WeatherView.Hour < 7 || WeatherView.Hour >= 17);
+			if (glowing != night && bulbs.HasProperty("_EmissionColor"))
+			{
+				glowing = night;
+				bulbs.SetColor("_EmissionColor", night ? ChristmasMesh.Colours[ChristmasMesh.Lamps] * 3f : Color.black);
+			}
+		}
+
+		private void Build()
+		{
+			ChristmasMesh model = new ChristmasMesh();
+			mesh = new Mesh { name = "OpenWorld Christmas fir" };
+			mesh.SetVertices(model.Vertices);
+			mesh.subMeshCount = model.Faces.Length;
+			Material[] materials = new Material[model.Faces.Length];
+			for (int i = 0; i < materials.Length; i++)
+			{
+				mesh.SetTriangles(model.Faces[i], i);
+				Material m = new Material(shader) { name = "Christmas fir " + i, hideFlags = HideFlags.HideAndDontSave };
+				materials[i] = m;
+				assets.Add(m);
+				if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", ChristmasMesh.Colours[i]);
+				if (m.HasProperty("_Color")) m.SetColor("_Color", ChristmasMesh.Colours[i]);
+			}
+			mesh.RecalculateNormals();
+			mesh.RecalculateBounds();
+			bulbs = materials[ChristmasMesh.Lamps];
+			bulbs.EnableKeyword("_EMISSION");
+			foreach (var site in ChristmasMesh.Sites())
+			{
+				GameObject tree = new GameObject("Christmas tree at " + site.name);
+				tree.transform.SetParent(transform, false);
+				tree.transform.position = Origin.Local(site.x, site.y, site.z);
+				tree.transform.localScale = Vector3.one * site.scale;
+				tree.AddComponent<MeshFilter>().sharedMesh = mesh;
+				tree.AddComponent<MeshRenderer>().sharedMaterials = materials;
+				CapsuleCollider trunk = tree.AddComponent<CapsuleCollider>();
+				trunk.radius = 1.5f;
+				trunk.height = 30;
+				trunk.center = Vector3.up * 14.5f;
+			}
+		}
+
+		private void OnDestroy()
+		{
+			if (mesh != null) Destroy(mesh);
+		}
+	}
+
 }

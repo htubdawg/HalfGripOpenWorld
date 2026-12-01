@@ -120,6 +120,7 @@ internal static class Program
 			("sidewalks", Sidewalks),
 			("plants", Plants),
 			("parks", ParkChecks),
+			("christmas", ChristmasChecks),
 			("circuit", CircuitChecks),
 			("rally", RallyChecks),
 			("climb", ClimbChecks),
@@ -613,6 +614,43 @@ internal static class Program
 		}
 		Console.WriteLine("plants:  " + order.Count + " tiles by water; " + bad + " of " + plants + " trees and grass tufts standing in water, deepest " + worst.ToString("0.00"));
 		return bad == 0;
+	}
+
+	private static bool ChristmasChecks()
+	{
+		ChristmasMesh tree = new ChristmasMesh();
+		int faults = 0, sites = 0;
+		foreach (var triangles in tree.Faces)
+		{
+			if (triangles.Count == 0) faults++;
+			for (int i = 0; i < triangles.Count; i += 3)
+			{
+				Vector3 a = tree.Vertices[triangles[i]], b = tree.Vertices[triangles[i + 1]], c = tree.Vertices[triangles[i + 2]];
+				if (!(Vector3.Cross(b - a, c - a).sqrMagnitude > 0.0001f)) faults++;
+			}
+		}
+		foreach (var site in ChristmasMesh.Sites())
+		{
+			sites++;
+			if (Math.Abs(Mesh(site.x, site.z) - site.y) > 1.0) faults++;
+			if (site.name == Names.Shoopz)
+			{
+				Town.Local(Town.Shoopz, site.x, site.z, out double u, out double v);
+				double radius = 9 * site.scale;
+				if (u - radius <= Town.ShoopzStoreW * 0.5 + 0.6 || u + radius >= Town.Shoopz.W * 0.5 ||
+					v - radius <= Town.ShoopzRowB + Town.ShoopzBayLength ||
+					v + radius >= Town.Shoopz.D) faults++;
+			}
+		}
+		foreach (Parks.Park park in Parks.All)
+		{
+			if (!(park.ChristmasTree is (double x, double z)) || !park.In(x, z) ||
+				!Network.Claims(x, z, -1, 0, 10) || Parks.Pond(x, z, 10, out _) ||
+				Parks.Benches.Exists(b => (x - b.X) * (x - b.X) + (z - b.Z) * (z - b.Z) < 144)) faults++;
+		}
+		int expected = Parks.All.Count + 1 + Town.Lots.FindAll(lot => lot.Kind == LotKind.Market).Count;
+		Console.WriteLine($"christmas: {sites} tree sites, {tree.Vertices.Count / 3} triangles per fir, {faults} faults");
+		return sites == expected && faults == 0;
 	}
 
 	private static bool ParkChecks()

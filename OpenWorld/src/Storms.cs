@@ -19,6 +19,12 @@ namespace HalfGripOpenWorld
 			Date = date?.Date;
 		}
 
+		internal int ClimateMonth => Mode == SeasonMode.Off ? 0 :
+			Mode == SeasonMode.ForceWinter ? 1 : Date?.Month ?? 0;
+
+		internal bool WinterCoat => ClimateMonth == 11 || ClimateMonth == 12 ||
+			(ClimateMonth >= 1 && ClimateMonth <= 3);
+
 		internal bool Decorations => Mode == SeasonMode.ForceDecorations ||
 			(Mode != SeasonMode.Off && Date.HasValue &&
 			(Date.Value.Month == 12 || (Date.Value.Month == 1 && Date.Value.Day <= 6)));
@@ -97,7 +103,24 @@ namespace HalfGripOpenWorld
 		internal readonly double Raininess;
 
 		/// <summary>Height from sea level above which it snows rather than rains (with a band of sleet either side).</summary>
-		internal readonly double SnowLine;
+		internal double SnowLine
+		{
+			get
+			{
+				switch (season?.ClimateMonth ?? 0)
+				{
+					case 11: return 180 + 400 * snowDraw;
+					case 12: return -80 + 420 * snowDraw;
+					case 1: return -140 + 330 * snowDraw;
+					case 2: return -120 + 350 * snowDraw;
+					case 3: return 120 + 400 * snowDraw;
+					default: return 10000; // Above every summit, including while waiting for the host's date.
+				}
+			}
+		}
+
+		private readonly RaceSeason season;
+		private readonly double snowDraw;
 
 		/// <summary>The wind's direction at the start (radians, 0 = towards +x, east) and speed (units a second).</summary>
 		internal readonly double WindAngle;
@@ -105,12 +128,13 @@ namespace HalfGripOpenWorld
 
 		private readonly double windPhase;
 
-		internal Storms(int roomSeed)
+		internal Storms(int roomSeed, RaceSeason season)
 		{
 			salt = Noise.Mix((ulong)(uint)roomSeed ^ 0x5707_3A1D_0E7AUL);
 			Rng rng = new Rng(salt);
 			Raininess = 0.1 + 0.9 * rng.Next();
-			SnowLine = rng.Range(330.0, 480.0);
+			snowDraw = rng.Next();
+			this.season = season;
 			WindAngle = rng.Range(0.0, 2.0 * DetMath.Pi);
 			WindSpeed = rng.Range(4.0, 11.0);
 			windPhase = rng.Range(0.0, 2.0 * DetMath.Pi);

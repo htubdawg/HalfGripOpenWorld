@@ -42,6 +42,7 @@ namespace HalfGripOpenWorld
 			internal int W, H;
 			internal bool[] Mask;
 			internal int Cells;
+			internal (double x, double z)? ChristmasTree;
 			/// <summary>How far its middle is from its edge.</summary>
 			internal double Room;
 			/// <summary>The pond: its middle, radius at the water's edge and level (from sea level); NaN level for none.</summary>
@@ -898,6 +899,46 @@ namespace HalfGripOpenWorld
 					}
 				}
 			}
+			foreach (Park park in All)
+			{
+				park.ChristmasTree = TreeSite(park);
+			}
+		}
+
+		/// <summary>Reserve a lawn near the middle, leaving room for the lowest boughs beside paths, water and benches.</summary>
+		private static (double, double)? TreeSite(Park park)
+		{
+			(double, double)? best = null;
+			double nearest = double.MaxValue;
+			for (int j = 1; j < park.H - 1; j++)
+			{
+				for (int i = 1; i < park.W - 1; i++)
+				{
+					double x = park.Ox + (i + 0.5) * CellSize, z = park.Oz + (j + 0.5) * CellSize;
+					double dx = x - park.X, dz = z - park.Z, distance = dx * dx + dz * dz;
+					if (distance >= nearest || !park.In(x, z) || !Network.Claims(x, z, -1, 0, 11) ||
+						Town.Taken(x, z, 11) || Pond(x, z, 11, out _) || !Fits(x, z, park))
+					{
+						continue;
+					}
+					bool lawn = true;
+					for (int k = 0; k < 8; k++)
+					{
+						double sx = x + 10 * DetMath.Cos(k * DetMath.Pi / 4), sz = z + 10 * DetMath.Sin(k * DetMath.Pi / 4);
+						if (!park.In(sx, sz) || Wet(sx, sz, 1.5))
+						{
+							lawn = false;
+							break;
+						}
+					}
+					if (lawn)
+					{
+						best = (x, z);
+						nearest = distance;
+					}
+				}
+			}
+			return best;
 		}
 
 		private static bool Fits(double x, double z, Park park)
@@ -1030,6 +1071,13 @@ namespace HalfGripOpenWorld
 		/// <summary>The chance of a tree in a pixel of park lawn: in clumps here and there, a lone one now and then; none by a pond.</summary>
 		internal static double TreeChance(double x, double z)
 		{
+			foreach (Park park in All)
+			{
+				if (park.ChristmasTree is (double tx, double tz) && (x - tx) * (x - tx) + (z - tz) * (z - tz) < 17 * 17)
+				{
+					return 0;
+				}
+			}
 			if (Pond(x, z, 8.0, out double _))
 			{
 				return 0.0;

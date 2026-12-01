@@ -4,6 +4,12 @@ The plan for the season, snow lying on the ground and the roads, and Christmas d
 on 2026-12-01 (first implementation on `gpt-christmas-branch`). Branch: `christmas-branch`. The owner's decisions are also in `docs/PLAN.md`'s
 standing decisions.
 
+## On the branch
+
+The race calendar, seasonal snow line, winter deer coat, and decorated trees at Shoopz, in every park and in the market squares are implemented. The bulbs and stars glow from 17:00 until 07:00 on the sky clock. The picture below is a model preview rendered from the game mesh.
+
+![Christmas fir by day and at night](christmas-fir.png)
+
 ## The owner's decisions
 
 - The season comes from the **real calendar**, with **central PA** (State College area) as the climate.

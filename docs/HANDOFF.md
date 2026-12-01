@@ -8,7 +8,7 @@ Last written 2026-12-01 (README tidied, the checklist gone over with the owner).
 
 ## Christmas branch
 
-0.39.0 implements the first step of docs/CHRISTMAS.md. The host keeps its local date at race start and answers a joining player's request with it. Each player applies their own Season setting. The December 1 through January 6 decoration window is inclusive. Check the Season line in the log (item 92). Next is the seasonal snow line and deer coat, then snow cover and decorations.
+0.40.0 on `gpt-christmas-branch` has the seasonal snowfall line, deer coat and decorated firs at Shoopz, in the parks and on the market squares. The shared race date opens decorations December 1 through January 6 inclusive. See checklist items 92–93. Next are lying snow on the roads and ground, road grip, village greens, high-street lamps, and house decorations. The firs use one shared mesh and one shared set of materials, with one trunk collider per tree. The local Season setting affects their presence in rooms.
 
 ## Where things stand
 

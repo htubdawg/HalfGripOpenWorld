@@ -32,8 +32,31 @@ internal static class Program
 				}
 			}
 		}
-		Console.WriteLine("Season dates, local overrides and race-date packets pass");
+		for (int seed = 0; seed < 128; seed++)
+		{
+			RaceSeason guest = new RaceSeason(seed, SeasonMode.Auto, null);
+			Storms storms = new Storms(seed, guest);
+			if (storms.SnowShare(800) != 0) return false;
+			foreach (int month in new[] { 7, 1 })
+			{
+				var season = new RaceSeason(seed, SeasonMode.Auto, new DateTime(2026, month, 1));
+				var local = new Storms(seed, season);
+				if (month == 7 && (local.SnowShare(1000) != 0 || season.WinterCoat)) return false;
+				if (month == 1 && (!season.WinterCoat || local.SnowShare(300) != 1 ||
+					!guest.Accept(season.Packet()) || local.SnowLine != storms.SnowLine)) return false;
+				var forced = new Storms(seed, new RaceSeason(seed, SeasonMode.ForceWinter, season.Date));
+				var off = new Storms(seed, new RaceSeason(seed, SeasonMode.Off, season.Date));
+				if (forced.SnowShare(300) != 1 || off.SnowShare(1000) != 0) return false;
+			}
+		}
+		Console.WriteLine("Season dates, local overrides, seasonal snowfall and race-date packets pass");
 		return true;
+	}
+
+	/// <summary>The six weather frames and timing checks use a reproducible winter race.</summary>
+	private static Storms DecemberStorms(int seed)
+	{
+		return new Storms(seed, new RaceSeason(seed, SeasonMode.Auto, new DateTime(2026, 12, 1)));
 	}
 
 	private static int Main(string[] args)
@@ -48,7 +71,7 @@ internal static class Program
 		int dryRaces = 0;
 		for (int s = 1; s <= 20; s++)
 		{
-			Storms storms = new Storms(s * 7919);
+			Storms storms = DecemberStorms(s * 7919);
 			double sum = 0.0, min = 1.0, max = 0.0, over = 0.0, wet = 0.0;
 			int frames = 0;
 			for (double t = 0.0; t <= 7200.0; t += 600.0)
@@ -97,7 +120,7 @@ internal static class Program
 		}
 
 		// The same seed, position and time give the same weather (every player in a room has to agree).
-		Storms a = new Storms(seed), b = new Storms(seed);
+		Storms a = DecemberStorms(seed), b = DecemberStorms(seed);
 		for (int n = 0; n < 2000; n++)
 		{
 			double x = (n * 7919 % 32000) - 16000.0, z = (n * 104729 % 32000) - 16000.0, t = n * 3.7;
@@ -135,7 +158,7 @@ internal static class Program
 
 		// The painted sky's storm field: the same weather as At at every sample (for ground at sea level), and its cost on a worker.
 		{
-			Storms st = new Storms(seed);
+			Storms st = DecemberStorms(seed);
 			double worst = 0.0, fillMs = 0.0;
 			int fields = 0;
 			for (double t = 600.0; t <= 7200.0; t += 1300.0)
@@ -159,7 +182,7 @@ internal static class Program
 			ok &= same;
 		}
 
-		Draw(output, new Storms(seed), apart);
+		Draw(output, DecemberStorms(seed), apart);
 		Console.WriteLine("wrote " + output + " (room seed " + seed + ", six times " + (apart / 60.0).ToString("0") + " minutes apart from the start)");
 		return ok ? 0 : 1;
 	}

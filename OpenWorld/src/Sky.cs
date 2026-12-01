@@ -147,7 +147,7 @@ namespace HalfGripOpenWorld
 			tm = track;
 			paved = pavedMaterials;
 			unpaved = unpavedMaterials;
-			storms = new Storms(Weather.Seed);
+			storms = new Storms(Weather.Seed, Weather.Season);
 			startHour = (float)StartHourOf(Weather.Seed);
 			ulong h = Noise.Mix((ulong)(uint)Weather.Seed ^ 0x0E7A_7140UL);
 			// Some days are clearer than others: the haziest see two thirds as far as the clearest.

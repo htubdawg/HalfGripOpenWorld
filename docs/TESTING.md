@@ -22,3 +22,7 @@ owner has reported on it.
    - A scrape that only dents the rail stays a dent on that machine only (expected).
    - A traffic car (a physics car near a player) breaking a panel: broken for everyone too.
 92. Season calendar (0.39.0). Start a solo race on December 1 with Season set to Auto. Check the Season line in LogOutput.log for the date and decorations on. Start another race with Off and check for decorations off. In a room, join from a machine whose local date differs from the host’s. Both logs should show the host’s race-start date, including for a late join after midnight. A joiner using ForceDecorations should see decorations on in their log even when the host uses Off.
+93. Seasonal snowfall, deer coats and Christmas firs (0.40.0).
+   - With Auto on December 1, look to the right of the store from the Shoopz spawn bays. Drive past the decorated fir and check the front row of bays and store entrance stay clear. Check the larger tree at the main market and the trees on the park lawns.
+   - Cross 17:00 and 07:00 with the weather skip. The warm bulbs and star should light at dusk and go out in the morning. Drive far enough to shift the origin, then return and check the trunk still collides where the tree is drawn.
+   - Start a race with Off, then another with ForceDecorations. Check the trees disappear and return. In a room, check once the guest has the host's date. With ForceWinter, look for snow showers and winter deer coats. With Off, check high-ground showers fall as rain.

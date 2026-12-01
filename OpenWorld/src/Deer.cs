@@ -337,6 +337,8 @@ namespace HalfGripOpenWorld
 
 		private TrackManager tm;
 		private Material material;
+		private Texture2D paintedCoat, fallbackCoat;
+		private bool winterCoat;
 		private Mesh mesh, buckMesh;
 		private Material antlerMaterial;
 		private Material[] doeMaterials, buckMaterials;
@@ -469,28 +471,12 @@ namespace HalfGripOpenWorld
 				extend = DeerMesh.Pose("extend");
 				gather = DeerMesh.Pose("gather");
 				flag = DeerMesh.Pose("flag");
-				// Winter coat on a cold day (the race's snow line low), the summer coat otherwise: the painted coat is a summer one, so on
-				// a cold day it is tinted toward the winter coat's grey-brown.
-				bool winter = new Storms(seed).SnowLine < 390.0;
 				material = new Material(lit) { name = "OpenWorld Deer", hideFlags = HideFlags.HideAndDontSave };
-				Texture2D painted = DeerMesh.Painted();
-				Texture2D coat = painted ?? DeerMesh.Palette(winter);
-				mesh = DeerMesh.Get(painted != null);
+				paintedCoat = DeerMesh.Painted();
+				ApplyCoat(Weather.Season?.WinterCoat == true);
+				mesh = DeerMesh.Get(paintedCoat != null);
 				Texture2D paintedAntlers = DeerMesh.PaintedAntlers();
 				buckMesh = DeerMesh.Buck(paintedAntlers != null);
-				Color tint = painted != null && winter ? new Color(0.84f, 0.88f, 0.93f) : Color.white;
-				if (material.HasProperty("_BaseMap"))
-				{
-					material.SetTexture("_BaseMap", coat);
-				}
-				if (material.HasProperty("_MainTex"))
-				{
-					material.SetTexture("_MainTex", coat);
-				}
-				if (material.HasProperty("_BaseColor"))
-				{
-					material.SetColor("_BaseColor", tint);
-				}
 				if (material.HasProperty("_Smoothness"))
 				{
 					material.SetFloat("_Smoothness", 0.15f);
@@ -526,6 +512,20 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		/// <summary>Also called when the host's date arrives after the meshes. All drawn deer share the coat.</summary>
+		private void ApplyCoat(bool winter)
+		{
+			winterCoat = winter;
+			if (fallbackCoat != null) Destroy(fallbackCoat);
+			fallbackCoat = paintedCoat == null ? DeerMesh.Palette(winter) : null;
+			Texture2D coat = paintedCoat ?? fallbackCoat;
+			if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", coat);
+			if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", coat);
+			Color tint = winter && paintedCoat != null ? new Color(0.84f, 0.88f, 0.93f) : Color.white;
+			if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", tint);
+			if (material.HasProperty("_Color")) material.SetColor("_Color", tint);
+		}
+
 		/// <summary>Timed for the frame timings (ShowCoords).</summary>
 		private void Update()
 		{
@@ -546,6 +546,9 @@ namespace HalfGripOpenWorld
 			{
 				return;
 			}
+			bool winter = Weather.Season?.WinterCoat == true;
+			if (winter != winterCoat) ApplyCoat(winter);
+
 			if (herds == null)
 			{
 				if (building == null || !building.IsCompleted)
