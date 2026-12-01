@@ -393,7 +393,7 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>The Signal Ahead diamond's texture's side and the RED panel's texture (pixels).</summary>
-		internal const int AheadFaceSize = 64, AheadBoxW = 44, AheadBoxH = 18;
+		internal const int AheadFaceSize = 72, AheadBoxW = 44, AheadBoxH = 18;
 
 		/// <summary>
 		/// The SIGNAL AHEAD diamond's face (RGBA, rows from the bottom as Unity's): a yellow diamond with a black border inset from its
@@ -421,8 +421,8 @@ namespace HalfGripOpenWorld
 				}
 			}
 			// Lower than centred: the RED panel is set into the top of the diamond above them.
-			Legend(px, n, n, "SIGNAL", 27, 1, 1, 12, 12, 12);
-			Legend(px, n, n, "AHEAD", 38, 1, 1, 12, 12, 12);
+			Legend(px, n, n, "SIGNAL", 31, 1, 1, 12, 12, 12);
+			Legend(px, n, n, "AHEAD", 42, 1, 1, 12, 12, 12);
 			return px;
 		}
 
@@ -519,13 +519,14 @@ namespace HalfGripOpenWorld
 			Vector3 bx = right * bw, by = up * bh;
 			box.QuadUv(bfc - bx - by, bfc + bx - by, bfc + bx + by, bfc - bx + by, f, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f));
 
-			// A beacon either side at the arm: a yellow one-lens head, its lens and visor toward the drivers.
+			// A beacon either side at the arm: a yellow one-lens head, its lens and visor toward the drivers, its back clear in front of the arm (the owner: it clipped it).
 			for (int k = 0; k < 2; k++)
 			{
 				float sideOut = (k == 0 ? -1f : 1f) * (float)SignalAhead.BeaconOut;
-				Vector3 hc = arm * at + right * sideOut + up * mid + f * 0.25f;
+				Vector3 hc = arm * at + right * sideOut + up * mid + f * 0.62f;
 				b.Box(hc, s, up, f, 0.55f, 0.6f, 0.4f, Colour(Yellow));
 				b.Box(hc - f * 0.1f, s, up, f, 0.75f, 0.8f, 0.04f, Colour(Black));
+				b.Box(hc - f * 0.42f, s, up, f, 0.12f, 0.12f, 0.2f, Colour(Dark));
 				Vector3 lens = hc + f * 0.41f;
 				beacons[k].Disc(lens, f, 0.42f, 12, Vector2.zero);
 				b.Box(lens + f * 0.3f + up * 0.47f, s, up, f, 0.5f, 0.03f, 0.3f, Colour(Yellow));
