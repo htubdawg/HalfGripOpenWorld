@@ -297,3 +297,13 @@ owner has reported on it.
    - Cross at a junction's opening (the paved gap in the median): that is tarmac, as before.
    - (0.36.1, traffic: no car left standing in the middle of a junction when the short stretch beyond it is full. Nothing to look for
      unless you see one.)
+
+84. Deer on the highway (`small-polish-branch`, 0.36.3, not released; the deer changed for everyone in a room, the ground and roads
+   did not). Groups now live at crossings of the highway as on the lanes (3 to 6 a race of 160), crossing it at a trot or galloping.
+   - With `ShowCoords`, the deer line names the nearest group's crossing; drive the highway until one is near (or wait by one at dawn
+     or dusk, when they move most). They should walk out of the woods, trot over all four lanes and the median and go on.
+   - Where a guard rail runs along the verge, or the median has K-rail, they bound over it: in the air, legs stretched, the hooves
+     well over the rail, down on the far side. Nowhere else near a rail.
+   - Startle a group by the highway: some flee over it in front of the car, as on the lanes.
+   - Hit one on the highway: the body flies and slides, and stops against a guard rail or K-rail rather than through it.
+   - (Groups on secondary roads now cross them too: they never could before, their crossing's verge was kept off the road.)

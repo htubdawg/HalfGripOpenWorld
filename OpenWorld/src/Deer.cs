@@ -621,7 +621,7 @@ namespace HalfGripOpenWorld
 					double sx, sz;
 					if (kills.Dead.TryGetValue(DeerKills.Key(g, m), out DeerKills.Body body))
 					{
-						DeerKills.Pose bp = body.At(t, Herds.Ground, Gravity);
+						DeerKills.Pose bp = body.At(t, Herds.Ground, Gravity, DeerHops.Nearest);
 						sx = bp.X;
 						sz = bp.Z;
 					}
@@ -661,7 +661,7 @@ namespace HalfGripOpenWorld
 				Herds.Group group = herds.Groups[g];
 				if (kills.Dead.TryGetValue(key, out DeerKills.Body body))
 				{
-					DrawBody(v, group.Members[m], body.At(t, Herds.Ground, Gravity), dt);
+					DrawBody(v, group.Members[m], body.At(t, Herds.Ground, Gravity, DeerHops.Nearest), dt);
 				}
 				else
 				{
@@ -775,6 +775,18 @@ namespace HalfGripOpenWorld
 						break;
 					}
 			}
+			// Over a rail on the highway (DeerHops): in the air, stretched out, more the higher it is.
+			float lift = (float)DeerHops.Lift(s.X, s.Z);
+			if (lift > 0f)
+			{
+				float k = Mathf.Clamp01(lift / (float)DeerHops.Height * 1.6f);
+				Quaternion[] stretched = DeerMesh.Poses[extend];
+				for (int i = 0; i < bones; i++)
+				{
+					target[i] = Quaternion.Slerp(target[i], stretched[i], k);
+				}
+				bob = 0f;
+			}
 			if (s.Flag)
 			{
 				// Alarmed: the tail up, a white flag.
@@ -808,7 +820,7 @@ namespace HalfGripOpenWorld
 			}
 			v.Bones[0].localPosition = DeerMesh.Offsets[0] + new Vector3(0f, bob, 0f);
 
-			Vector3 at = Origin.ToLocal(new Vector3((float)s.X, v.Y, (float)s.Z));
+			Vector3 at = Origin.ToLocal(new Vector3((float)s.X, v.Y + lift, (float)s.Z));
 			v.Root.SetPositionAndRotation(at, Quaternion.Euler(v.Pitch, v.Yaw, 0f));
 			float size = (float)member.Scale;
 			v.Root.localScale = new Vector3(size, size, size);

@@ -4312,18 +4312,23 @@ internal static class Program
 			Lines.Project(road.X, road.Z, site.I, site.X, site.Z, out double _, out double d);
 			notOnRoad += d > 0.5 || road.Kind > RoadKind.Lane ? 1 : 0;
 		}
-		Console.WriteLine("         " + DeerSites.All.Count + " places a group could live, " + notOnRoad + " whose crossing is not on a lane or secondary road");
+		Console.WriteLine("         " + DeerSites.All.Count + " places a group could live, " + notOnRoad + " whose crossing is not on a lane, a secondary road or the highway");
 		ok &= notOnRoad == 0 && DeerSites.All.Count > 200;
 
 		var legs = new List<(double x, double z)>();
 		for (int seed = 1; seed <= 3; seed++)
 		{
 			Herds herds = new Herds(seed, Sky0(seed), 2400.0);
-			int spotsBad = 0, legsBad = 0, deep = 0, paved = 0, samples = 0, railed = 0;
+			int spotsBad = 0, legsBad = 0, deep = 0, paved = 0, samples = 0, railed = 0, hops = 0, onTrunk = 0, trunkCross = 0;
 			double nearestRail = 200.0;
 			double worstDeep = -100.0, worstOff = 0.0, sumOff = 0.0;
 			foreach (Herds.Group g in herds.Groups)
 			{
+				if (Network.Roads[g.Site.Road].Kind == RoadKind.Trunk)
+				{
+					onTrunk++;
+					trunkCross += g.Crosses ? 1 : 0;
+				}
 				foreach (Herds.Spot s in g.Spots)
 				{
 					if (DeerDepth(s.X, s.Z) > Herds.Belly - 0.5 || OnAnyPaving(s.X, s.Z, out RoadKind _))
@@ -4380,13 +4385,11 @@ internal static class Program
 						{
 							deep++;
 						}
-						double rail = RailNear(s.X, s.Z);
-						nearestRail = Math.Min(nearestRail, rail);
-						if (rail < RailKeep)
+						if (!RailOk(g, s.X, s.Z, ref hops, ref nearestRail))
 						{
 							if (railed == 0)
 							{
-								Console.WriteLine("  seed " + seed + " group " + g.Index + " deer " + d + ": " + rail.ToString("0.0") + " from a highway rail at (" + s.X.ToString("0") + ", " + s.Z.ToString("0") + "), t " + t.ToString("0"));
+								Console.WriteLine("  seed " + seed + " group " + g.Index + " deer " + d + ": " + DeerHops.Nearest(s.X, s.Z).ToString("0.0") + " from a highway rail away from its crossing or not over it at (" + s.X.ToString("0") + ", " + s.Z.ToString("0") + "), t " + t.ToString("0"));
 							}
 							railed++;
 						}
@@ -4410,8 +4413,10 @@ internal static class Program
 				}
 			}
 			Console.WriteLine("         race seed " + seed + ": " + herds.Groups.Length + " groups, " + herds.DeerCount + " deer; " + spotsBad + " spots and " + legsBad + " legs wet, on a road or over a drop; "
-				+ samples + " deer positions: " + deep + " deep in water (deepest " + Math.Max(0.0, worstDeep).ToString("0.0") + "), " + paved + " on paving away from a crossing, " + railed + " within " + RailKeep.ToString("0") + " of a highway rail (nearest " + nearestRail.ToString("0") + "); the ground deer stand on off the drawn ground by "
+				+ samples + " deer positions: " + deep + " deep in water (deepest " + Math.Max(0.0, worstDeep).ToString("0.0") + "), " + paved + " on paving away from a crossing, " + railed + " near a highway rail but not bounding it at their crossing (" + hops + " over one); the ground deer stand on off the drawn ground by "
 				+ (sumOff / Math.Max(1, samples)).ToString("0.00") + " on average, " + worstOff.ToString("0.00") + " at worst");
+			Console.WriteLine("         race seed " + seed + ": " + onTrunk + " groups at a highway crossing, " + trunkCross + " of them with spots both sides");
+			ok &= onTrunk > 0 && trunkCross > 0;
 			ok &= spotsBad == 0 && legsBad == 0 && deep == 0 && paved == 0 && railed == 0 && worstOff < 1e-3 && herds.Groups.Length >= 100;
 		}
 		ok &= DeadDeerChecks();
@@ -4419,18 +4424,9 @@ internal static class Program
 		return ok;
 	}
 
-	/// <summary>
-	/// The highway's rails as segments for the deer's checks (the owner, 2026-12-01: can deer jump the new guard rails and K-rails?): every
-	/// guard-rail panel's beam and both K-rails' lines, in a grid of 200, so <see cref="RailNear"/> answers how far a deer is from any.
-	/// </summary>
-	private static Dictionary<long, List<(double ax, double az, double bx, double bz)>> railCells;
-
-	private static void RailCellsEnsure()
+	/// <summary>The guard rail laid out (after the lights' poles and the Signal Ahead signs it keeps clear of), for the deer's checks.</summary>
+	private static void RailsLaid()
 	{
-		if (railCells != null)
-		{
-			return;
-		}
 		if (SignalPoles.All.Count == 0)
 		{
 			SignalPoles.Build();
@@ -4440,81 +4436,37 @@ internal static class Program
 		{
 			GuardRails.Build();
 		}
-		railCells = new Dictionary<long, List<(double, double, double, double)>>();
-		foreach (GuardRails.Piece p in GuardRails.Pieces)
-		{
-			RailAdd(p.Ax, p.Az, p.Bx, p.Bz);
-		}
-		foreach (TrunkLanes.Rail r in TrunkLanes.Rails)
-		{
-			Network.Road road = Network.Roads[r.Road];
-			for (int side = -1; side <= 1; side += 2)
-			{
-				double beyond = RoadMesh.KRailMid - TrunkLanes.Half;
-				Network.Edge(road, r.S0, side, beyond, out double lx, out double lz, out double _);
-				for (double s = r.S0 + 4.0; ; s += 4.0)
-				{
-					double at = Math.Min(s, r.S1);
-					Network.Edge(road, at, side, beyond, out double x, out double z, out double _);
-					RailAdd(lx, lz, x, z);
-					lx = x;
-					lz = z;
-					if (at >= r.S1)
-					{
-						break;
-					}
-				}
-			}
-		}
 	}
 
-	private static long RailKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
-
-	private static void RailAdd(double ax, double az, double bx, double bz)
+	/// <summary>
+	/// A deer near a highway rail (the owner, 2026-12-01: deer on the highway, bounding its rails): fine only at its own crossing of the
+	/// trunk (within 15 along of it) and in the air there, its hooves (<see cref="DeerHops.Lift"/>) over the rail's top wherever its
+	/// middle is within a unit of the rail's line. Counts the bad ones and the bounds.
+	/// </summary>
+	private static bool RailOk(Herds.Group g, double x, double z, ref int hops, ref double nearest)
 	{
-		int x0 = (int)Math.Floor(Math.Min(ax, bx) / 200.0), x1 = (int)Math.Floor(Math.Max(ax, bx) / 200.0);
-		int z0 = (int)Math.Floor(Math.Min(az, bz) / 200.0), z1 = (int)Math.Floor(Math.Max(az, bz) / 200.0);
-		for (int cx = x0; cx <= x1; cx++)
+		double d = DeerHops.Nearest(x, z);
+		nearest = Math.Min(nearest, d);
+		if (d >= RailKeep)
 		{
-			for (int cz = z0; cz <= z1; cz++)
-			{
-				if (!railCells.TryGetValue(RailKey(cx, cz), out var list))
-				{
-					railCells[RailKey(cx, cz)] = list = new List<(double, double, double, double)>();
-				}
-				list.Add((ax, az, bx, bz));
-			}
+			return true;
 		}
-	}
-
-	/// <summary>How far (x, z) is from the nearest guard rail or K-rail, up to 200.</summary>
-	private static double RailNear(double x, double z)
-	{
-		RailCellsEnsure();
-		double best = 200.0;
-		int cx0 = (int)Math.Floor(x / 200.0), cz0 = (int)Math.Floor(z / 200.0);
-		for (int cx = cx0 - 1; cx <= cx0 + 1; cx++)
+		bool trunk = Network.Roads[g.Site.Road].Kind == RoadKind.Trunk;
+		double along = (x - g.Site.X) * g.Tx + (z - g.Site.Z) * g.Tz;
+		if (!trunk || Math.Abs(along) > 15.0)
 		{
-			for (int cz = cz0 - 1; cz <= cz0 + 1; cz++)
-			{
-				if (!railCells.TryGetValue(RailKey(cx, cz), out var list))
-				{
-					continue;
-				}
-				foreach (var g in list)
-				{
-					double dx = g.bx - g.ax, dz = g.bz - g.az, l2 = dx * dx + dz * dz;
-					double f = l2 > 1e-9 ? Math.Max(0.0, Math.Min(1.0, ((x - g.ax) * dx + (z - g.az) * dz) / l2)) : 0.0;
-					double ex = g.ax + dx * f - x, ez = g.az + dz * f - z;
-					best = Math.Min(best, Math.Sqrt(ex * ex + ez * ez));
-				}
-			}
+			return false;
 		}
-		return best;
+		if (d < 1.0)
+		{
+			hops++;
+			return DeerHops.Lift(x, z) > DeerKills.RailTop + 0.5;
+		}
+		return true;
 	}
 
 	/// <summary>A deer (its body about 6 long, so 3 either way of its middle) this close to a rail would be in it or over it.</summary>
-	private const double RailKeep = 4.0;
+	private const double RailKeep = DeerHops.Reach + 1.0;
 
 	/// <summary>
 	/// The deer's reactions (Reactions.cs): for one race, every group alerted and then fleeing (each way in turn) from a car on its road
@@ -4528,7 +4480,7 @@ internal static class Program
 		Herds herds = new Herds(1, Sky0(1), 2400.0);
 		var mv = new Herds.Move();
 		var spare = new Herds.Move();
-		int plays = 0, deep = 0, paved = 0, jumps = 0, samples = 0, across = 0, notCalm = 0, dartNever = 0, dartWrong = 0, railed = 0;
+		int plays = 0, deep = 0, paved = 0, jumps = 0, samples = 0, across = 0, notCalm = 0, dartNever = 0, dartWrong = 0, railed = 0, hops = 0;
 		double nearestRail = 200.0;
 		var darts = new List<double>();
 		double worstJump = 0.0, longest = 0.0;
@@ -4614,13 +4566,11 @@ internal static class Program
 						{
 							deep++;
 						}
-						double rail = RailNear(s.X, s.Z);
-						nearestRail = Math.Min(nearestRail, rail);
-						if (rail < RailKeep)
+						if (!RailOk(g, s.X, s.Z, ref hops, ref nearestRail))
 						{
 							if (railed < 3)
 							{
-								Console.WriteLine("  group " + g.Index + " deer " + d + " (" + way + "): " + rail.ToString("0.0") + " from a highway rail at (" + s.X.ToString("0") + ", " + s.Z.ToString("0") + "), t " + t.ToString("0.0"));
+								Console.WriteLine("  group " + g.Index + " deer " + d + " (" + way + "): " + DeerHops.Nearest(s.X, s.Z).ToString("0.0") + " from a highway rail away from its crossing or not over it at (" + s.X.ToString("0") + ", " + s.Z.ToString("0") + "), t " + t.ToString("0.0"));
 							}
 							railed++;
 						}
@@ -4658,7 +4608,7 @@ internal static class Program
 			}
 		}
 		Console.WriteLine("         reactions: " + plays + " flees played (" + samples + " deer positions; the longest run " + longest.ToString("0.0") + " s); " + deep + " deep in water, " + paved
-			+ " on paving away from a crossing, " + railed + " within " + RailKeep.ToString("0") + " of a highway rail (nearest " + nearestRail.ToString("0") + "), " + jumps + " jumps (worst " + worstJump.ToString("0.0") + "), " + notCalm + " not calm from the refuge after; " + across + " groups darted across");
+			+ " on paving away from a crossing, " + railed + " near a highway rail but not bounding it at their crossing (" + hops + " over one), " + jumps + " jumps (worst " + worstJump.ToString("0.0") + "), " + notCalm + " not calm from the refuge after; " + across + " groups darted across");
 		darts.Sort();
 		Console.WriteLine("         darts timed: " + darts.Count + " first deer on the road when worked out (" + (darts.Count > 0 ? "in " + darts[0].ToString("0.0") + " to " + darts[darts.Count - 1].ToString("0.0")
 			+ " s, half within " + darts[darts.Count / 2].ToString("0.0") + " s" : "none") + "), " + dartWrong + " not there then, " + dartNever + " never on it");
@@ -4680,8 +4630,8 @@ internal static class Program
 		var mv = new Herds.Move();
 		var spare = new Herds.Move();
 		int bodies = 0, under = 0, restless = 0, offGround = 0, differ = 0;
-		int deadRailed = 0;
-		double deadNearestRail = 200.0;
+		int deadRailed = 0, trunkThrows = 0, stopped = 0;
+		RailsLaid();
 		double worstUnder = 0.0, worstOff = 0.0, worstDiffer = 0.0, longest = 0.0;
 		foreach (Herds.Group g in herds.Groups)
 		{
@@ -4691,13 +4641,30 @@ internal static class Program
 				double size = g.Members[d].Scale;
 				double u = Herds.Unit(7UL, (ulong)g.Index, (ulong)d, 1UL), w = Herds.Unit(7UL, (ulong)g.Index, (ulong)d, 2UL);
 				double speed = 5.0 + 78.0 * u, a = w * 2.0 * Math.PI;
-				for (int how = 0; how < 2; how++)
+				// At a highway crossing, the first deer also hit on the crossing (a third of the way over and in the middle) and thrown at
+				// the verges, square and slanting, at 150 on the speedometer: none may go through a rail.
+				bool trunk = d == 0 && Network.Roads[g.Site.Road].Kind == RoadKind.Trunk;
+				for (int how = 0; how < (trunk ? 10 : 2); how++)
 				{
+					double kx = s.X, kz = s.Z, ks = speed, ka = a;
+					if (how >= 2)
+					{
+						int side = how % 2 == 0 ? 1 : -1;
+						double slant = ((how - 2) / 2 % 2 == 0 ? 0.0 : 0.6) * side;
+						double from = (how - 2) / 4 == 0 ? 0.0 : -side * g.Site.Half / 3.0;
+						kx = g.Site.X + g.Site.Nx * from;
+						kz = g.Site.Z + g.Site.Nz * from;
+						ks = 70.0;
+						double nx = g.Site.Nx * side, nz = g.Site.Nz * side;
+						ka = Math.Atan2(nz, nx) + slant;
+						trunkThrows++;
+					}
+					bool car = how != 1;
 					var kill = new DeerKills.Kill
 					{
-						Seed = 1, Group = g.Index, Member = d, How = how == 0 ? DeerKills.How.Car : DeerKills.How.Shot,
-						X = s.X, Z = s.Z, Y = how == 0 ? Herds.Ground(s.X, s.Z) + DeerKills.CentreHeight * size : Herds.Ground(s.X, s.Z),
-						Vx = how == 0 ? Math.Cos(a) * speed * 1.1 : 0.0, Vz = how == 0 ? Math.Sin(a) * speed * 1.1 : 0.0, Vy = how == 0 ? Math.Min(DeerKills.MostLaunch, 1.5 + 0.09 * speed) : 0.0,
+						Seed = 1, Group = g.Index, Member = d, How = car ? DeerKills.How.Car : DeerKills.How.Shot,
+						X = kx, Z = kz, Y = car ? Herds.Ground(kx, kz) + DeerKills.CentreHeight * size : Herds.Ground(kx, kz),
+						Vx = car ? Math.Cos(ka) * ks * 1.1 : 0.0, Vz = car ? Math.Sin(ka) * ks * 1.1 : 0.0, Vy = car ? Math.Min(DeerKills.MostLaunch, 1.5 + 0.09 * ks) : 0.0,
 						Yaw = s.Yaw, Scale = size, Spin = (u - 0.5) * 14.0, Turn = (w - 0.5) * 3.0, Side = u < 0.5 ? -1 : 1,
 					};
 					// Read back as it would be on another machine.
@@ -4711,22 +4678,31 @@ internal static class Program
 					var other = new DeerKills.Body(sent, 100.0);
 					double t = 100.0;
 					DeerKills.Pose p = default;
+					bool wasNear = false;
 					while (!body.Still && t < 100.0 + DeerKills.Longest + 1.0)
 					{
 						t += 1.0 / 60.0;
-						p = body.At(t, Herds.Ground, gravity);
-						double rail = RailNear(p.X, p.Z);
-						deadNearestRail = Math.Min(deadNearestRail, rail);
-						deadRailed += rail < RailKeep ? 1 : 0;
+						p = body.At(t, Herds.Ground, gravity, DeerHops.Nearest);
+						// Through a rail: its middle on the rail's line while low enough to meet it.
+						double rail = DeerHops.Nearest(p.X, p.Z);
+						if (rail < 0.5 && p.Y - DeerKills.Lift * size < Herds.Ground(p.X, p.Z) + DeerKills.RailTop)
+						{
+							deadRailed++;
+						}
+						if (rail < DeerKills.RailMeets + 0.5 && how >= 2 && !wasNear)
+						{
+							stopped++;
+							wasNear = true;
+						}
 						double below = Herds.Ground(p.X, p.Z) + DeerKills.Lift * size - p.Y;
-						if (how == 0 && below > 0.05)
+						if (how != 1 && below > 0.05)
 						{
 							under++;
 							worstUnder = Math.Max(worstUnder, below);
 						}
 					}
 					longest = Math.Max(longest, t - 100.0);
-					p = body.At(t + 1.0, Herds.Ground, gravity);
+					p = body.At(t + 1.0, Herds.Ground, gravity, DeerHops.Nearest);
 					restless += body.Still ? 0 : 1;
 					double off = Math.Abs(p.Y - (Herds.Ground(p.X, p.Z) + DeerKills.Lift * size));
 					double lying = Math.Abs(Math.Abs(p.Roll) % (2.0 * Math.PI) - Math.PI / 2.0);
@@ -4738,9 +4714,9 @@ internal static class Program
 					// The same body on frames of other lengths (a slow machine's): it must lie in the same place.
 					for (double tt = 100.0; tt < t + 1.0; tt += 0.05 + 0.1 * Herds.Unit(3UL, (ulong)g.Index, (ulong)d, (ulong)(tt * 100.0)))
 					{
-						other.At(tt, Herds.Ground, gravity);
+						other.At(tt, Herds.Ground, gravity, DeerHops.Nearest);
 					}
-					DeerKills.Pose q = other.At(t + 1.0, Herds.Ground, gravity);
+					DeerKills.Pose q = other.At(t + 1.0, Herds.Ground, gravity, DeerHops.Nearest);
 					double gap = Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Z - q.Z) * (p.Z - q.Z) + (p.Y - q.Y) * (p.Y - q.Y));
 					if (gap > 1e-6)
 					{
@@ -4753,8 +4729,8 @@ internal static class Program
 		}
 		Console.WriteLine("         dead deer: " + bodies + " bodies thrown or shot; " + under + " moments under the ground (worst " + worstUnder.ToString("0.00") + "), " + restless + " never at rest (longest "
 			+ longest.ToString("0.0") + " s), " + offGround + " not lying on the ground at rest (worst " + worstOff.ToString("0.00") + "), " + differ + " in another place on other frames (worst " + worstDiffer.ToString("0.000") + "), "
-			+ deadRailed + " moments within " + RailKeep.ToString("0") + " of a highway rail (nearest " + deadNearestRail.ToString("0") + ")");
-		ok &= under == 0 && restless == 0 && offGround == 0 && differ == 0 && deadRailed == 0 && bodies > 100;
+			+ deadRailed + " moments through a highway rail; " + trunkThrows + " thrown at a highway crossing's verges, " + stopped + " reaching a rail");
+		ok &= under == 0 && restless == 0 && offGround == 0 && differ == 0 && deadRailed == 0 && bodies > 100 && trunkThrows > 0;
 
 		// A kill's body is put in place of another's for the same deer (the host's for this machine's own), and another race's is dropped.
 		var kills = new DeerKills(5);

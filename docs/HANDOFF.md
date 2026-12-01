@@ -4,10 +4,28 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (the median's grip).
+Last written 2026-12-01 (deer on the highway).
 
 ## Where things stand
 
+- **Deer on the highway** (2026-12-01, `small-polish-branch`, 0.36.3, in-game test item 84). The owner asked whether deer can jump the
+  new guard rails and K-rails; they never came near (sites were lanes and secondary roads only, every leg kept off every other road),
+  and the owner: "we should absolutely have deer on the highway". Now:
+  - `DeerSites` takes the trunk too: 400 from its ends (the tunnels), 200 from its junctions, 150 from its median openings and bays
+    (`TrunkLanes.Zones`); the no-other-road test near the crossing capped at 25 (it compared against the road's own half, 46 on the
+    trunk, and rejected everything). 772 sites (was 752): 20 on the trunk, 3 to 6 groups a race of 160, all crossing.
+  - `Herds.Clear` waives the big roads' extra 6 within 15 of the group's own verge points (`VergeReach`): the verge points are 5 off
+    the paving, so a crossing over a secondary road or the trunk always failed its leg test (secondary groups never crossed). Lanes
+    are unchanged. Over the trunk a calm group always trots.
+  - `DeerHops` (drawing only, no Unity types): a deer's hooves lifted 4.2 over a guard-rail panel or K-rail line, falling to nothing 3
+    off it, with the extend pose (`Deer.Draw`); positions stay `Herds`' pure function. Dead deer's bodies stop against a rail when low
+    enough to meet it (`DeerKills.Body.At`'s `rail`, given `DeerHops.Nearest`); the rail is this machine's layout, built on the main
+    thread once `GuardRailView` has, so a body thrown before that on one machine could end elsewhere than on another (cosmetic).
+  - meshcheck's `deer`: groups at highway crossings each race, every deer near a rail only at its own trunk crossing and over it
+    (hooves above 3.2 within a unit of the line: 4 and 62 bounds counted over the calm days and flights), no dead deer's body through a
+    rail (40 extra throws at the trunk crossings' verges, 18 reaching a rail). All pass; `check.sh` compiles. Not seen in game.
+  - Not done, to offer: more groups on the highway (it gets its share of the race's draw), traffic doesn't see deer (it never did
+    on the lanes either; on the highway it drives through them).
 - **The highway's median drives like grass** (2026-12-01, `small-polish-branch`, 0.36.2, in-game test item 83). The owner: the grass
   median had the road's properties. It was the trunk's texture on the road's mesh, whose collider has tarmac's handling. `RoadMesh.Strip`
   now lays the trunk in three quads, the median (±`TrunkLanes.MedianHalf`) into a mesh of its own (`RoadMesh.Build`'s `median`, the

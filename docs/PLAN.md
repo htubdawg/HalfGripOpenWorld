@@ -80,6 +80,8 @@ when one is done, delete it here.
   tests hits only for its own car and shots only for its own gun.
 - Deer never go into water deeper than their belly (about 2 units), off drops, or along other roads. They flee only along tested
   legs and cross only at their crossing place.
+- Deer cross the highway too (the owner, 2026-12-01: "we should absolutely have deer on the highway"), bounding over the guard rail
+  and K-rail where they are in the way; dead deer stop against a rail.
 - A hit damages the car; deer can be shot. Ask if the damage feels like too much.
 - `tools/deer/deer.json` is frozen: the owner's painted coat (`OpenWorld/textures/deer.png`) is on its UVs. Don't reshape it.
 - One set of antlers for every buck (a classic eight-pointer, not procedural). A fawn is the doe shrunk, and rare (no model of its
