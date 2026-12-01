@@ -11,7 +11,8 @@ namespace HalfGripOpenWorld
 	/// glancing blow at highway speed only dents it, as a real rail redirects a car; a hit square on at about 65 km/h, a steep one at
 	/// highway speed, or a few hard knocks in the same place tear the panel off, the car carrying on through with some of its speed.
 	/// Broken pieces stay broken for the race. Laid out on the main thread once the traffic lights are (it keeps clear of their poles).
-	/// Each machine breaks its own rail: nothing is sent to a room.
+	/// In a room every panel broken on any machine is broken on every machine (<see cref="RailRoom"/>); the dents short of a break and
+	/// the debris' flights are each machine's own.
 	/// </summary>
 	internal sealed class GuardRailView : MonoBehaviour
 	{
@@ -30,12 +31,15 @@ namespace HalfGripOpenWorld
 		private readonly List<(GameObject go, float at)> debris = new List<(GameObject, float)>();
 		private readonly List<Mesh> meshes = new List<Mesh>();
 		private int next;
+		private RailRoom room;
+		private bool helloSent;
 		internal float CarMass = 1200f;
 
 		internal void Setup(TrackManager track, Shader lit, WorldAssets assets)
 		{
 			tm = track;
 			shader = lit;
+			room = new RailRoom(Weather.Seed, new Link());
 			try
 			{
 				layout = System.Threading.Tasks.Task.Run(() => Junctions.Ensure());
@@ -68,6 +72,8 @@ namespace HalfGripOpenWorld
 
 		private void Update()
 		{
+			// The room's messages are read even before the rail is laid out (or if it failed): the host must hear every break to answer a Hello.
+			ReadMessages();
 			if (failed || tm == null || layout == null || !layout.IsCompleted || !SignalHeads.LaidOut)
 			{
 				return;
@@ -87,7 +93,13 @@ namespace HalfGripOpenWorld
 					broken = new bool[GuardRails.Pieces.Count];
 					Mod.Log.LogInfo("Guard rail: " + GuardRails.Runs.Count + " runs on the highway, " + (GuardRails.Length() / 3300.0).ToString("0.0") + " km, " + GuardRails.Pieces.Count + " panels, laid out in "
 						+ ((Time.realtimeSinceStartup - started) * 1000f).ToString("0") + " ms");
+					if (!helloSent)
+					{
+						helloSent = true;
+						room.Hello();
+					}
 				}
+				ApplyRoom();
 				Frame();
 			}
 			catch (Exception e)
@@ -202,12 +214,74 @@ namespace HalfGripOpenWorld
 			return m;
 		}
 
-		/// <summary>Piece <paramref name="index"/> broken loose: kept off the list for the race, its object now debris.</summary>
-		internal void Broke(int index, GameObject go)
+		/// <summary>The room's guard rail messages come since the last frame, read in order.</summary>
+		private void ReadMessages()
+		{
+			List<(ulong from, byte[] data)> list = RailRoom.Take();
+			if (list == null || room == null)
+			{
+				return;
+			}
+			foreach ((ulong from, byte[] data) in list)
+			{
+				try
+				{
+					room.Receive(from, data);
+				}
+				catch (Exception e)
+				{
+					Mod.Log.LogWarning("Guard rail: a message could not be read: " + e.Message);
+				}
+			}
+		}
+
+		/// <summary>
+		/// The panels other machines broke, broken here: one shown near the car torn loose with the breaker's debris velocity (from
+		/// still if it broke before this machine heard), one not shown (or never made) just gone.
+		/// </summary>
+		private void ApplyRoom()
+		{
+			List<RailRoom.Break> list = room.TakeFresh();
+			if (list == null)
+			{
+				return;
+			}
+			foreach (RailRoom.Break b in list)
+			{
+				if (b.Index < 0 || b.Index >= made.Length || broken[b.Index])
+				{
+					continue;
+				}
+				GameObject go = made[b.Index];
+				if (go != null && go.activeInHierarchy && go.TryGetComponent(out GuardRailPiece piece))
+				{
+					piece.Tear(new Vector3(b.Vx, b.Vy, b.Vz), false);
+					continue;
+				}
+				if (go != null)
+				{
+					Destroy(go);
+				}
+				broken[b.Index] = true;
+				made[b.Index] = null;
+			}
+		}
+
+		/// <summary>
+		/// Piece <paramref name="index"/> broken loose: kept off the list for the race, its object now debris. Broken here
+		/// (<paramref name="local"/>), the room is told and the panels either side take some of the blow; broken by another machine,
+		/// the panels either side are left to its own breaks.
+		/// </summary>
+		internal void Broke(int index, GameObject go, Vector3 fling, bool local)
 		{
 			broken[index] = true;
 			made[index] = null;
 			debris.Add((go, Time.time));
+			if (!local)
+			{
+				return;
+			}
+			room.Broke(index, fling.x, fling.y, fling.z);
 			// The panels either side lose their splice and take some of the blow.
 			for (int d = -1; d <= 1; d += 2)
 			{
@@ -216,6 +290,29 @@ namespace HalfGripOpenWorld
 				{
 					other.Hurt(GuardRailPiece.Breaks * 0.25f);
 				}
+			}
+		}
+
+		/// <summary>The guard rail's messages go through the game's network (in a room); the host answers a Hello.</summary>
+		private sealed class Link : RailRoom.ILink
+		{
+			public bool InRoom => EventLink.InRoom;
+
+			public bool IsHost => !EventLink.InRoom || HalfGripTools.Net.IsHost;
+
+			public void ToHost(byte[] data)
+			{
+				EventLink.RailToHost(data);
+			}
+
+			public void ToAll(byte[] data)
+			{
+				EventLink.RailToAll(data);
+			}
+
+			public void ToOne(ulong to, byte[] data)
+			{
+				EventLink.RailToOne(to, data);
 			}
 		}
 
@@ -259,6 +356,8 @@ namespace HalfGripOpenWorld
 		private bool gone;
 		private Collider ignored, own;
 		private float ignoreUntil;
+		/// <summary>The velocity a break now would fling the panel with (a hit sets it; a splice's knock leaves a little lift).</summary>
+		private Vector3 fling = Vector3.up * 2f;
 
 		private void OnCollisionEnter(Collision c)
 		{
@@ -292,18 +391,14 @@ namespace HalfGripOpenWorld
 				return;
 			}
 			float mass = Mathf.Clamp(body.mass / Mathf.Max(1f, View.CarMass), 0.3f, 3f);
+			fling = rv * 0.9f + Vector3.up * 6f;
 			Hurt((into - Free) * (into - Free) * mass);
+			fling = Vector3.up * 2f;
 			if (gone)
 			{
 				// Through it, with most of its way: the rail gave instead of throwing it back.
 				Vector3 keep = rv * Keeps;
 				body.linearVelocity = new Vector3(keep.x, body.linearVelocity.y, keep.z);
-				Rigidbody self = GetComponent<Rigidbody>();
-				if (self != null)
-				{
-					self.linearVelocity = rv * 0.9f + Vector3.up * 6f;
-					self.angularVelocity = new Vector3(0f, (Index % 2 == 0 ? 1f : -1f) * 3f, 2f);
-				}
 				own = GetComponent<Collider>();
 				ignored = c.collider;
 				if (own != null && ignored != null)
@@ -330,7 +425,24 @@ namespace HalfGripOpenWorld
 			{
 				return;
 			}
+			Tear(fling, true);
+		}
+
+		/// <summary>
+		/// Tears the panel loose, flung with <paramref name="velocity"/>: broken here (<paramref name="local"/>) by its damage, or by
+		/// another machine in the room (<see cref="RailRoom"/>).
+		/// </summary>
+		internal void Tear(Vector3 velocity, bool local)
+		{
+			if (gone)
+			{
+				return;
+			}
 			gone = true;
+			if (Beam != null)
+			{
+				Beam.localPosition = new Vector3(-Toward * Dent, 0f, 0f);
+			}
 			Rigidbody self = gameObject.AddComponent<Rigidbody>();
 			self.mass = Mathf.Max(20f, View.CarMass * MassShare);
 			self.interpolation = RigidbodyInterpolation.Interpolate;
@@ -341,7 +453,9 @@ namespace HalfGripOpenWorld
 				box.center = new Vector3(Toward * -0.15f, box.center.y + box.size.y * 0.5f - 0.55f, box.center.z);
 				box.size = new Vector3(0.6f, 1.1f, box.size.z);
 			}
-			View.Broke(Index, gameObject);
+			self.linearVelocity = velocity;
+			self.angularVelocity = new Vector3(0f, (Index % 2 == 0 ? 1f : -1f) * 3f, velocity.sqrMagnitude > 9f ? 2f : 0.5f);
+			View.Broke(Index, gameObject, velocity, local);
 		}
 
 		private void Update()

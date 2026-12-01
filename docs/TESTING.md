@@ -318,3 +318,11 @@ owner has reported on it.
    - Deer standing in the road bolt (over the road or back) when a traffic car comes at them; at night some freeze in the lights and
      the cars stop for them.
    - In a room: every player sees the same cars stop at the same places.
+
+86. Broken guard rail in a room (`small-polish-branch`, 0.36.5, not released; everyone in the room needs 0.36.5).
+   - Two players in a room, both on the highway by a stretch of guard rail. One hits it hard enough to tear a panel loose: the other
+     sees the same panel fly off (thrown the way it went for the breaker) and the gap where it was; it can drive through the gap.
+   - The other player away from it (out of sight): driving there later, the panel is gone, no debris.
+   - A third player joins the room after a few panels are broken: those panels are gone for them too.
+   - A scrape that only dents the rail stays a dent on that machine only (expected).
+   - A traffic car (a physics car near a player) breaking a panel: broken for everyone too.

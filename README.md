@@ -57,7 +57,7 @@ generated from a fixed seed (the same for every player) the way real country com
   red. The highway has a wide paved shoulder (about 3 m) to pull over and park on, and its grass median drives like grass, not tarmac. Steel guard rail lines the highway's edges where a real one would have it (woods right by the road, the higher banks, a pole
   near the edge), and K-rail lines both sides of the median on a few stretches: a scrape or a glancing hit only dents the rail, a hard
   one (about 65 km/h straight in, or a few hard knocks in one place) tears a panel loose and you go through it. Broken rail stays
-  broken for the race (on your machine only).
+  broken for the race, and in a room a panel broken by anyone is broken for everyone (a player joining later sees it too).
 - **Far view:** past the loaded ground the whole country is drawn at low detail (its land use, water, woods standing up, the main
   roads), so the mountains, the coast and the towns are seen to the horizon on a clear day; past where it is drawn, the land is
   painted into the sky, so on the clearest days you see across the whole world, the far mountains hazy on the horizon.
@@ -67,7 +67,7 @@ generated from a fixed seed (the same for every player) the way real country com
 ![The same map with the garages (cyan discs) and the events' start boxes (chequered discs) marked as on the in-game map, and the towns, villages, race courses (the highway along the trunk road) and the start named](docs/world-labels.png)
 
 It streams in tiles 250 units (about 75 m) square around the car, and a floating origin keeps the physics as precise at the world's edge as at the spawn. It is a source
-mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.36.4**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
+mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.36.5**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
 
 **Work in progress.** Street lamps come next (see [docs/DESIGN.md](docs/DESIGN.md)).
 
@@ -88,7 +88,7 @@ everything: it installs BepInEx and HalfGripTools, and adds this mod from its Gi
 To update, open the launcher again: Open World gets an **UPDATE** button when a new version is out (everyone in a Multiplayer room
 needs the same version). To stop playing it, switch it off in the game's mod manager.
 
-If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.36.4` and
+If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.36.5` and
 `Open World map made from TokyoNeon`.
 
 ## Playing it

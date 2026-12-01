@@ -4,10 +4,20 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (the traffic and the deer).
+Last written 2026-12-01 (broken guard rail in a room).
 
 ## Where things stand
 
+- **Broken guard rail in a room** (2026-12-01, `small-polish-branch`, 0.36.5, in-game test item 86). The owner: "need broken guard
+  rails to be replicated in multiplayer". `RailRoom` (no Unity types, tag 0x5A, the race's seed in every message): a panel only goes
+  from whole to broken, so the room's state is the set of broken `GuardRails.Pieces` indices and nothing needs settling. The machine
+  whose physics breaks a panel (its car, or a physics traffic car it drives) sends it to everybody with the debris' velocity; the host
+  passes on every break new to it (else a player saying Hello while a break was on its way to the host missed it: railsim found it)
+  and answers a late joiner's Hello (sent once its rail is laid out) with them all. `GuardRailView` reads the messages every frame
+  (even before its layout, so the host never misses one) and tears a shown panel loose with that velocity (`GuardRailPiece.Tear`), or
+  just removes one not shown. Dents short of a break, the splice knocks to the neighbours and the debris' flights stay each machine's
+  own (a neighbour broken by a knock is a break of its own and sent). `tools/railsim`: 8 machines, 20 seeds a run, all agree (seeds 1
+  to 80 run). check.sh compiles with no warnings. Not seen in game.
 - **The traffic and the deer** (2026-12-01, `small-polish-branch`, 0.36.4, in-game test item 85). The owner: "the traffic has to
   interact with deer when players are nearby"; "it's cool if the traffic hits deer sometimes"; "can have the traffic swerve too".
   - Drivers stop for deer: `Deer.RoadBodies` (called from `TrafficPhysics.ReadBodies`) gives every live deer within 1,100 of this
