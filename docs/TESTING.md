@@ -327,15 +327,7 @@ owner has reported on it.
    - A scrape that only dents the rail stays a dent on that machine only (expected).
    - A traffic car (a physics car near a player) breaking a panel: broken for everyone too.
 
-87. The tractor trailer's model (`claude/wonderful-brown-8z68z4`, 0.36.6, not released; nothing in the world changes).
-   - With `ShowCoords` on, press Insert (Settings > Controls: "Show truck (Open World)"): a green WARP Trucking day cab and a white
-     53-foot van stand broadside ahead of the car, wheels on the ground, the front wheels turned a little. Again: it moves there.
-   - Walk round it: lettering crisp (point filtered, not blurred), no faces missing or seen from inside, nothing glowing white, the
-     wheels round, the van's slogan reading the right way on both sides, the doors and tape at the back.
-   - Its size against the car and a lane (about 68 units long, 8.5 wide, 13.5 high).
-   - Drive into it: the tractor and the van are walls.
-   - At night: lit by the headlights like the houses (the lamps aren't lit yet).
-
+87. The tractor trailer's model: its Show truck debug key was taken out in 0.38.1 (the owner); look at the trucks in traffic (item 88).
 
 88. Tractor trailers on the highway (`small-polish-branch`, 0.37.0, not released; everyone in a room needs 0.37.0: the traffic's plans change).
    - Seen at all (the first build drew them on a layer the cameras skip): the overlay's traffic line `drawn N moving (M trucks)`, and
@@ -379,10 +371,11 @@ owner has reported on it.
    - In a room: the other player shoots the truck you drive: it smokes and wrecks on both screens; a tyre they shoot out is gone on both,
      and your truck sags on it. The same for a traffic car near you both: a tyre either of you shoots out is gone on both screens.
 
-91. Truck liveries (`small-polish-branch`, 0.38.0, not released). With ShowCoords on, press Show truck (Insert) four times: WARP
-   Trucking, Shoopz (red cab, the trailer a mural: the SHOOPZ banner on gold rays at the front, a sunset over hills, a road and pines, a soda-cup balloon;
-   the rear doors a crew member's photo, GET THE APP / SNACKZ / REWARDZ and HIRING!), Flowers By Irene (black, white lettering and
-   flowers) and New Dominion Freight Line (white over green cab, the ND badge, silver van with the divisions' band). Each reads right
-   way round on both sides, nothing grey or smeared.
-   - On the highway all four turn up among the trucks (about a quarter each); a truck keeps its livery as it turns physics (drive within
-     90 m), when wrecked, and in a room the other player sees the same livery on the same truck (and on its stand-in).
+91. Truck liveries (0.38.0, released; the Show truck key taken out in 0.38.1). On the highway the trucks come in four liveries, about a
+   quarter each: WARP Trucking, Shoopz (red cab, the trailer a mural: the SHOOPZ banner on gold rays at the front, a sunset in red and
+   gold over hills, a road and pines, a soda-cup balloon; the rear doors a crew member's photo, GET THE APP / SNACKZ / REWARDZ and
+   HIRING!), Flowers By Irene (black, white lettering and flowers) and New Dominion Freight Line (white over green cab, the ND badge,
+   silver van with the divisions' band). Each reads the right way round on both sides, nothing grey or smeared.
+   - A truck keeps its livery as it turns physics (drive within 90 m), when wrecked, and in a room the other player sees the same
+     livery on the same truck (and on its stand-in).
+   - Insert does nothing any more, and Settings > Controls has no "Show truck (Open World)".

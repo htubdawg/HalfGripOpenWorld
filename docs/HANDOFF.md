@@ -4,9 +4,14 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (truck liveries).
+Last written 2026-12-01 (the Show truck key taken out).
 
 ## Where things stand
+
+- **The Show truck key is gone** (2026-12-01, 0.38.1). The owner didn't want a debug key parking a truck in front of the car: `TruckShow.cs`
+  and its key (Insert, "Show truck (Open World)") are removed, with their lines in the README, the ShowCoords description and the
+  checklist. Look at the trucks in traffic, or at the liveries with `tools/truck/render.py` (`TRUCK_LIVERY=`). 0.38.0 (the liveries) was
+  released with it; 0.38.1 is the release without it.
 
 - **Truck liveries** (2026-12-01, `small-polish-branch`, 0.38.0, in-game test item 91). The owner: three new liveries for the tractor
   trailers, parodies: Shoopz's own trucks (after Sheetz's: an artist's mural on the van, the banner at the front, a crew member and a
@@ -18,7 +23,7 @@ Last written 2026-12-01 (truck liveries).
     `upper`, `u_dark`), so `TruckModel.cs` was regenerated (UVs only). `render.py` takes `TRUCK_LIVERY=`.
   - Game: `TruckMesh.Liveries`, `LiveryOf(car)` (an integer hash of the car's number: the same on every machine, so no message);
     `TrafficTrucks` makes each livery's material when first worn and repaints a pooled rig for its next truck, physics trucks and
-    stand-ins painted as made (`Paint`); `TruckShow` steps through the liveries each press.
+    stand-ins painted as made (`Paint`).
   - check.sh compiles with no warnings. Not seen in game.
 
 - **Trucks take the game's weapons; shootable tyres** (2026-12-01, `small-polish-branch`, 0.37.2, in-game test item 90). The owner:
