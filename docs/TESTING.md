@@ -241,3 +241,13 @@ owner has reported on it.
    - With ShowCoords the overlay's `room:` part counts the stand-ins, the states come, cars handed in and out and hits sent and taken.
    - Send both machines' `LogOutput.log` (`Traffic: in a room, the host: ...` on the host, `run from the host's bundles` on the other; no
      `The traffic stopped` warning).
+79. The highway's Signal Ahead signs (`claude/eloquent-euler-le3oej`, 0.34.0, not released; nothing else changes, the world is the same).
+   - Drive the highway towards a junction with lights: about 160 to 210 m before it, a yellow SIGNAL AHEAD diamond hangs from a grey mast
+     arm over the two through lanes (the pole on the right verge), a yellow beacon either side flashing in turn all the time, a black box
+     over the diamond's top corner.
+   - The box's RED lights red about 3 seconds before your lights ahead turn amber, stays lit through the amber and the red, and goes dark
+     when they turn green. Sit near a sign and watch a full cycle against the lights ahead. It follows your way in's lights only (the
+     left-turn arrow doesn't light it).
+   - Say if a sign stands in a side road's mouth, on a bridge or under one, in a tree or a house, floats or sinks, or can't be read (the
+     legend mirrored, the RED too dim by day or too bright at night).
+   - The log says `Traffic lights: ... 18 Signal Ahead signs on the highway (0 ways in with no clear spot)`.

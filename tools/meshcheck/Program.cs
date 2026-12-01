@@ -140,6 +140,7 @@ internal static class Program
 			("median", MedianChecks),
 			("bays", BayChecks),
 			("lights", SignalChecks),
+			("ahead", AheadChecks),
 			("lanes", LaneChecks),
 		};
 		// Some checks' lines don't say FAIL themselves: the failing ones are named at the end.
@@ -934,6 +935,262 @@ internal static class Program
 		Console.WriteLine("lights: " + SignalPoles.All.Count + " masts (" + far + " far side, " + shared + " sharing a pole) with " + heads + " heads; ways in with no mast " + SignalPoles.Skipped
 			+ ", ways in whose lights can't be seen from the stop line " + unseen + " of " + ways + ", poles on paving or in water " + onPaving + ", poles in each other " + together + ", ways in with no stop line " + noLine + ", spans " + spans + ", green boards " + boards + ", lit junctions with a fingerpost " + litNoSign + ", without lights or fingerpost " + signNoLight + ", heads past 180 ft " + tooFar + " (reported)" + (ok ? "  ok" : "  FAIL"));
 		return ok && SignalPoles.All.Count > 0;
+	}
+
+	/// <summary>
+	/// The highway's Signal Ahead signs (<see cref="SignalAhead"/>; the owner, 2026-12-01): every trunk way into a junction with lights
+	/// has one, and only those; its pole off the paving and the water and clear of the lights' poles; between its junction and the one
+	/// behind (none between), 4.5 to 10 s short of the line at the limit, on no bridge and under none; the diamond over the line between
+	/// the two through lanes of its own carriageway, seen from 300 back in the outer lane over the ground; its RED lit through every amber
+	/// and red of the through heads and from <see cref="SignalAhead.Lead"/> before each amber, dark otherwise; the beacons in turn.
+	/// </summary>
+	private static bool AheadChecks()
+	{
+		if (SignalPoles.All.Count == 0)
+		{
+			SignalPoles.Build();
+		}
+		System.Diagnostics.Stopwatch built = System.Diagnostics.Stopwatch.StartNew();
+		SignalAhead.Build();
+		double buildMs = built.Elapsed.TotalMilliseconds;
+		int wanted = 0, bad = 0, hidden = 0, wrongLit = 0;
+		foreach (int node in TrafficSignals.Nodes)
+		{
+			for (int k = 0; k < Traffic.Links[node].Count; k++)
+			{
+				wanted += SignalAhead.Wanted(node, k) ? 1 : 0;
+			}
+		}
+		void Bad(SignalAhead.Warn w, string why)
+		{
+			bad++;
+			if (bad <= 10)
+			{
+				Console.WriteLine("    ahead: node " + w.Node + " arm " + w.Arm + " at (" + w.X.ToString("0") + ", " + w.Z.ToString("0") + "): " + why);
+			}
+		}
+		foreach (SignalAhead.Warn w in SignalAhead.All)
+		{
+			Network.Road road = Network.Roads[w.Road];
+			Traffic.Edge e = Traffic.Edges[Traffic.Links[w.Node][w.Arm]];
+			double limit = Traffic.Limit(RoadKind.Trunk, Traffic.Nodes[w.Node].X, Traffic.Nodes[w.Node].Z);
+			if (!SignalAhead.Wanted(w.Node, w.Arm) || road.Kind != RoadKind.Trunk)
+			{
+				Bad(w, "not a trunk way into a lit junction");
+			}
+			if (!SignalPoles.Clear(w.X, w.Z))
+			{
+				Bad(w, "pole on paving, in water or on a sign");
+			}
+			foreach (SignalPoles.Mast m in SignalPoles.All)
+			{
+				if ((m.X - w.X) * (m.X - w.X) + (m.Z - w.Z) * (m.Z - w.Z) < 25.0 || (m.Span > 0.0 && (m.X2 - w.X) * (m.X2 - w.X) + (m.Z2 - w.Z) * (m.Z2 - w.Z) < 25.0))
+				{
+					Bad(w, "pole in a light's pole");
+				}
+			}
+			// No lit junction between it and its own, and clear of the mouths of the side roads it stands before.
+			double js = e.B == w.Node ? e.Sb : e.Sa;
+			foreach (int edge in Traffic.RoadEdges[w.Road])
+			{
+				Traffic.Edge o = Traffic.Edges[edge];
+				foreach ((int at, double os) in new[] { (o.A, o.Sa), (o.B, o.Sb) })
+				{
+					double from = Math.Abs(os - w.S);
+					if (at != w.Node && (os - w.S) * (js - os) > 0.0 && TrafficSignals.Has(at))
+					{
+						Bad(w, "a lit junction (node " + at + ") between it and its own");
+					}
+					if (at != w.Node && from < Traffic.Nodes[at].Box + 20.0)
+					{
+						Bad(w, "in the mouth of node " + at);
+					}
+				}
+			}
+			if ((js - w.S) * (e.B == w.Node ? 1 : -1) <= 0.0)
+			{
+				Bad(w, "past its junction");
+			}
+			if (w.Before < limit * SignalAhead.Nearest - 1e-6 || w.Before > limit * 10.0)
+			{
+				Bad(w, (w.Before / limit).ToString("0.0") + " s short of the junction");
+			}
+			Network.Locate(road, w.S, out int i, out double _);
+			if (road.Bridge[i] || road.Bridge[i + 1] || SignalAhead.Overhead(w.Road, w.X - w.Ax * w.SignAt, w.Z - w.Az * w.SignAt))
+			{
+				Bad(w, "on a bridge or under a road");
+			}
+			// The diamond's middle: over its own carriageway, halfway between the two lanes' middles.
+			double sx = w.X + w.Ax * w.SignAt, sz = w.Z + w.Az * w.SignAt;
+			Traffic.At(road, w.S, out double cx, out double cz, out double cy);
+			double rx = -w.Ax, rz = -w.Az, off = (sx - cx) * rx + (sz - cz) * rz;
+			double hx = -w.Fx, hz = -w.Fz;
+			// Right of the cars' way (traffic keeps right: their right is (hz, -hx)), where their carriageway is.
+			if (Math.Abs(off - (TrunkLanes.InnerMid + TrunkLanes.OuterMid) * 0.5) > 0.5 || Math.Abs(rx - hz) + Math.Abs(rz + hx) > 1e-6)
+			{
+				Bad(w, "the diamond not over its lanes (" + off.ToString("0.0") + " right of the line)");
+			}
+			// Seen from 300 back in the outer lane (a driver's eye 3.6 up) over the ground all the way.
+			double es = w.S - (e.B == w.Node ? 1 : -1) * 300.0;
+			if (es > 0.0 && es < road.S[road.Count - 1])
+			{
+				Traffic.At(road, es, out double ex, out double ez, out double ey);
+				double ehx = sx - ex, ehz = sz - ez, el = Math.Sqrt(ehx * ehx + ehz * ehz);
+				ex += -ehz / el * TrunkLanes.OuterMid;
+				ez += ehx / el * TrunkLanes.OuterMid;
+				double eye = ey + Network.Lift + 3.6, target = cy + Network.Lift + SignalAhead.Clearance + SignalAhead.Half;
+				for (double f = 0.05; f < 0.97; f += 0.02)
+				{
+					double px = ex + (sx - ex) * f, pz = ez + (sz - ez) * f;
+					if (Terrain.At(px, pz) > eye + (target - eye) * f)
+					{
+						hidden++;
+						Bad(w, "hidden by the ground from 300 back");
+						break;
+					}
+				}
+			}
+			// The RED against the light over two cycles at a tenth of a second.
+			double cycle = TrafficSignals.Cycle(w.Node);
+			bool sawLit = false, sawDark = false;
+			for (double t = 100.0; t < 100.0 + 2.0 * cycle; t += 0.1)
+			{
+				int now = TrafficSignals.State(w.Node, w.Arm, -1, t);
+				bool soon = false;
+				for (int d = 1; d <= (int)Math.Round(SignalAhead.Lead * 10.0); d++)
+				{
+					soon |= TrafficSignals.State(w.Node, w.Arm, -1, t + d * 0.1) == TrafficSignals.Amber && now == TrafficSignals.Green;
+				}
+				bool want = now != TrafficSignals.Green || soon;
+				bool lit = SignalAhead.Red(w.Node, w.Arm, t);
+				sawLit |= lit;
+				sawDark |= !lit;
+				if (lit != want)
+				{
+					wrongLit++;
+				}
+			}
+			if (!sawLit || !sawDark)
+			{
+				wrongLit++;
+			}
+		}
+		foreach ((int node, int arm, string why) in SignalAhead.Skipped)
+		{
+			Traffic.Node n = Traffic.Nodes[node];
+			Console.WriteLine("    ahead: no clear spot for the sign before node " + node + " arm " + arm + " at (" + n.X.ToString("0") + ", " + n.Z.ToString("0") + "): " + why);
+		}
+		if (Environment.GetEnvironmentVariable("AHEAD_PPM") is string ppm && SignalAhead.All.Count > 0)
+		{
+			AheadPicture(ppm, SignalAhead.All[0]);
+		}
+		bool beacons = SignalAhead.Beacon(10.2) != SignalAhead.Beacon(10.7) && SignalAhead.Beacon(10.2) == SignalAhead.Beacon(11.2);
+		double nearest = double.MaxValue, furthest = 0.0;
+		foreach (SignalAhead.Warn w in SignalAhead.All)
+		{
+			nearest = Math.Min(nearest, w.Before);
+			furthest = Math.Max(furthest, w.Before);
+		}
+		bool ok = SignalAhead.All.Count > 0 && SignalAhead.All.Count == wanted && SignalAhead.Skipped.Count == 0 && bad == 0 && wrongLit == 0 && beacons;
+		Console.WriteLine("ahead: " + SignalAhead.All.Count + " Signal Ahead signs of " + wanted + " trunk ways into lit junctions, " + (SignalAhead.All.Count == 0 ? "" : (nearest / 3.3).ToString("0") + " to " + (furthest / 3.3).ToString("0") + " m real before the junction, ")
+			+ bad + " misplaced (" + hidden + " hidden), laid out in " + buildMs.ToString("0") + " ms, RED wrong at " + wrongLit + " tenths, beacons " + (beacons ? "in turn" : "WRONG") + (ok ? "  ok" : "  FAIL"));
+		return ok;
+	}
+
+	/// <summary>
+	/// <c>AHEAD_PPM=file</c>: the first Signal Ahead sign drawn as its drivers see it, straight on from the road (flat colours, the
+	/// diamond's and the lit RED's textures, the left beacon lit), for looking at its parts and that its legend reads the right way round.
+	/// </summary>
+	private static void AheadPicture(string file, SignalAhead.Warn w)
+	{
+		SignalMesh.Builder b = new SignalMesh.Builder(), face = new SignalMesh.Builder(), box = new SignalMesh.Builder();
+		SignalMesh.Builder[] beacons = { new SignalMesh.Builder(), new SignalMesh.Builder() };
+		SignalMesh.Ahead(w, 0f, b, face, box, beacons);
+		byte[] faceTex = SignalMesh.AheadFace(), boxTex = SignalMesh.AheadBox(true);
+		const int W = 480, H = 400;
+		double scale = 12.0;
+		byte[] img = new byte[W * H * 3];
+		double[] depth = new double[W * H];
+		for (int k = 0; k < img.Length; k += 3)
+		{
+			img[k] = 120; img[k + 1] = 160; img[k + 2] = 210;
+		}
+		for (int k = 0; k < depth.Length; k++)
+		{
+			depth[k] = double.MaxValue;
+		}
+		Vector3 f = new Vector3((float)w.Fx, 0f, (float)w.Fz), right = Vector3.Cross(f, Vector3.up).normalized;
+		Vector3 centre = new Vector3((float)(w.Ax * w.SignAt), 0f, (float)(w.Az * w.SignAt));
+		void Draw(SignalMesh.Builder part, Func<Vector2, Color> colour)
+		{
+			for (int t = 0; t + 2 < part.T.Count; t += 3)
+			{
+				int i0 = part.T[t], i1 = part.T[t + 1], i2 = part.T[t + 2];
+				if (Vector3.Dot(part.N[i0], f) < -0.01f)
+				{
+					continue;
+				}
+				Vector3[] p = { part.V[i0], part.V[i1], part.V[i2] };
+				Vector2[] q = new Vector2[3];
+				for (int k = 0; k < 3; k++)
+				{
+					Vector3 d = p[k] - centre;
+					q[k] = new Vector2((float)(W * 0.5 + Vector3.Dot(d, right) * scale), (float)(H * 0.45 - (p[k].y - SignalAhead.Clearance - SignalAhead.Half) * scale));
+				}
+				float shade = 0.55f + 0.45f * Mathf.Max(0f, Vector3.Dot(part.N[i0], f));
+				int x0 = (int)Math.Max(0, Math.Floor(Math.Min(q[0].x, Math.Min(q[1].x, q[2].x)))), x1 = (int)Math.Min(W - 1, Math.Ceiling(Math.Max(q[0].x, Math.Max(q[1].x, q[2].x))));
+				int y0 = (int)Math.Max(0, Math.Floor(Math.Min(q[0].y, Math.Min(q[1].y, q[2].y)))), y1 = (int)Math.Min(H - 1, Math.Ceiling(Math.Max(q[0].y, Math.Max(q[1].y, q[2].y))));
+				float area = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[2].x - q[0].x) * (q[1].y - q[0].y);
+				if (Math.Abs(area) < 1e-6f)
+				{
+					continue;
+				}
+				for (int y = y0; y <= y1; y++)
+				{
+					for (int x = x0; x <= x1; x++)
+					{
+						float px = x + 0.5f, py = y + 0.5f;
+						float a = ((q[1].x - px) * (q[2].y - py) - (q[2].x - px) * (q[1].y - py)) / area;
+						float bb = ((q[2].x - px) * (q[0].y - py) - (q[0].x - px) * (q[2].y - py)) / area;
+						float c = 1f - a - bb;
+						if (a < 0f || bb < 0f || c < 0f)
+						{
+							continue;
+						}
+						Vector3 pt = p[0] * a + p[1] * bb + p[2] * c;
+						double dd = -Vector3.Dot(pt, f);
+						if (dd >= depth[y * W + x])
+						{
+							continue;
+						}
+						depth[y * W + x] = dd;
+						Vector2 uv = part.Uv[i0] * a + part.Uv[i1] * bb + part.Uv[i2] * c;
+						Color col = colour(uv) * shade;
+						img[(y * W + x) * 3] = (byte)Mathf.Clamp(col.r * 255f, 0f, 255f);
+						img[(y * W + x) * 3 + 1] = (byte)Mathf.Clamp(col.g * 255f, 0f, 255f);
+						img[(y * W + x) * 3 + 2] = (byte)Mathf.Clamp(col.b * 255f, 0f, 255f);
+					}
+				}
+			}
+		}
+		Color Tex(byte[] tex, int tw, int th, Vector2 uv)
+		{
+			int x = Mathf.Clamp((int)(uv.x * tw), 0, tw - 1), y = Mathf.Clamp((int)(uv.y * th), 0, th - 1);
+			int o = (y * tw + x) * 4;
+			return new Color(tex[o] / 255f, tex[o + 1] / 255f, tex[o + 2] / 255f);
+		}
+		Draw(b, uv => SignalMesh.Palette[Mathf.Clamp((int)(uv.x * SignalMesh.PaletteSize), 0, SignalMesh.PaletteSize - 1)]);
+		Draw(face, uv => Tex(faceTex, SignalMesh.AheadFaceSize, SignalMesh.AheadFaceSize, uv) * 1.4f);
+		Draw(box, uv => Tex(boxTex, SignalMesh.AheadBoxW, SignalMesh.AheadBoxH, uv) * 1.4f);
+		Draw(beacons[0], uv => new Color(1f, 0.62f, 0.05f) * 1.5f);
+		Draw(beacons[1], uv => new Color(0.24f, 0.15f, 0.03f));
+		using (System.IO.FileStream fs = System.IO.File.Create(file))
+		{
+			byte[] head = System.Text.Encoding.ASCII.GetBytes("P6\n" + W + " " + H + "\n255\n");
+			fs.Write(head, 0, head.Length);
+			fs.Write(img, 0, img.Length);
+		}
+		Console.WriteLine("    ahead: the first sign drawn to " + file);
 	}
 
 	private static readonly Dictionary<long, byte[]> laneMasks = new Dictionary<long, byte[]>();

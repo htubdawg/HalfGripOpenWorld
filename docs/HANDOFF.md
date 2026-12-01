@@ -4,10 +4,18 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-11-29.
+Last written 2026-12-01.
 
 ## Where things stand
 
+- **The highway's Signal Ahead signs** (2026-12-01, `claude/eloquent-euler-le3oej`, 0.34.0, in-game test item 79). The owner's spec: like
+  Pennsylvania's active Signal Ahead (photos in the session): a yellow SIGNAL AHEAD diamond on a mast arm, a yellow beacon each side
+  flashing in turn **all the time**, a RED box over it lit (steady) **just before yellow** (we use 3 s, `SignalAhead.Lead`) through the
+  amber and red, dark on green; **on the highway only**. `SignalAhead.cs` lays them out (each trunk way into a lit junction, 8 s at the limit
+  back, short of the lit junction behind, clear of side roads' mouths, no bridges over or under); `SignalHeads`/`SignalMesh` draw and light
+  them; meshcheck `ahead` checks them (18 of 18 placed, 161 to 209 m real before the line). `AHEAD_PPM=<file>` draws one head-on. Not
+  seen in game yet: the RED's glow by day and night and the legend's size are guesses to tune from the owner's screenshots.
+- meshcheck didn't build (`TrafficStandIns.cs` wasn't excluded from it): now excluded.
 - **The traffic rework goes to `main` as 0.33.0** (2026-11-29: the pull request from `traffic-rework-branch`'s work, `main` merged in
   keeping the rework's tree; `main`'s only other work was the old traffic, which the rework replaces). The traffic is rebuilt from
   scratch: **read `docs/TRAFFIC_REWORK.md` first**. The old traffic is on `traffic-test-branch` (kept, not to be worked on, but **read
@@ -81,5 +89,7 @@ Last written 2026-11-29.
 - `tools/check.sh` (HalfGripRefs' game, the stub HalfGripTools built from `tools/halfgriptools-stub`): compiles with no warnings.
 - The stub HalfGripTools: `dotnet build tools/halfgriptools-stub/HalfGripTools.csproj -c Release -p:GameDir=<game> -o <dir>`.
 - Tools look for `../halfgriprefs/game`; with the repo cloned as `HalfGripRefs`, a symlink `halfgriprefs -> HalfGripRefs` does it.
-- This session: check.sh compiles with no warnings; trafficsim `TRAFFICSIM_ROOM=only` seeds 1 to 10, `TRAFFICSIM_STATE=only` 1 to 2 and
+- This session (Signal Ahead): check.sh compiles with no warnings; the full meshcheck passes. trafficsim not rerun (no traffic change:
+  only `TrafficSignals.TrunkArrows` made internal).
+- The session before: check.sh compiles with no warnings; trafficsim `TRAFFICSIM_ROOM=only` seeds 1 to 10, `TRAFFICSIM_STATE=only` 1 to 2 and
   `TRAFFICSIM_GAME=only` seed 1: all checks pass. The full trafficsim on 1 to 32 wasn't rerun (its phases 2 to 4 don't use `TrafficLive`).

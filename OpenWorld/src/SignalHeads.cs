@@ -53,6 +53,20 @@ namespace HalfGripOpenWorld
 			public int LeftOut = -1;
 		}
 
+		/// <summary>A Signal Ahead sign (<see cref="SignalAhead"/>) drawn: its RED box's face and its two beacons' lenses, lit by swapping materials.</summary>
+		private sealed class AheadView
+		{
+			public SignalAhead.Warn Warn;
+			public GameObject Go;
+			public float Foot;
+			public MeshRenderer Box;
+			public MeshRenderer[] Beacons;
+			public int ShownRed = -1, ShownBeacon = -1;
+		}
+
+		private readonly List<AheadView> aheads = new List<AheadView>();
+		private Material aheadFace, aheadDark, aheadLit;
+
 		private TrackManager tm;
 		private System.Threading.Tasks.Task layout;
 		private Shader shader;
@@ -85,6 +99,12 @@ namespace HalfGripOpenWorld
 				}
 				assets.Add(this.lit);
 				assets.Add(dark);
+				aheadFace = TextureMaterial(SignalMesh.AheadFace(), SignalMesh.AheadFaceSize, SignalMesh.AheadFaceSize, "OpenWorld Signal Ahead", 0f);
+				aheadDark = TextureMaterial(SignalMesh.AheadBox(false), SignalMesh.AheadBoxW, SignalMesh.AheadBoxH, "OpenWorld Signal Ahead Dark", 0f);
+				aheadLit = TextureMaterial(SignalMesh.AheadBox(true), SignalMesh.AheadBoxW, SignalMesh.AheadBoxH, "OpenWorld Signal Ahead Red", 2.2f);
+				assets.Add(aheadFace);
+				assets.Add(aheadDark);
+				assets.Add(aheadLit);
 			}
 			catch (Exception e)
 			{
@@ -144,6 +164,41 @@ namespace HalfGripOpenWorld
 				m.SetFloat("_Smoothness", 0.1f);
 			}
 			boardTexture = t;
+			return m;
+		}
+
+		/// <summary>A material showing an RGBA texture made here (pixel art, point filtered; freed with the material by <see cref="WorldAssets"/>); glowing with the same texture where <paramref name="glow"/> &gt; 0 (the lit RED: the black round it stays black).</summary>
+		private Material TextureMaterial(byte[] rgba, int w, int h, string name, float glow)
+		{
+			Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+			t.LoadRawTextureData(rgba);
+			t.Apply(false, true);
+			Material m = new Material(shader) { name = name, hideFlags = HideFlags.HideAndDontSave };
+			if (m.HasProperty("_BaseMap"))
+			{
+				m.SetTexture("_BaseMap", t);
+			}
+			if (m.HasProperty("_MainTex"))
+			{
+				m.SetTexture("_MainTex", t);
+			}
+			if (m.HasProperty("_BaseColor"))
+			{
+				m.SetColor("_BaseColor", Color.white);
+			}
+			if (m.HasProperty("_Smoothness"))
+			{
+				m.SetFloat("_Smoothness", 0.15f);
+			}
+			if (glow > 0f && m.HasProperty("_EmissionColor"))
+			{
+				m.EnableKeyword("_EMISSION");
+				m.SetColor("_EmissionColor", Color.white * glow);
+				if (m.HasProperty("_EmissionMap"))
+				{
+					m.SetTexture("_EmissionMap", t);
+				}
+			}
 			return m;
 		}
 
@@ -208,6 +263,13 @@ namespace HalfGripOpenWorld
 						v.Go.SetActive(false);
 					}
 				}
+				foreach (AheadView a in aheads)
+				{
+					if (a.Go != null)
+					{
+						a.Go.SetActive(false);
+					}
+				}
 			}
 		}
 
@@ -221,7 +283,13 @@ namespace HalfGripOpenWorld
 				views.Add(Make(m));
 				heads += m.Heads.Length + 1;
 			}
-			Mod.Log.LogInfo("Traffic lights: " + TrafficSignals.Nodes.Count + " junctions, " + SignalPoles.All.Count + " mast arms with " + heads + " heads, " + SignalPoles.Skipped + " ways in with no clear corner, built in "
+			SignalAhead.Build();
+			foreach (SignalAhead.Warn w in SignalAhead.All)
+			{
+				aheads.Add(MakeAhead(w));
+			}
+			Mod.Log.LogInfo("Traffic lights: " + TrafficSignals.Nodes.Count + " junctions, " + SignalPoles.All.Count + " mast arms with " + heads + " heads, " + SignalPoles.Skipped + " ways in with no clear corner, "
+				+ SignalAhead.All.Count + " Signal Ahead signs on the highway (" + SignalAhead.Skipped.Count + " ways in with no clear spot), built in "
 				+ ((Time.realtimeSinceStartup - started) * 1000f).ToString("0") + " ms");
 		}
 
@@ -233,6 +301,7 @@ namespace HalfGripOpenWorld
 			Origin.World(focus, out double cx, out double cz);
 			double w = tm.TimeSinceRaceStart;
 			Streamer streamer = Streamer.Instance;
+			FrameAheads(cx, cz, w, streamer);
 			foreach (View v in views)
 			{
 				SignalPoles.Mast m = v.Mast;
@@ -277,6 +346,79 @@ namespace HalfGripOpenWorld
 					}
 				}
 			}
+		}
+
+		/// <summary>Each Signal Ahead sign near the car shown, its RED lit from the light ahead and its beacons flashing in turn.</summary>
+		private void FrameAheads(double cx, double cz, double w, Streamer streamer)
+		{
+			int beacon = SignalAhead.Beacon(w);
+			foreach (AheadView a in aheads)
+			{
+				SignalAhead.Warn s = a.Warn;
+				double dx = s.X - cx, dz = s.Z - cz;
+				bool show = dx * dx + dz * dz < Reach * Reach && (streamer == null || streamer.IsLoadedAt(s.X, s.Z));
+				if (a.Go.activeSelf != show)
+				{
+					a.Go.SetActive(show);
+				}
+				if (!show)
+				{
+					continue;
+				}
+				a.Go.transform.position = Origin.Local(s.X, a.Foot, s.Z);
+				int red = SignalAhead.Red(s.Node, s.Arm, w) ? 1 : 0;
+				if (red != a.ShownRed)
+				{
+					a.ShownRed = red;
+					a.Box.sharedMaterial = red == 1 ? aheadLit : aheadDark;
+				}
+				if (beacon != a.ShownBeacon)
+				{
+					a.ShownBeacon = beacon;
+					for (int k = 0; k < 2; k++)
+					{
+						a.Beacons[k].sharedMaterial = k == beacon ? lit[1] : dark[1];
+					}
+				}
+			}
+		}
+
+		/// <summary>One Signal Ahead sign: its pole, arm, diamond and box (one mesh, the diamond's face and the box's face their own), its beacons.</summary>
+		private AheadView MakeAhead(SignalAhead.Warn w)
+		{
+			float foot = (float)WorldGen.Height(w.X, w.Z);
+			SignalMesh.Builder b = new SignalMesh.Builder(), face = new SignalMesh.Builder(), box = new SignalMesh.Builder();
+			SignalMesh.Builder[] beacons = { new SignalMesh.Builder(), new SignalMesh.Builder() };
+			float top = SignalMesh.Ahead(w, (float)(w.RoadY + Network.Lift) - foot, b, face, box, beacons);
+			GameObject go = new GameObject("Signal Ahead");
+			go.transform.SetParent(transform, false);
+			go.SetActive(false);
+			Mesh mesh = b.Mesh("OpenWorld Signal Ahead");
+			meshes.Add(mesh);
+			go.AddComponent<MeshFilter>().sharedMesh = mesh;
+			go.AddComponent<MeshRenderer>().sharedMaterial = body;
+			BoxCollider pole = go.AddComponent<BoxCollider>();
+			pole.center = new Vector3(0f, top * 0.5f, 0f);
+			pole.size = new Vector3(1f, top + 1f, 1f);
+			MeshRenderer Part(SignalMesh.Builder part, string name, Material m, bool shadows)
+			{
+				GameObject g = new GameObject(name);
+				g.transform.SetParent(go.transform, false);
+				Mesh pm = part.Mesh("OpenWorld Signal Ahead " + name);
+				meshes.Add(pm);
+				g.AddComponent<MeshFilter>().sharedMesh = pm;
+				MeshRenderer r = g.AddComponent<MeshRenderer>();
+				r.sharedMaterial = m;
+				if (!shadows)
+				{
+					r.shadowCastingMode = ShadowCastingMode.Off;
+				}
+				return r;
+			}
+			Part(face, "Face", aheadFace, true);
+			MeshRenderer boxFace = Part(box, "Red", aheadDark, false);
+			MeshRenderer[] lamps = { Part(beacons[0], "Left Beacon", dark[1], false), Part(beacons[1], "Right Beacon", dark[1], false) };
+			return new AheadView { Warn = w, Go = go, Foot = foot, Box = boxFace, Beacons = lamps };
 		}
 
 		/// <summary>One mast: its pole, footing and arm, its heads and their lenses (a renderer for each colour, lit by swapping its material).</summary>
@@ -364,6 +506,7 @@ namespace HalfGripOpenWorld
 			{
 				Destroy(boardTexture);
 			}
+
 			foreach (Mesh m in meshes)
 			{
 				if (m != null)

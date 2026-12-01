@@ -47,7 +47,10 @@ generated from a fixed seed (the same for every player) the way real country com
   towns' links at the highway, the main roads in the towns) there are traffic lights, American style: a steel mast arm for each way
   in, across the junction so you see it from the stop line, with a yellow three-light head for each lane and one more on the pole,
   and green boards with the places each way. Each light runs a fixed-time plan from the race clock (the highway's left turns on a
-  green arrow, Kingsbridge's bay on a flashing yellow arrow), so everyone in a room sees the same lights.
+  green arrow, Kingsbridge's bay on a flashing yellow arrow), so everyone in a room sees the same lights. On the highway, about 200 m
+  before each set of lights, a SIGNAL AHEAD sign hangs over the lanes with a yellow beacon either side flashing in turn; the red RED
+  over it lights a few seconds before the light ahead turns amber and stays lit until it is green again: pass it lit and you will meet
+  red.
 - **Far view:** past the loaded ground the whole country is drawn at low detail (its land use, water, woods standing up, the main
   roads), so the mountains, the coast and the towns are seen to the horizon on a clear day; past where it is drawn, the land is
   painted into the sky, so on the clearest days you see across the whole world, the far mountains hazy on the horizon.
@@ -57,7 +60,7 @@ generated from a fixed seed (the same for every player) the way real country com
 ![The same map with the garages (cyan discs) and the events' start boxes (chequered discs) marked as on the in-game map, and the towns, villages, race courses (the highway along the trunk road) and the start named](docs/world-labels.png)
 
 It streams in tiles 250 units (about 75 m) square around the car, and a floating origin keeps the physics as precise at the world's edge as at the spawn. It is a source
-mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.33.0**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
+mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.34.0**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
 
 **Work in progress.** Street lamps come next (see [docs/DESIGN.md](docs/DESIGN.md)).
 
@@ -78,7 +81,7 @@ everything: it installs BepInEx and HalfGripTools, and adds this mod from its Gi
 To update, open the launcher again: Open World gets an **UPDATE** button when a new version is out (everyone in a Multiplayer room
 needs the same version). To stop playing it, switch it off in the game's mod manager.
 
-If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.33.0` and
+If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.34.0` and
 `Open World map made from TokyoNeon`.
 
 ## Playing it
