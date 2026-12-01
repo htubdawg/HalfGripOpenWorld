@@ -874,7 +874,7 @@ namespace HalfGripOpenWorld
 			Mod.Info("Traffic: truck " + c + " driven here with no bodies to spare: let go to the micro");
 		}
 
-		/// <summary>A truck's tyre shot out here: told to the room, every machine bursting it on its own body or stand-in of that truck.</summary>
+		/// <summary>A truck's or a physics car's tyre shot out here: told to the room, every machine bursting it on its own body or stand-in of that car.</summary>
 		internal void TyreShot(int car, int wheel)
 		{
 			if (room != null && car >= 0 && EventLink.InRoom)
@@ -883,9 +883,26 @@ namespace HalfGripOpenWorld
 			}
 		}
 
-		/// <summary>A truck's tyre shot out on another machine: burst on this machine's body or stand-in of it, if any.</summary>
+		/// <summary>A truck's or a car's tyre shot out on another machine: burst on this machine's body or stand-in of it, if any.</summary>
 		private void TyreCame(int car, int wheel)
 		{
+			if (live == null || car >= live.Count)
+			{
+				return;
+			}
+			if (!live.Truck(car))
+			{
+				TrafficBody body = OwnBody(car);
+				if (body == null)
+				{
+					remote.TryGetValue(car, out body);
+				}
+				if (body != null)
+				{
+					TrafficTyrePatch.BurstFromRoom(body, wheel);
+				}
+				return;
+			}
 			TruckBody b = OwnTruck(car);
 			if (b == null)
 			{

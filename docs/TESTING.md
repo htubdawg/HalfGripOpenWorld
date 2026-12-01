@@ -377,4 +377,4 @@ owner has reported on it.
      45 s (a traffic car's shot-out tyre too); the shot does no damage. Shoot out the steer tyres at speed: it pulls and drags.
    - No kill counted for a truck (no heal, ammo, combo or "WRECKED"), as with the traffic's cars.
    - In a room: the other player shoots the truck you drive: it smokes and wrecks on both screens; a tyre they shoot out is gone on both,
-     and your truck sags on it.
+     and your truck sags on it. The same for a traffic car near you both: a tyre either of you shoots out is gone on both screens.

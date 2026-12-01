@@ -27,6 +27,10 @@ Last written 2026-12-01 (tractor trailers: gun damage).
     came back "within seconds", but not forever); its contact's spring and grip
     scaled by the share of its wheels left, so duals keep half) and `TruckShotPatch` stops that shot damaging what is behind. In a room the
     shooter sends it to everybody (`TrafficRoom.Tyre`, Msg 8, reliable) and each machine bursts it on its body or stand-in.
+  - The traffic's physics cars already had shootable tyres alone (they are the enemy car: the game's `CarTireDamage`, its wheel's grip and
+    spring off while burst, in `CarControllerNew` for any car; their layer is one the guns hit, as item 78's shooting proved). In a room a
+    burst was only on the shooter's screen: now `TrafficTyrePatch` (after `CarTireDamage.Burst`) sends it with the same message and each
+    machine bursts it on its body or stand-in of that car (`BurstFromRoom`, by reflection, not sent again).
   - check.sh compiles with no warnings; meshcheck and jview leave `TruckDamage.cs` out. Not seen in game.
 
 - **Tractor trailers in a room** (2026-12-01, `small-polish-branch`, 0.37.1, in-game test item 89). The owner: "finish hooking the new

@@ -467,4 +467,61 @@ namespace HalfGripOpenWorld
 				+ " and " + remoteTrucks.Count + " trucks (made " + standInsMade + ", states in " + room.BodiesIn + "), handed in " + handedIn + " and out " + handedOut + ", hits sent " + hitsOut + " and taken " + hitsIn;
 		}
 	}
+
+	/// <summary>
+	/// A physics car's tyre shot out (the game's <see cref="CarTireDamage"/> bursting it: its wheel gone, its grip and spring off for its
+	/// <c>deadTime</c>, 45 s for the traffic's): in a room told to everybody, as a truck's is (<see cref="TrafficRoom.Tyre"/>), so the machine
+	/// driving it feels it and every machine drawing it shows it, not only the one that shot it.
+	/// </summary>
+	[HarmonyLib.HarmonyPatch(typeof(CarTireDamage), "Burst")]
+	internal static class TrafficTyrePatch
+	{
+		/// <summary>Set while a burst from the room is applied, so it isn't told to the room again.</summary>
+		private static bool fromRoom;
+		private static System.Reflection.MethodInfo burst, bind;
+
+		private static void Postfix(CarTireDamage __instance, int index)
+		{
+			try
+			{
+				if (!fromRoom && __instance != null && __instance.TryGetComponent(out TrafficBody b) && b.Car >= 0)
+				{
+					b.Owner?.TyreShot(b.Car, index);
+				}
+			}
+			catch (Exception e)
+			{
+				Mod.Log.LogWarning("A car's tyre could not be told to the room: " + e.Message);
+			}
+		}
+
+		/// <summary>Car <paramref name="body"/>'s tyre <paramref name="wheel"/> burst as another machine says (unless it is burst already).</summary>
+		internal static void BurstFromRoom(TrafficBody body, int wheel)
+		{
+			try
+			{
+				if (body == null || body.Cc == null || body.Cc.wheels == null || wheel < 0 || wheel >= body.Cc.wheels.Length
+					|| body.Cc.wheels[wheel] == null || body.Cc.wheels[wheel].deadTime > 0f || !body.TryGetComponent(out CarTireDamage tyres))
+				{
+					return;
+				}
+				bind ??= HarmonyLib.AccessTools.Method(typeof(CarTireDamage), "Bind");
+				burst ??= HarmonyLib.AccessTools.Method(typeof(CarTireDamage), "Burst");
+				if (bind == null || burst == null || !(bind.Invoke(tyres, null) is bool bound) || !bound)
+				{
+					return;
+				}
+				fromRoom = true;
+				burst.Invoke(tyres, new object[] { wheel });
+			}
+			catch (Exception e)
+			{
+				Mod.Log.LogWarning("A car's tyre from the room could not be burst: " + e.Message);
+			}
+			finally
+			{
+				fromRoom = false;
+			}
+		}
+	}
 }
