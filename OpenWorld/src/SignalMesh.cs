@@ -393,14 +393,11 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>The Signal Ahead diamond's texture's side and the RED panel's texture (pixels).</summary>
-		internal const int AheadFaceSize = 128, AheadBoxW = 44, AheadBoxH = 18;
-
-		/// <summary>The legend's font pixels: two across, three down (tall letters, as big as the diamond holds: the owner, 2026-12-01, "make the letters bigger").</summary>
-		private const int LegendX = 2, LegendY = 3;
+		internal const int AheadFaceSize = 64, AheadBoxW = 44, AheadBoxH = 18;
 
 		/// <summary>
 		/// The SIGNAL AHEAD diamond's face (RGBA, rows from the bottom as Unity's): a yellow diamond with a black border inset from its
-		/// edge (the MUTCD's warning sign), SIGNAL over AHEAD in black as big as the diamond's middle holds; outside the diamond the sign's
+		/// edge (the MUTCD's warning sign), SIGNAL over AHEAD in black, a little below the middle; outside the diamond the sign's
 		/// grey back (never drawn: the mesh is the diamond). The RED panel (its own quad) covers the top above SIGNAL.
 		/// </summary>
 		internal static byte[] AheadFace()
@@ -414,7 +411,7 @@ namespace HalfGripOpenWorld
 				{
 					double d = Math.Abs(x - c) + Math.Abs(y - c);
 					// Yellow to the edge, a black band a little in (the border), yellow inside it.
-					bool border = d > c - 7.5 && d <= c - 3.5;
+					bool border = d > c - 4.5 && d <= c - 2.5;
 					byte r = border ? (byte)12 : (byte)236, g = border ? (byte)12 : (byte)184, b = border ? (byte)12 : (byte)16;
 					if (d > c + 0.5)
 					{
@@ -423,10 +420,9 @@ namespace HalfGripOpenWorld
 					Lettering.Set(px, n, n, true, x, y, r, g, b);
 				}
 			}
-			// The two lines either side of the middle, two font rows apart.
-			int h = Lettering.Cap * LegendY, gap = 2 * LegendY / 2;
-			Legend(px, n, n, "SIGNAL", (int)Math.Round(c) - gap - h + 1, LegendX, LegendY, 12, 12, 12);
-			Legend(px, n, n, "AHEAD", (int)Math.Round(c) + gap + 1, LegendX, LegendY, 12, 12, 12);
+			// Lower than centred: the RED panel is set into the top of the diamond above them.
+			Legend(px, n, n, "SIGNAL", 27, 1, 1, 12, 12, 12);
+			Legend(px, n, n, "AHEAD", 38, 1, 1, 12, 12, 12);
 			return px;
 		}
 
@@ -456,7 +452,7 @@ namespace HalfGripOpenWorld
 			}
 		}
 
-		/// <summary>The RED panel's face (RGBA, rows from the bottom): black, RED in red filling it, bright where <paramref name="lit"/>, a dull dark red where not (an LED legend off).</summary>
+		/// <summary>The RED panel's face (RGBA, rows from the bottom): black, RED in red filling it (the owner, 2026-12-01: bigger letters), bright where <paramref name="lit"/>, a dull dark red where not (an LED legend off).</summary>
 		internal static byte[] AheadBox(bool lit)
 		{
 			int w = AheadBoxW, h = AheadBoxH;
