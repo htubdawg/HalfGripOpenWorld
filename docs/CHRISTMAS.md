@@ -1,0 +1,105 @@
+# Christmas and snow cover
+
+The plan for the season, snow lying on the ground and the roads, and Christmas decorations in the towns, worked out with the owner
+on 2026-12-01 (discussion only; nothing built yet). Branch: `christmas-branch`. The owner's decisions are also in `docs/PLAN.md`'s
+standing decisions.
+
+## The owner's decisions
+
+- The season comes from the **real calendar**, with **central PA** (State College area) as the climate.
+- **A white Christmas for sure**: Christmas week always has snow lying.
+- **Hook into the existing weather, no bloat**: the season and the snow live in `Storms` and go through `Sky`'s existing paths, not a
+  system beside them.
+- **A config override that works in any case**, in a room too. Machines may then differ in what they draw and their own grip, and the
+  Christmas trees' colliders; the owner calls that a non-issue.
+- **Roads covered by degree** with how much snow is falling, not just darkened.
+- **Street lamps on the high streets only**, a permanent feature, dressed in season.
+- **A Christmas tree in each park**; in villages too where space can be found.
+- **Also wanted**: lights along the houses' eaves, wreaths on doors, a lit tree at Shoopz.
+
+## The season
+
+- **The date.** In a room the host's date at the race's start is sent with the race (as the room seed and the events' clock travel),
+  so a month's end across time zones doesn't split the room. Alone, this machine's clock.
+- **Config `Season`**: Auto (the date) / Off / Force winter / Force decorations; honoured everywhere, room or not. Nothing in the
+  world's layout, the traffic's lockstep simulation or the deer's rooms reads it.
+- From the date:
+  - **Decorations window**: the day after Thanksgiving to about January 6.
+  - **Winter climate**: the snow line, the chance and depth of snow lying, storms more often snow.
+- **Central PA, roughly** (check against NOAA normals for State College when building): snow lying on November's odd day; December about
+  30 to 40% of days; January the most; February close behind; March now and then; none April to October. **Dec 20 to 26 always white.**
+
+## Into the existing weather
+
+- **`Storms`** (built once a race from the room seed, `new Storms(Weather.Seed)` in `Sky`) takes the date too. From it:
+  - **`SnowLine` from the season**, replacing today's draw of 330 to 480 from sea level. Today it can snow on the high ground in July;
+    summer puts it out of reach, winter down to the valleys.
+  - **`SnowCover`**: the depth lying on the ground this race, from the month's odds and the seed (Christmas week always).
+  - **Snow on the roads at a point and time**, worked out the way `Wetness` looks back over a spot's rain: building with the storms'
+    snowfall where they pass (a heavy fall covers fast, a light one dusts), cleared at a rate by road class (the trunk and main roads
+    ploughed and salted, fast; streets slower; lanes, farm tracks and drives hardly), starting from `SnowCover` (a white Christmas starts
+    with snowy lanes and a ploughed trunk). One number: how covered the road is there.
+  - Storms are snow more often in winter (the snow line low), so falling snow and wetness are the same cells as now.
+  - Same rules as the rest of `Storms`: `Rng`, `DetMath`, no C library maths, from the seed, the date and the race clock.
+- **`Sky`**: its grip term for snow lying (`live.gripExponent`/`gripMultiplier`, now `wet * (... + ... * snowShare)`) reads the road's
+  cover at the car instead, so the grip is what's drawn: a white lane grips like one, a ploughed trunk with bare ruts almost normally.
+  The wet-road darkening stays for melting and bare wet roads.
+- **`Deer.cs`** already guesses winter as `new Storms(seed).SnowLine < 390`: it reads the real season instead, one rule everywhere.
+- **`WeatherView`** (Slap Pack's public API): one new property, `SnowCover` (the road's cover at the car, 0 to 1); `ApiVersion` to 2 so
+  readers can tell it's there. Nothing renamed; the README's Weather API updated.
+
+## Drawing snow
+
+**Limits**: no shader can be compiled at run time (as `Sky.cs` says of the painted sky), and each road class has one material for the
+whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the pixel-art textures are made in code instead.
+
+- **Roads in five stages per road class** (trunk, main, minor, street, lane; sidewalks, verges, tracks and drives too):
+  1. bare (wet-dark when melting)
+  2. a dusting: snow in the joints, the edges and the gutters, the lines showing
+  3. covered between two dark tyre tracks per lane, the lines half gone
+  4. mostly white, the ruts faint, the lines gone
+  5. fully covered
+- **Each tile's roads take the stage for the snow at that tile** (a material per snowy tile and class, with a margin between stages so
+  they don't flicker). Storms are kilometres across, so tile to tile changes gradually and driving into a storm the snow deepens.
+- **Cost**: a texture swap only when a stage changes, nothing a frame; a few small textures; no more draw calls.
+- **Ground**: snow blended in where `LandUse` gives each tile's picture its colour (fields white with stubble rows showing, the woods'
+  floor patchier, steep banks through). `FarGrid`'s picture and the land painted into the sky (`Skyline`) read the same colour, so one
+  change covers the near ground, the far view and the horizon. Set once a race from `SnowCover`.
+- **Roofs** white, **pines** tinted white on their upward faces, **grass tufts** not scattered with snow lying: in the per-race material
+  and colour setup `Buildings` and `Foliage` already do.
+- **Later, not first**: frozen ponds; the traffic slower in snow (it touches the lockstep simulation and its checks).
+
+## Decorations
+
+- **Light strings everywhere share one emissive material**, on at night by the hour `Sky` already has (maybe a twinkle by swapping
+  materials). No real lights but a few nearest the car, as the headlights do.
+- **Christmas trees**: laid out in `Parks.Furnish` beside the benches, on an open lawn clear of paths, ponds and benches; a pine about 10
+  to 12 m (35 to 40 units), baubles, a star, lights at night; a collider. The main town's market place gets the biggest. **Villages**
+  where an open patch passes the footprint test (a church green, the market place); none forced. **Shoopz** gets one by the store.
+- **Street lamps** (year round): placed with the high streets' shops in `Buildings`, on the sidewalk by the kerb, clear of drives, signs,
+  the traffic lights' poles and lots' fronts; lamp heads glowing at night.
+- **On each lamp in season**: a wreath with a red bow at the top, a red ribbon spiralled down the pole, a string of small lights wound
+  round it.
+- **Houses**: lights along the eaves, wreaths on doors, as extra parts of the houses' meshes (not objects of their own).
+- The lamps' and decorations' meshes in one new file kept like `SignalMesh` (built apart from Unity's objects); that is the only new file.
+
+## Checks
+
+- `stormview`: the snow line by month, `SnowCover`'s odds (every Christmas-week seed white), snow on the roads building under storms and
+  clearing by road class.
+- `farview`: the horizon white when the tiles are.
+- `jview`: the five road stages side by side.
+- `meshcheck`: trees on the ground clear of paths, ponds and benches; lamps on the sidewalk clear of drives, signs, poles and lots' fronts;
+  eaves lights on the walls.
+- In game: an item in `docs/TESTING.md` for each step.
+
+## Order
+
+1. The season and the date (the host's sent with the race; the config override).
+2. The snow line from the season (and the deer's winter).
+3. Snow on the roads and the ground (the stages, the ground's colour, the far view, the grip, `WeatherView`).
+4. The parks' trees (villages, Shoopz).
+5. The high streets' lamps.
+6. Their decorations, the houses' lights and wreaths.
+
+Each a release of its own with its checks.

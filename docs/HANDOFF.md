@@ -290,6 +290,10 @@ Last written 2026-12-01 (README tidied, the checklist gone over with the owner).
 
 ## Next
 
+- **Christmas and snow cover** (planned with the owner 2026-12-01, nothing built; branch `christmas-branch`): the season from the real
+  calendar (central PA), snow lying on the ground and roads covered by degree, through `Storms` and `Sky`; trees in the parks, the high
+  streets' lamps dressed in season, houses' lights. The plan and the order: `docs/CHRISTMAS.md`. Start when the owner says.
+
 - **Tractor trailers**: the owner's in-game tests of items 88 and 89 (the physics above all: nothing of it has run yet; then two machines
   by one truck). Also offered: more liveries, a sleeper cab; trucks off the highway (deliveries) would need turning radii and parking.
 

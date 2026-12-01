@@ -90,6 +90,14 @@ when one is done, delete it here.
   own, no spots).
 - No debug key to stand a deer in front of the car. A teleport to just short of a crossing place may be added later.
 
+**Christmas and snow** (the owner, 2026-12-01; the plan in `docs/CHRISTMAS.md`)
+- The season from the real calendar, central PA's climate; a white Christmas for sure (Christmas week always has snow lying).
+- Hooked into the existing weather (`Storms`, `Sky`), no system beside it.
+- The config's season override works in any case, in a room too (differing grip and trees' colliders between machines: a non-issue).
+- Roads covered by degree with how much snow falls, not just darkened.
+- Street lamps on the high streets only (permanent), dressed in season; a tree in each park, in villages where there's space; lights
+  on houses' eaves, wreaths on doors, a tree at Shoopz.
+
 **Performance**
 - The goal: about 130 to 140 fps (the owner's cap) on a 265K and a 3060, with ten times the highway traffic or more.
 
