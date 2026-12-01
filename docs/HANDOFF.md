@@ -23,7 +23,7 @@ Last written 2026-12-01 (tractor trailers in a room).
     far (back to the rig from where it was), a wreck or a torn-apart one left lying until the player is past sight. Hits on a stand-in go to
     the machine with the bodies (`TruckBody.Damage` → `RemoteHit`; the `Damaged` call-back finds the truck by `OwnTruck`). The deer see a
     stand-in's halves with the states' velocities. The overlay: `trucks ... n stand-ins` and the room part's `and n trucks`.
-  - Checks: `check.sh` compiles with no warnings; trafficsim `TRAFFICSIM_ROOM=only` seeds 1 and 2 (see Checks). The stand-ins are Unity code
+  - Checks: `check.sh` compiles with no warnings; trafficsim `TRAFFICSIM_ROOM=only` seeds 1 and 2 pass. The stand-ins are Unity code
     (nothing headless drives them): not seen in game. Nothing of the trucks' physics has run anywhere yet either (item 88).
 
 - **Tractor trailers on the highway** (2026-12-01, `small-polish-branch`, 0.37.0, in-game test item 88). The owner: set the truck up to
@@ -280,7 +280,8 @@ Last written 2026-12-01 (tractor trailers in a room).
 
 ## Checks
 
-- Trucks in a room (this session): see the bullet in Where things stand; the room run's result is below.
+- Trucks in a room (this session): check.sh compiles with no warnings; trafficsim `TRAFFICSIM_ROOM=only` seeds 1 and 2: all checks pass
+  (the room's messages with `Version` 4 and the trailer flag). The stand-ins themselves are Unity code: only the in-game test shows them.
 - `tools/check.sh` (HalfGripRefs' game, the stub HalfGripTools built from `tools/halfgriptools-stub`): compiles with no warnings.
 - The stub HalfGripTools: `dotnet build tools/halfgriptools-stub/HalfGripTools.csproj -c Release -p:GameDir=<game> -o <dir>`.
 - Tools look for `../halfgriprefs/game`; with the repo cloned as `HalfGripRefs`, a symlink `halfgriprefs -> HalfGripRefs` does it.
