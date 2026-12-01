@@ -773,6 +773,98 @@ internal static class Program
 		return ok;
 	}
 
+	/// <summary>
+	/// The trunk's grass median handles as the ground does (the owner, 2026-12-01: it had the road's grip): along the trunk's centre line
+	/// every 20 where the road is drawn, the median's own part (<see cref="RoadMesh.Build"/>'s median, given the ground's grip) under the
+	/// point, and no triangle of the road's part at the grass's level (only the junctions' paving laid over it, lifted).
+	/// </summary>
+	private static bool MedianGrass()
+	{
+		Dictionary<long, (RoadMeshData road, RoadMeshData median)> built = new Dictionary<long, (RoadMeshData, RoadMeshData)>();
+		int samples = 0, onGrass = 0, noGrass = 0, tarmac = 0;
+		foreach (Network.Road road in Network.Roads)
+		{
+			if (road.Kind != RoadKind.Trunk)
+			{
+				continue;
+			}
+			for (int i = 0; i + 1 < road.Count; i++)
+			{
+				if (road.Bridge[i] || road.Bridge[i + 1])
+				{
+					continue;
+				}
+				Network.Spans(road, i, spans);
+				double len = road.S[i + 1] - road.S[i];
+				foreach ((double t0, double t1) in spans)
+				{
+					for (double s = Math.Ceiling((road.S[i] + len * t0 + 2.0) / 20.0) * 20.0; s < road.S[i] + len * t1 - 2.0; s += 20.0)
+					{
+						double t = (s - road.S[i]) / len;
+						Network.Point(road, i, t, 0, 0.0, out double x, out double z, out double y);
+						int tx = (int)Math.Floor(x / 250.0), tz = (int)Math.Floor(z / 250.0);
+						long key = ((long)tx << 32) | (uint)tz;
+						if (!built.TryGetValue(key, out (RoadMeshData road, RoadMeshData median) parts))
+						{
+							RoadMeshData r = RoadMesh.Build(tx, tz, 250f, Terrain, out _, out _, out _, out RoadMeshData m);
+							built[key] = parts = (r, m);
+						}
+						samples++;
+						double px = x - tx * 250.0, pz = z - tz * 250.0;
+						if (!PartAt(parts.median, px, pz, -1e9, out double gy))
+						{
+							noGrass++;
+							continue;
+						}
+						onGrass++;
+						if (PartAt(parts.road, px, pz, gy + 0.015, out double ry) && ry < gy + 0.015)
+						{
+							tarmac++;
+						}
+					}
+				}
+			}
+		}
+		bool ok = samples > 100 && noGrass == 0 && tarmac == 0;
+		Console.WriteLine("  median grass: " + onGrass + " of " + samples + " points on the trunk's centre line on the median's own part (" + noGrass + " not), " + tarmac + " with the road's part at the grass's level  " + (ok ? "ok" : "FAIL"));
+		return ok;
+	}
+
+	/// <summary>Whether a triangle of <paramref name="d"/> lies under tile-local (x, z), and the lowest such surface's height no lower than <paramref name="above"/>.</summary>
+	private static bool PartAt(RoadMeshData d, double x, double z, double above, out double y)
+	{
+		y = double.MaxValue;
+		if (d == null)
+		{
+			return false;
+		}
+		bool found = false;
+		foreach (int[] t in d.Triangles)
+		{
+			for (int k = 0; k + 2 < t.Length; k += 3)
+			{
+				Vector3 a = d.Vertices[t[k]], b = d.Vertices[t[k + 1]], c = d.Vertices[t[k + 2]];
+				double det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+				if (Math.Abs(det) < 1e-9)
+				{
+					continue;
+				}
+				double l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / det, l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / det, l3 = 1.0 - l1 - l2;
+				if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6)
+				{
+					continue;
+				}
+				double h = l1 * a.y + l2 * b.y + l3 * c.y;
+				if (h >= above - 1.0 && h < y)
+				{
+					y = h;
+					found = true;
+				}
+			}
+		}
+		return found;
+	}
+
 	private static bool MedianChecks()
 	{
 		int notBay = 0, through = 0, loose = 0, shortBays = 0, railNear = 0, railOnBay = 0;
@@ -845,7 +937,8 @@ internal static class Program
 		bool section = TrunkLanes.BayOut > 0.0 && TrunkLanes.BayIn <= TrunkLanes.MedianHalf + TrunkLanes.InnerShoulder && TrunkLanes.InnerMid - TrunkLanes.LaneWidth * 0.5 >= TrunkLanes.MedianHalf + TrunkLanes.InnerShoulder
 			&& TrunkLanes.EdgeLine <= TrunkLanes.Half && Math.Abs(Traffic.LaneOffset(Network.Roads.First(r => r.Kind == RoadKind.Trunk)) - TrunkLanes.OuterMid) < 1e-9;
 		double share = trunkLength > 0.0 ? railed / trunkLength : 1.0;
-		bool ok = notBay == 0 && through == 0 && loose == 0 && shortBays == 0 && railNear == 0 && railOnBay == 0 && section && TrunkLanes.Rails.Count > 0 && share < 0.3 && TrunkLanes.Zones.Count > 0;
+		bool grass = MedianGrass();
+		bool ok = notBay == 0 && through == 0 && loose == 0 && shortBays == 0 && railNear == 0 && railOnBay == 0 && section && TrunkLanes.Rails.Count > 0 && share < 0.3 && TrunkLanes.Zones.Count > 0 && grass;
 		Console.WriteLine("median: " + TrunkLanes.Junctions.Count + " junctions on the trunk, " + TrunkLanes.Zones.Count + " left-turn bays (" + notBay + " not bays, " + through + " through a junction, " + loose + " leading nowhere, " + shortBays + " too short); "
 			+ TrunkLanes.Rails.Count + " K-rails, " + (railed / 3.3).ToString("0") + " m real, " + (share * 100.0).ToString("0") + "% of the trunk (" + railNear + " near a junction, " + railOnBay + " on a bay); cross-section " + (section ? "ok" : "wrong") + "  " + (ok ? "ok" : "FAIL"));
 		return ok;
@@ -2050,9 +2143,9 @@ internal static class Program
 		{
 			for (int tx = -64; tx < 64; tx++)
 			{
-				RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks);
+				RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
 				RoadMeshData circuit = CircuitMesh.Build(tx, tz, 250f, out RoadMeshData gravel);
-				foreach (RoadMeshData d in new[] { road, verges, sidewalks, tracks, WaterMesh.Build(tx, tz, 250f), circuit, gravel })
+				foreach (RoadMeshData d in new[] { road, median, verges, sidewalks, tracks, WaterMesh.Build(tx, tz, 250f), circuit, gravel })
 				{
 					if (d == null)
 					{
@@ -3342,10 +3435,10 @@ internal static class Program
 			return found;
 		}
 		List<(Vector3, Vector3, Vector3, int)> list = new List<(Vector3, Vector3, Vector3, int)>();
-		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks);
+		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
 		Vector3 o = new Vector3(tx * 250f, 0f, tz * 250f);
-		int kind = 0;
-		foreach (RoadMeshData d in new[] { road, verges, sidewalks, tracks })
+		// The trunk's median is the road's surface as these checks see it (its own part only for its grip).
+		foreach ((RoadMeshData d, int kind) in new[] { (road, 0), (median, 0), (verges, 1), (sidewalks, 2), (tracks, 3) })
 		{
 			if (d != null)
 			{
@@ -3363,7 +3456,6 @@ internal static class Program
 					}
 				}
 			}
-			kind++;
 		}
 		tileTris[key] = list;
 		return list;
@@ -3859,10 +3951,10 @@ internal static class Program
 			return found;
 		}
 		List<(Vector3, Vector3, Vector3, int)> list = new List<(Vector3, Vector3, Vector3, int)>();
-		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks);
+		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
 		Vector3 o = new Vector3(tx * 250f, 0f, tz * 250f);
-		int kind = 0;
-		foreach (RoadMeshData d in new[] { road, verges, sidewalks, tracks })
+		// The trunk's median is the road's surface as these checks see it (its own part only for its grip).
+		foreach ((RoadMeshData d, int kind) in new[] { (road, 0), (median, 0), (verges, 1), (sidewalks, 2), (tracks, 3) })
 		{
 			if (d != null)
 			{
@@ -3883,7 +3975,6 @@ internal static class Program
 					}
 				}
 			}
-			kind++;
 		}
 		topTris[key] = list;
 		return list;

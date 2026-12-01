@@ -99,11 +99,12 @@ namespace HalfGripOpenWorld
 		/// <summary>
 		/// The tile's paved roads, and in <paramref name="verges"/> their verges, in <paramref name="sidewalks"/> the sidewalks of town and
 		/// village streets, in <paramref name="tracks"/> the farm tracks and footpaths; null if it has none. <paramref name="terrain"/>
-		/// gives the drawn ground's height, which each verge and soft edge comes down to.
+		/// gives the drawn ground's height, which each verge and soft edge comes down to. <paramref name="median"/> holds the trunk's
+		/// grass median, drawn with the trunk's own material but a part of its own so it handles as the ground does, not as tarmac.
 		/// </summary>
-		internal static RoadMeshData Build(int tx, int tz, float tileSize, TerrainGrid terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks)
+		internal static RoadMeshData Build(int tx, int tz, float tileSize, TerrainGrid terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median)
 		{
-			verges = sidewalks = tracks = null;
+			verges = sidewalks = tracks = median = null;
 			List<long> pieces = Network.PiecesIn(tx, tz, tileSize);
 			if (pieces == null || pieces.Count == 0)
 			{
@@ -113,6 +114,7 @@ namespace HalfGripOpenWorld
 			Mesher sides = new Mesher(tx * (double)tileSize, tz * (double)tileSize, 1);
 			Mesher walks = new Mesher(tx * (double)tileSize, tz * (double)tileSize, 1);
 			Mesher ribbons = new Mesher(tx * (double)tileSize, tz * (double)tileSize, DriveMaterial + 1);
+			Mesher grass = new Mesher(tx * (double)tileSize, tz * (double)tileSize, Shingles + 1);
 			List<(double t0, double t1)> spans = new List<(double, double)>();
 			List<(double apex, int side, double from, double to)> fans = new List<(double, int, double, double)>();
 			foreach (long piece in pieces)
@@ -134,7 +136,7 @@ namespace HalfGripOpenWorld
 					for (int c = 0; c < cuts; c++)
 					{
 						double a = t0 + (t1 - t0) * c / cuts, b = c == cuts - 1 ? t1 : t0 + (t1 - t0) * (c + 1) / cuts;
-						Strip(roads, road, i, a, b, bridge);
+						Strip(roads, grass, road, i, a, b, bridge);
 					}
 				}
 				if (road.Kind == RoadKind.Trunk)
@@ -183,6 +185,7 @@ namespace HalfGripOpenWorld
 			verges = sides.Done();
 			sidewalks = walks.Done();
 			tracks = ribbons.Done();
+			median = grass.Done();
 			return roads.Done();
 		}
 
@@ -827,8 +830,9 @@ namespace HalfGripOpenWorld
 			return RailPoint(m, road, i, t, off, lift);
 		}
 
-		/// <summary>The road's surface over fractions a to b of piece i, and a bridge's sides and parapets.</summary>
-		private static void Strip(Mesher m, Network.Road road, int i, double a, double b, bool bridge)
+		/// <summary>The road's surface over fractions a to b of piece i, and a bridge's sides and parapets; the trunk's grass median in
+		/// <paramref name="grass"/>.</summary>
+		private static void Strip(Mesher m, Mesher grass, Network.Road road, int i, double a, double b, bool bridge)
 		{
 			if (road.Wide > 0.0 && !bridge)
 			{
@@ -842,7 +846,22 @@ namespace HalfGripOpenWorld
 			Vector3 la = m.At(road, i, a, 1, 0.0), lb = m.At(road, i, b, 1, 0.0);
 			Vector3 ra = m.At(road, i, a, -1, 0.0), rb = m.At(road, i, b, -1, 0.0);
 			float va = V(road, i, a), vb = V(road, i, b);
-			m.Quad(Paving(road.Kind), la, lb, ra, rb, new Vector2(0f, va), new Vector2(0f, vb), new Vector2(1f, va), new Vector2(1f, vb));
+			if (road.Kind == RoadKind.Trunk)
+			{
+				// The carriageways either side of the median, and the median's grass between them a part of its own (the owner: it
+				// handled as the road did). The texture's columns run from the left edge, a unit each.
+				float uIn = (float)((TrunkLanes.Half - TrunkLanes.MedianHalf) / TrunkLanes.Width), uOut = 1f - uIn;
+				Vector3 ia = RailPoint(m, road, i, a, TrunkLanes.MedianHalf, 0.0), ib = RailPoint(m, road, i, b, TrunkLanes.MedianHalf, 0.0);
+				Vector3 ja = RailPoint(m, road, i, a, -TrunkLanes.MedianHalf, 0.0), jb = RailPoint(m, road, i, b, -TrunkLanes.MedianHalf, 0.0);
+				int mat = Paving(road.Kind);
+				m.Quad(mat, la, lb, ia, ib, new Vector2(0f, va), new Vector2(0f, vb), new Vector2(uIn, va), new Vector2(uIn, vb));
+				grass.Quad(mat, ia, ib, ja, jb, new Vector2(uIn, va), new Vector2(uIn, vb), new Vector2(uOut, va), new Vector2(uOut, vb));
+				m.Quad(mat, ja, jb, ra, rb, new Vector2(uOut, va), new Vector2(uOut, vb), new Vector2(1f, va), new Vector2(1f, vb));
+			}
+			else
+			{
+				m.Quad(Paving(road.Kind), la, lb, ra, rb, new Vector2(0f, va), new Vector2(0f, vb), new Vector2(1f, va), new Vector2(1f, vb));
+			}
 			if (bridge && Covered(road, i, out bool first, out bool last))
 			{
 				CoveredPiece(m, road, i, a, b, first && a <= 0.0, last && b >= 1.0);

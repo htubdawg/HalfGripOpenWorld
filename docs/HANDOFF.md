@@ -4,10 +4,18 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (the micro box fix).
+Last written 2026-12-01 (the median's grip).
 
 ## Where things stand
 
+- **The highway's median drives like grass** (2026-12-01, `small-polish-branch`, 0.36.2, in-game test item 83). The owner: the grass
+  median had the road's properties. It was the trunk's texture on the road's mesh, whose collider has tarmac's handling. `RoadMesh.Strip`
+  now lays the trunk in three quads, the median (±`TrunkLanes.MedianHalf`) into a mesh of its own (`RoadMesh.Build`'s `median`, the
+  trunk's material and texture columns); `Streamer` makes it the tile part "Median" with the ground's `HandlingModifier` (`GroundGrip`
+  0.85, `GroundDrag` 1.6) and counts it driven for resets. The junctions' paved openings are laid over it 0.03 up in the road's part, so
+  crossing there is tarmac. meshcheck's `median` checks it (`MedianGrass`: 858 points along the centre line all on the median part, none
+  with the road's part at the grass's level); `clip`, `poke`, `float`, `faces` and `holes` unchanged; jview draws it as before (2 pixels
+  of K-rail foot now meet the median's surface). Not seen in game: the grip numbers are the fields', to tune if it feels wrong.
 - **Fixed: a micro car left standing in a junction's box** (2026-12-01, `small-polish-branch`, 0.36.1). trafficsim's `micro box`
   at node 433 (-12,661, -7,091), a trunk junction whose stretch of trunk on to the lit node 18 is only 28.6 box to box since the
   wider shoulder (room for two cars). `Micro.RoomPast` said "room" whenever the lane out was empty, without counting the cars
@@ -145,7 +153,8 @@ Last written 2026-12-01 (the micro box fix).
 - `tools/check.sh` (HalfGripRefs' game, the stub HalfGripTools built from `tools/halfgriptools-stub`): compiles with no warnings.
 - The stub HalfGripTools: `dotnet build tools/halfgriptools-stub/HalfGripTools.csproj -c Release -p:GameDir=<game> -o <dir>`.
 - Tools look for `../halfgriprefs/game`; with the repo cloned as `HalfGripRefs`, a symlink `halfgriprefs -> HalfGripRefs` does it.
-- This session (the micro box fix): check.sh compiles with no warnings; the full trafficsim on seeds 1 to 32 (with the game and every-junction
+- This session (the median's grip): check.sh compiles with no warnings; meshcheck `median faces clip poke float holes` pass.
+- The micro box fix: check.sh compiles with no warnings; the full trafficsim on seeds 1 to 32 (with the game and every-junction
   passes on seed 1): all checks pass.
 - The session before (Signal Ahead): check.sh compiles with no warnings; the full meshcheck passes. trafficsim not rerun (no traffic change:
   only `TrafficSignals.TrunkArrows` made internal).

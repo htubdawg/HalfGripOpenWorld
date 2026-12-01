@@ -436,7 +436,7 @@ internal static class Program
 	static List<(Vector3, Vector3, Vector3, int, Vector2, Vector2, Vector2)> BuildTile(int tx, int tz)
 	{
 		var list = new List<(Vector3, Vector3, Vector3, int, Vector2, Vector2, Vector2)>();
-		RoadMeshData road = RoadMesh.Build(tx, tz, Tile, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks);
+		RoadMeshData road = RoadMesh.Build(tx, tz, Tile, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
 		Vector3 o = new Vector3(tx * Tile, 0, tz * Tile);
 		void Add(RoadMeshData d, int baseCat)
 		{
@@ -447,7 +447,7 @@ internal static class Program
 			for (int m = 0; m < d.Triangles.Length; m++)
 			{
 				// A covered bridge's walls and roof stand over its deck: the deck is what is looked at.
-				if (d == road && m >= RoadMesh.Boards)
+				if ((d == road || d == median) && m >= RoadMesh.Boards)
 				{
 					continue;
 				}
@@ -459,6 +459,7 @@ internal static class Program
 			}
 		}
 		Add(road, 0);
+		Add(median, 0);
 		Add(verges, 10);
 		Add(sidewalks, 11);
 		Add(tracks, 12);

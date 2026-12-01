@@ -289,3 +289,11 @@ owner has reported on it.
      grid: every player starts in a bay at Shoopz`, and `Shoopz (the start): at ...`). Say if anyone starts out in the field or on the road.
    - Events: the start lights still hang over each course's start line for its race (they are put away again after it), and nowhere else.
    - No traffic parks at Shoopz or drives into it.
+
+83. The highway's median drives like grass (`small-polish-branch`, 0.36.2, not released; the ground and roads are the same: the
+   median is a part of its own with the ground's grip, 0.85 of tarmac's, and its rolling drag, 1.6 times).
+   - Drive onto the grass median between the carriageways: the car should slow and slide as on the fields beside the road, not hold
+     as on the tarmac. It looks the same as before.
+   - Cross at a junction's opening (the paved gap in the median): that is tarmac, as before.
+   - (0.36.1, traffic: no car left standing in the middle of a junction when the short stretch beyond it is full. Nothing to look for
+     unless you see one.)
