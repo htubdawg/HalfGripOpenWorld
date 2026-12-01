@@ -145,7 +145,9 @@ Last written 2026-12-01 (the micro box fix).
 - `tools/check.sh` (HalfGripRefs' game, the stub HalfGripTools built from `tools/halfgriptools-stub`): compiles with no warnings.
 - The stub HalfGripTools: `dotnet build tools/halfgriptools-stub/HalfGripTools.csproj -c Release -p:GameDir=<game> -o <dir>`.
 - Tools look for `../halfgriprefs/game`; with the repo cloned as `HalfGripRefs`, a symlink `halfgriprefs -> HalfGripRefs` does it.
-- This session (Signal Ahead): check.sh compiles with no warnings; the full meshcheck passes. trafficsim not rerun (no traffic change:
+- This session (the micro box fix): check.sh compiles with no warnings; the full trafficsim on seeds 1 to 32 (with the game and every-junction
+  passes on seed 1): all checks pass.
+- The session before (Signal Ahead): check.sh compiles with no warnings; the full meshcheck passes. trafficsim not rerun (no traffic change:
   only `TrafficSignals.TrunkArrows` made internal).
-- The session before: check.sh compiles with no warnings; trafficsim `TRAFFICSIM_ROOM=only` seeds 1 to 10, `TRAFFICSIM_STATE=only` 1 to 2 and
+- Before that: check.sh compiles with no warnings; trafficsim `TRAFFICSIM_ROOM=only` seeds 1 to 10, `TRAFFICSIM_STATE=only` 1 to 2 and
   `TRAFFICSIM_GAME=only` seed 1: all checks pass. The full trafficsim on 1 to 32 wasn't rerun (its phases 2 to 4 don't use `TrafficLive`).
