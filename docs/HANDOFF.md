@@ -14,7 +14,7 @@ Last written 2026-12-01.
   amber and red, dark on green; **on the highway only**. `SignalAhead.cs` lays them out (each trunk way into a lit junction, 8 s at the limit
   back, short of the lit junction behind, clear of side roads' mouths, no bridges over or under); `SignalHeads`/`SignalMesh` draw and light
   them; meshcheck `ahead` checks them (18 of 18 placed, 161 to 209 m real before the line). `AHEAD_PPM=<file>` draws one head-on. Not
-  seen in game yet: the RED's glow by day and night and the legend's size are guesses to tune from the owner's screenshots.
+  seen in game yet: the RED's glow by day and night and the legend's size (made as big as the diamond holds on a 60 in sign, after the owner asked) are guesses to tune from the owner's screenshots.
 - meshcheck didn't build (`TrafficStandIns.cs` wasn't excluded from it): now excluded.
 - **The traffic rework goes to `main` as 0.33.0** (2026-11-29: the pull request from `traffic-rework-branch`'s work, `main` merged in
   keeping the rework's tree; `main`'s only other work was the old traffic, which the rework replaces). The traffic is rebuilt from

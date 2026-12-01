@@ -392,13 +392,16 @@ namespace HalfGripOpenWorld
 			}
 		}
 
-		/// <summary>The Signal Ahead diamond's texture's side (pixels): the diamond corner to corner, the legend in the pixel font.</summary>
-		internal const int AheadFaceSize = 64, AheadBoxW = 32, AheadBoxH = 14;
+		/// <summary>The Signal Ahead diamond's texture's side and the RED panel's texture (pixels).</summary>
+		internal const int AheadFaceSize = 128, AheadBoxW = 44, AheadBoxH = 18;
+
+		/// <summary>The legend's font pixels: two across, three down (tall letters, as big as the diamond holds: the owner, 2026-12-01, "make the letters bigger").</summary>
+		private const int LegendX = 2, LegendY = 3;
 
 		/// <summary>
 		/// The SIGNAL AHEAD diamond's face (RGBA, rows from the bottom as Unity's): a yellow diamond with a black border inset from its
-		/// edge (the MUTCD's warning sign), SIGNAL over AHEAD in black; outside the diamond the sign's grey back (never drawn: the mesh is
-		/// the diamond).
+		/// edge (the MUTCD's warning sign), SIGNAL over AHEAD in black as big as the diamond's middle holds; outside the diamond the sign's
+		/// grey back (never drawn: the mesh is the diamond). The RED panel (its own quad) covers the top above SIGNAL.
 		/// </summary>
 		internal static byte[] AheadFace()
 		{
@@ -411,7 +414,7 @@ namespace HalfGripOpenWorld
 				{
 					double d = Math.Abs(x - c) + Math.Abs(y - c);
 					// Yellow to the edge, a black band a little in (the border), yellow inside it.
-					bool border = d > c - 4.5 && d <= c - 2.5;
+					bool border = d > c - 7.5 && d <= c - 3.5;
 					byte r = border ? (byte)12 : (byte)236, g = border ? (byte)12 : (byte)184, b = border ? (byte)12 : (byte)16;
 					if (d > c + 0.5)
 					{
@@ -420,15 +423,40 @@ namespace HalfGripOpenWorld
 					Lettering.Set(px, n, n, true, x, y, r, g, b);
 				}
 			}
-			// Lower than centred: the RED panel is set into the top of the diamond above them.
-			foreach ((string text, int top) in new[] { ("SIGNAL", 26), ("AHEAD", 37) })
-			{
-				Lettering.Draw(px, n, n, true, (n - Lettering.Width(text)) / 2, top, text, 1, 12, 12, 12);
-			}
+			// The two lines either side of the middle, two font rows apart.
+			int h = Lettering.Cap * LegendY, gap = 2 * LegendY / 2;
+			Legend(px, n, n, "SIGNAL", (int)Math.Round(c) - gap - h + 1, LegendX, LegendY, 12, 12, 12);
+			Legend(px, n, n, "AHEAD", (int)Math.Round(c) + gap + 1, LegendX, LegendY, 12, 12, 12);
 			return px;
 		}
 
-		/// <summary>The RED box's face (RGBA, rows from the bottom): black, RED in red, bright where <paramref name="lit"/>, a dull dark red where not (an LED legend off).</summary>
+		/// <summary>Draws <paramref name="text"/> centred across an RGBA buffer (rows from the bottom), its top <paramref name="top"/> rows down, each font pixel <paramref name="sx"/> by <paramref name="sy"/>.</summary>
+		private static void Legend(byte[] px, int w, int h, string text, int top, int sx, int sy, byte r, byte g, byte b)
+		{
+			int tw = Lettering.Width(text), th = Lettering.Rows;
+			byte[] glyphs = new byte[tw * th * 4];
+			Lettering.Draw(glyphs, tw, th, false, 0, 0, text, 1, 255, 255, 255);
+			int left = (w - tw * sx) / 2;
+			for (int y = 0; y < th; y++)
+			{
+				for (int x = 0; x < tw; x++)
+				{
+					if (glyphs[(y * tw + x) * 4 + 3] == 0)
+					{
+						continue;
+					}
+					for (int a = 0; a < sy; a++)
+					{
+						for (int d = 0; d < sx; d++)
+						{
+							Lettering.Set(px, w, h, true, left + x * sx + d, top + y * sy + a, r, g, b);
+						}
+					}
+				}
+			}
+		}
+
+		/// <summary>The RED panel's face (RGBA, rows from the bottom): black, RED in red filling it, bright where <paramref name="lit"/>, a dull dark red where not (an LED legend off).</summary>
 		internal static byte[] AheadBox(bool lit)
 		{
 			int w = AheadBoxW, h = AheadBoxH;
@@ -440,8 +468,7 @@ namespace HalfGripOpenWorld
 					Lettering.Set(px, w, h, true, x, y, 8, 8, 8);
 				}
 			}
-			const string text = "RED";
-			Lettering.Draw(px, w, h, true, (w - Lettering.Width(text)) / 2, (h - Lettering.Cap) / 2, text, 1, lit ? (byte)255 : (byte)46, lit ? (byte)10 : (byte)12, lit ? (byte)8 : (byte)12);
+			Legend(px, w, h, "RED", (h - Lettering.Cap * 2) / 2, 2, 2, lit ? (byte)255 : (byte)46, lit ? (byte)10 : (byte)12, lit ? (byte)8 : (byte)12);
 			return px;
 		}
 
