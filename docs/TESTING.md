@@ -21,3 +21,4 @@ owner has reported on it.
    - A third player joins the room after a few panels are broken: those panels are gone for them too.
    - A scrape that only dents the rail stays a dent on that machine only (expected).
    - A traffic car (a physics car near a player) breaking a panel: broken for everyone too.
+92. Season calendar (0.39.0). Start a solo race on December 1 with Season set to Auto. Check the Season line in LogOutput.log for the date and decorations on. Start another race with Off and check for decorations off. In a room, join from a machine whose local date differs from the host’s. Both logs should show the host’s race-start date, including for a late join after midnight. A joiner using ForceDecorations should see decorations on in their log even when the host uses Off.

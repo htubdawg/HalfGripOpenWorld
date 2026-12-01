@@ -1,7 +1,7 @@
 # Christmas and snow cover
 
 The plan for the season, snow lying on the ground and the roads, and Christmas decorations in the towns, worked out with the owner
-on 2026-12-01 (discussion only; nothing built yet). Branch: `christmas-branch`. The owner's decisions are also in `docs/PLAN.md`'s
+on 2026-12-01 (first implementation on `gpt-christmas-branch`). Branch: `christmas-branch`. The owner's decisions are also in `docs/PLAN.md`'s
 standing decisions.
 
 ## The owner's decisions
@@ -24,7 +24,7 @@ standing decisions.
 - **Config `Season`**: Auto (the date) / Off / Force winter / Force decorations; honoured everywhere, room or not. Nothing in the
   world's layout, the traffic's lockstep simulation or the deer's rooms reads it.
 - From the date:
-  - **Decorations window**: the day after Thanksgiving to about January 6.
+  - **Decorations window**: December 1 through January 6, inclusive.
   - **Winter climate**: the snow line, the chance and depth of snow lying, storms more often snow.
 - **Central PA, roughly** (check against NOAA normals for State College when building): snow lying on November's odd day; December about
   30 to 40% of days; January the most; February close behind; March now and then; none April to October. **Dec 20 to 26 always white.**

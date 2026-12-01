@@ -11,12 +11,37 @@ using HalfGripOpenWorld;
 // (Storms.Fill) against Storms.At at its samples, and what a field costs. Exits 1 if a check fails.
 internal static class Program
 {
+	private static bool CheckSeason()
+	{
+		foreach ((DateTime date, bool dressed) in new[] {
+			(new DateTime(2026, 11, 30), false), (new DateTime(2026, 12, 1), true),
+			(new DateTime(2026, 12, 31), true), (new DateTime(2027, 1, 1), true),
+			(new DateTime(2027, 1, 6), true), (new DateTime(2027, 1, 7), false) })
+		{
+			RaceSeason host = new RaceSeason(117, SeasonMode.Auto, date);
+			foreach (SeasonMode mode in Enum.GetValues(typeof(SeasonMode)))
+			{
+				RaceSeason guest = new RaceSeason(117, mode, null);
+				bool expected = mode == SeasonMode.ForceDecorations || (mode != SeasonMode.Off && dressed);
+				if (host.Decorations != dressed || !host.Matches(guest.Packet()) ||
+					guest.Accept(new RaceSeason(116, mode, date).Packet()) || !guest.Accept(host.Packet()) ||
+					guest.Date != date || guest.Decorations != expected || guest.Accept(host.Packet()))
+				{
+					Console.WriteLine($"FAIL: season on {date:yyyy-MM-dd} with {mode}");
+					return false;
+				}
+			}
+		}
+		Console.WriteLine("Season dates, local overrides and race-date packets pass");
+		return true;
+	}
+
 	private static int Main(string[] args)
 	{
 		string output = args.Length > 0 ? args[0] : "storms.ppm";
 		int seed = args.Length > 1 ? int.Parse(args[1]) : 12345;
 		double apart = (args.Length > 2 ? double.Parse(args[2]) : 10.0) * 60.0;
-		bool ok = true;
+		bool ok = CheckSeason();
 
 		Console.WriteLine("seed   rainy  wet day  snow line  wind      raining: mean  min  max   overcast  wet");
 		double all = 0.0;

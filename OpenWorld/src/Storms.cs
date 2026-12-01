@@ -2,6 +2,59 @@ using System;
 
 namespace HalfGripOpenWorld
 {
+	internal enum SeasonMode { Auto, Off, ForceWinter, ForceDecorations }
+
+	/// <summary>The race keeps its opening date through midnight. Only the host supplies a date in a room.</summary>
+	internal sealed class RaceSeason
+	{
+		internal const byte Tag = 0xC1;
+		internal readonly int Seed;
+		internal readonly SeasonMode Mode;
+		internal DateTime? Date { get; private set; }
+
+		internal RaceSeason(int seed, SeasonMode mode, DateTime? date)
+		{
+			Seed = seed;
+			Mode = mode;
+			Date = date?.Date;
+		}
+
+		internal bool Decorations => Mode == SeasonMode.ForceDecorations ||
+			(Mode != SeasonMode.Off && Date.HasValue &&
+			(Date.Value.Month == 12 || (Date.Value.Month == 1 && Date.Value.Day <= 6)));
+
+		/// <summary>A request contains the race seed. The host appends its day count to the reply.</summary>
+		internal byte[] Packet()
+		{
+			byte[] packet = new byte[Date.HasValue ? 9 : 5];
+			packet[0] = Tag;
+			BitConverter.GetBytes(Seed).CopyTo(packet, 1);
+			if (Date.HasValue)
+			{
+				BitConverter.GetBytes((int)(Date.Value.Ticks / TimeSpan.TicksPerDay)).CopyTo(packet, 5);
+			}
+			return packet;
+		}
+
+		internal bool Matches(byte[] packet) => (packet.Length == 5 || packet.Length == 9) &&
+			packet[0] == Tag && BitConverter.ToInt32(packet, 1) == Seed;
+
+		internal bool Accept(byte[] packet)
+		{
+			if (Date.HasValue || !Matches(packet) || packet.Length != 9)
+			{
+				return false;
+			}
+			int days = BitConverter.ToInt32(packet, 5);
+			if (days < 0 || days > DateTime.MaxValue.Ticks / TimeSpan.TicksPerDay)
+			{
+				return false;
+			}
+			Date = new DateTime(days * TimeSpan.TicksPerDay);
+			return true;
+		}
+	}
+
 	/// <summary>
 	/// The weather over the world: rain cells that are born, drift with the wind, build, rain and die away, so it rains in some places
 	/// and not in others, and a shower can be seen coming, driven out of or waited out. Snow instead of rain above the race's snow line.

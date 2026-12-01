@@ -226,6 +226,11 @@ namespace HalfGripOpenWorld
 		{
 			try
 			{
+				if (data != null && data.Length > 0 && data[0] == RaceSeason.Tag)
+				{
+					Weather.ReceiveDate(from, data);
+					return;
+				}
 				if (data != null && data.Length > 0 && data[0] == DeerRoom.Tag)
 				{
 					DeerRoom.Received(from, data);

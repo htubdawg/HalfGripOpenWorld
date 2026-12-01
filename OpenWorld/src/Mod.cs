@@ -21,6 +21,7 @@ namespace HalfGripOpenWorld
 		internal static ManualLogSource Log;
 		internal static ModContext Ctx;
 
+		internal static ConfigEntry<SeasonMode> Season;
 		internal static ConfigEntry<bool> TestMode;
 		internal static ConfigEntry<float> RespawnSeconds;
 		internal static ConfigEntry<int> TileRadius;
@@ -62,6 +63,7 @@ namespace HalfGripOpenWorld
 			Log = ctx.Log;
 			Ctx = ctx;
 
+			Season = ctx.Config.Bind("World", "Season", SeasonMode.Auto, "Season for the next race, including in rooms. Auto uses the race-start date (the host's in a room). Off disables seasonal effects. ForceWinter selects winter weather. ForceDecorations enables decorations on any date. The usual decoration season is December 1 through January 6.");
 			TestMode = ctx.Config.Bind("Map", "TestMode", false, "Every race you start is in the Open World, whatever the run map says. For trying it out. Off, the Open World is only reached from a Multiplayer room's map list (it is never dealt on a run map: a free-roam race has no finish).");
 			RespawnSeconds = ctx.Config.Bind("Map", "RespawnSeconds", 3f, new ConfigDescription("Solo: how many seconds after a wreck the car is put back on the nearest road, repaired. (In a Multiplayer room the room's own respawn time counts.)", new AcceptableValueRange<float>(1f, 30f)));
 			TileRadius = ctx.Config.Bind("World", "TileRadius", 5, new ConfigDescription("How many tiles of ground (250 units, about 75 m, a side) are kept loaded around the car in each direction. 5 is about 420 m, which the fog hides. More draws further and costs memory and frame time. Only changes your own view.", new AcceptableValueRange<int>(2, 10)));

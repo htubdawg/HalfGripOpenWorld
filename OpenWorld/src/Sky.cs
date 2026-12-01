@@ -524,6 +524,7 @@ namespace HalfGripOpenWorld
 			long timed = FramePerf.Now;
 			try
 			{
+				Weather.RequestDate(Time.realtimeSinceStartupAsDouble);
 				UpdateSky();
 			}
 			finally

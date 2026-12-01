@@ -6,6 +6,10 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 Last written 2026-12-01 (README tidied, the checklist gone over with the owner).
 
+## Christmas branch
+
+0.39.0 implements the first step of docs/CHRISTMAS.md. The host keeps its local date at race start and answers a joining player's request with it. Each player applies their own Season setting. The December 1 through January 6 decoration window is inclusive. Check the Season line in the log (item 92). Next is the seasonal snow line and deer coat, then snow cover and decorations.
+
 ## Where things stand
 
 - **README and checklist** (2026-12-01, `claude/elegant-lamport-1pckup`, docs only). The README's features split into sections, the

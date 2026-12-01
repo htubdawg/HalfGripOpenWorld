@@ -23,6 +23,39 @@ namespace HalfGripOpenWorld
 
 		/// <summary>The seed this race's sky comes from.</summary>
 		internal static int Seed;
+		internal static RaceSeason Season;
+		private static double nextDateRequest;
+
+		internal static void RequestDate(double clock)
+		{
+			if (Season == null || Season.Date.HasValue || !EventLink.InRoom || clock < nextDateRequest)
+			{
+				return;
+			}
+			nextDateRequest = clock + 2.0;
+			Mod.Ctx.Net.SendToHost(Season.Packet());
+		}
+
+		internal static void ReceiveDate(ulong from, byte[] data)
+		{
+			if (!EventLink.InRoom || Season == null || !Season.Matches(data))
+			{
+				return;
+			}
+			if (HalfGripTools.Net.IsHost && data.Length == 5 && Season.Date.HasValue)
+			{
+				Mod.Ctx.Net.Send(Season.Packet(), from);
+			}
+			else if (from == HalfGripTools.Net.HostId && Season.Accept(data))
+			{
+				LogSeason();
+			}
+		}
+
+		private static void LogSeason()
+		{
+			Mod.Log.LogInfo($"Season for race {Seed}: {Season.Date:yyyy-MM-dd}, {Season.Mode}, decorations {(Season.Decorations ? "on" : "off")}");
+		}
 
 		/// <summary>The look for the night, blended to by <see cref="Sky"/> (the day's is the active weather). Null if none could be drawn.</summary>
 		internal static WeatherProfile Night;
@@ -35,6 +68,12 @@ namespace HalfGripOpenWorld
 				if (!fromRoom)
 				{
 					Seed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
+				}
+				Season = new RaceSeason(Seed, Mod.Season.Value, !EventLink.InRoom || HalfGripTools.Net.IsHost ? DateTime.Today : (DateTime?)null);
+				nextDateRequest = 0.0;
+				if (Season.Date.HasValue)
+				{
+					LogSeason();
 				}
 				// Logged at once (before anything below can fail): the weather, the storms and the deer all come from it, so a
 				// report can be replayed exactly.
