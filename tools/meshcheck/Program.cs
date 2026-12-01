@@ -12,6 +12,8 @@ using UnityEngine;
 //               later of one class) poking through the other (junctions, crossings), by more than 0.02
 //   3. float:   road centres floating more than 0.5 over the ground
 //   4. grades:  drawn road pieces no steeper than their class's grade allows (Network.Leeway near junctions)
+//   4b. profile: the trunk's grade never changing by more than 0.5% from one piece to the next: every height step left a plain
+//                corner, level to 5% between two samples, and at speed each threw the car up or dropped it like a ramp (Network.Round)
 //   5. bridges: every point of a road surface over a river's water at least 4 above the water
 //   5b. flooded: no road surface under any water surface drawn over it (a river's out to where its surface is drawn, a lake's or
 //                the sea's on its cells and the cells round them)
@@ -74,7 +76,7 @@ using UnityEngine;
 //                group's spots and the legs between them on the drawn ground, never in water above a deer's belly nor over a drop,
 //                every crossing place on the road it crosses, and every deer followed over half an hour of race time never deep in
 //                water nor on any road's paving away from its group's crossing place, standing on the ground as drawn; how far
-//                that is from the drawn ground (nowhere); dead deer (DeerKills): bodies thrown by a car at every deer of one race,
+//                that is from the drawn ground (nowhere); dead deer (DeerKills): bodies thrown by a car at every deer of one race (and every deer, living or dead, kept 4 off the highway's guard rails and K-rails),
 //                at speeds up to 150 on the speedometer, and shot ones, all coming to rest within the time allowed lying on the
 //                drawn ground (never under it while moving), the same on a second run with frames of other lengths; the kill
 //                messages read back as sent, and the host's kill put in place of another; how many groups the DeerAmount setting
@@ -104,6 +106,7 @@ internal static class Program
 			("poke", Poke),
 			("float", Float),
 			("grades", Grades),
+			("profile", Profile),
 			("bridges", Bridges),
 			("flooded", Flooded),
 			("water", Water),
@@ -122,6 +125,7 @@ internal static class Program
 			("climb", ClimbChecks),
 			("signs", SignChecks),
 			("garages", GarageChecks),
+			("spawn", SpawnChecks),
 			("events", EventChecks),
 			("holes", Holes),
 			("joints", Joints),
@@ -140,6 +144,8 @@ internal static class Program
 			("median", MedianChecks),
 			("bays", BayChecks),
 			("lights", SignalChecks),
+			("ahead", AheadChecks),
+			("guardrails", GuardRailChecks),
 			("lanes", LaneChecks),
 		};
 		// Some checks' lines don't say FAIL themselves: the failing ones are named at the end.
@@ -392,10 +398,50 @@ internal static class Program
 				if (g > (r.Gaps.Count > 0 ? Network.Leeway(r, i) : Grade[(int)r.Kind]) + 0.01)
 				{
 					bad++;
+					if (bad <= 10)
+					{
+						Console.WriteLine("  grades: " + r.Kind + " '" + r.Name + "' piece " + i + " of " + r.Count + " at (" + r.X[i].ToString("0") + ", " + r.Z[i].ToString("0") + "): " + (g * 100.0).ToString("0.0") + "%, " + Network.Nearest(r.X[i], r.Z[i], 200.0, RoadKind.Trunk, RoadKind.Trunk).ToString("0") + " from the trunk; Y " + string.Join(" ", Enumerable.Range(Math.Max(0, i - 3), Math.Min(r.Count, i + 4) - Math.Max(0, i - 3)).Select(q => r.Y[q].ToString("0.0"))));
+					}
 				}
 			}
 		}
 		Console.WriteLine("grades:  " + bad + " of " + pieces + " drawn road pieces steeper than their class allows, steepest " + worst.ToString("0.00") + " times its limit");
+		return bad == 0;
+	}
+
+	/// <summary>The most the trunk's grade may change from one piece to the next (8 units): Network.Round's vertical curves change
+	/// it 0.2% at most, the old corners up to 6%.</summary>
+	private const double ProfileKink = 0.005;
+
+	private static bool Profile()
+	{
+		int joints = 0, bad = 0;
+		double worst = 0.0, wx = 0.0, wz = 0.0;
+		foreach (Network.Road r in Network.Roads)
+		{
+			if (r.Kind != RoadKind.Trunk)
+			{
+				continue;
+			}
+			for (int i = 1; i + 1 < r.Count; i++)
+			{
+				double g0 = (r.Y[i] - r.Y[i - 1]) / Math.Max(1e-6, r.S[i] - r.S[i - 1]);
+				double g1 = (r.Y[i + 1] - r.Y[i]) / Math.Max(1e-6, r.S[i + 1] - r.S[i]);
+				double d = Math.Abs(g1 - g0);
+				joints++;
+				if (d > worst)
+				{
+					worst = d;
+					wx = r.X[i];
+					wz = r.Z[i];
+				}
+				if (d > ProfileKink)
+				{
+					bad++;
+				}
+			}
+		}
+		Console.WriteLine("profile: " + bad + " of " + joints + " joints along the trunk where its grade changes by over " + (ProfileKink * 100.0).ToString("0.0") + "%, most " + (worst * 100.0).ToString("0.00") + "% at (" + wx.ToString("0") + ", " + wz.ToString("0") + ")  " + (bad == 0 ? "ok" : "FAIL"));
 		return bad == 0;
 	}
 
@@ -727,6 +773,98 @@ internal static class Program
 		return ok;
 	}
 
+	/// <summary>
+	/// The trunk's grass median handles as the ground does (the owner, 2026-12-01: it had the road's grip): along the trunk's centre line
+	/// every 20 where the road is drawn, the median's own part (<see cref="RoadMesh.Build"/>'s median, given the ground's grip) under the
+	/// point, and no triangle of the road's part at the grass's level (only the junctions' paving laid over it, lifted).
+	/// </summary>
+	private static bool MedianGrass()
+	{
+		Dictionary<long, (RoadMeshData road, RoadMeshData median)> built = new Dictionary<long, (RoadMeshData, RoadMeshData)>();
+		int samples = 0, onGrass = 0, noGrass = 0, tarmac = 0;
+		foreach (Network.Road road in Network.Roads)
+		{
+			if (road.Kind != RoadKind.Trunk)
+			{
+				continue;
+			}
+			for (int i = 0; i + 1 < road.Count; i++)
+			{
+				if (road.Bridge[i] || road.Bridge[i + 1])
+				{
+					continue;
+				}
+				Network.Spans(road, i, spans);
+				double len = road.S[i + 1] - road.S[i];
+				foreach ((double t0, double t1) in spans)
+				{
+					for (double s = Math.Ceiling((road.S[i] + len * t0 + 2.0) / 20.0) * 20.0; s < road.S[i] + len * t1 - 2.0; s += 20.0)
+					{
+						double t = (s - road.S[i]) / len;
+						Network.Point(road, i, t, 0, 0.0, out double x, out double z, out double y);
+						int tx = (int)Math.Floor(x / 250.0), tz = (int)Math.Floor(z / 250.0);
+						long key = ((long)tx << 32) | (uint)tz;
+						if (!built.TryGetValue(key, out (RoadMeshData road, RoadMeshData median) parts))
+						{
+							RoadMeshData r = RoadMesh.Build(tx, tz, 250f, Terrain, out _, out _, out _, out RoadMeshData m);
+							built[key] = parts = (r, m);
+						}
+						samples++;
+						double px = x - tx * 250.0, pz = z - tz * 250.0;
+						if (!PartAt(parts.median, px, pz, -1e9, out double gy))
+						{
+							noGrass++;
+							continue;
+						}
+						onGrass++;
+						if (PartAt(parts.road, px, pz, gy + 0.015, out double ry) && ry < gy + 0.015)
+						{
+							tarmac++;
+						}
+					}
+				}
+			}
+		}
+		bool ok = samples > 100 && noGrass == 0 && tarmac == 0;
+		Console.WriteLine("  median grass: " + onGrass + " of " + samples + " points on the trunk's centre line on the median's own part (" + noGrass + " not), " + tarmac + " with the road's part at the grass's level  " + (ok ? "ok" : "FAIL"));
+		return ok;
+	}
+
+	/// <summary>Whether a triangle of <paramref name="d"/> lies under tile-local (x, z), and the lowest such surface's height no lower than <paramref name="above"/>.</summary>
+	private static bool PartAt(RoadMeshData d, double x, double z, double above, out double y)
+	{
+		y = double.MaxValue;
+		if (d == null)
+		{
+			return false;
+		}
+		bool found = false;
+		foreach (int[] t in d.Triangles)
+		{
+			for (int k = 0; k + 2 < t.Length; k += 3)
+			{
+				Vector3 a = d.Vertices[t[k]], b = d.Vertices[t[k + 1]], c = d.Vertices[t[k + 2]];
+				double det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+				if (Math.Abs(det) < 1e-9)
+				{
+					continue;
+				}
+				double l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / det, l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / det, l3 = 1.0 - l1 - l2;
+				if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6)
+				{
+					continue;
+				}
+				double h = l1 * a.y + l2 * b.y + l3 * c.y;
+				if (h >= above - 1.0 && h < y)
+				{
+					y = h;
+					found = true;
+				}
+			}
+		}
+		return found;
+	}
+
 	private static bool MedianChecks()
 	{
 		int notBay = 0, through = 0, loose = 0, shortBays = 0, railNear = 0, railOnBay = 0;
@@ -797,9 +935,10 @@ internal static class Program
 		}
 		// The bay between the centre line and the inner lane, on its own side; the lanes clear of the median and inside the road.
 		bool section = TrunkLanes.BayOut > 0.0 && TrunkLanes.BayIn <= TrunkLanes.MedianHalf + TrunkLanes.InnerShoulder && TrunkLanes.InnerMid - TrunkLanes.LaneWidth * 0.5 >= TrunkLanes.MedianHalf + TrunkLanes.InnerShoulder
-			&& TrunkLanes.EdgeLine <= 40.0 && Math.Abs(Traffic.LaneOffset(Network.Roads.First(r => r.Kind == RoadKind.Trunk)) - TrunkLanes.OuterMid) < 1e-9;
+			&& TrunkLanes.EdgeLine <= TrunkLanes.Half && Math.Abs(Traffic.LaneOffset(Network.Roads.First(r => r.Kind == RoadKind.Trunk)) - TrunkLanes.OuterMid) < 1e-9;
 		double share = trunkLength > 0.0 ? railed / trunkLength : 1.0;
-		bool ok = notBay == 0 && through == 0 && loose == 0 && shortBays == 0 && railNear == 0 && railOnBay == 0 && section && TrunkLanes.Rails.Count > 0 && share < 0.3 && TrunkLanes.Zones.Count > 0;
+		bool grass = MedianGrass();
+		bool ok = notBay == 0 && through == 0 && loose == 0 && shortBays == 0 && railNear == 0 && railOnBay == 0 && section && TrunkLanes.Rails.Count > 0 && share < 0.3 && TrunkLanes.Zones.Count > 0 && grass;
 		Console.WriteLine("median: " + TrunkLanes.Junctions.Count + " junctions on the trunk, " + TrunkLanes.Zones.Count + " left-turn bays (" + notBay + " not bays, " + through + " through a junction, " + loose + " leading nowhere, " + shortBays + " too short); "
 			+ TrunkLanes.Rails.Count + " K-rails, " + (railed / 3.3).ToString("0") + " m real, " + (share * 100.0).ToString("0") + "% of the trunk (" + railNear + " near a junction, " + railOnBay + " on a bay); cross-section " + (section ? "ok" : "wrong") + "  " + (ok ? "ok" : "FAIL"));
 		return ok;
@@ -934,6 +1073,404 @@ internal static class Program
 		Console.WriteLine("lights: " + SignalPoles.All.Count + " masts (" + far + " far side, " + shared + " sharing a pole) with " + heads + " heads; ways in with no mast " + SignalPoles.Skipped
 			+ ", ways in whose lights can't be seen from the stop line " + unseen + " of " + ways + ", poles on paving or in water " + onPaving + ", poles in each other " + together + ", ways in with no stop line " + noLine + ", spans " + spans + ", green boards " + boards + ", lit junctions with a fingerpost " + litNoSign + ", without lights or fingerpost " + signNoLight + ", heads past 180 ft " + tooFar + " (reported)" + (ok ? "  ok" : "  FAIL"));
 		return ok && SignalPoles.All.Count > 0;
+	}
+
+	/// <summary>
+	/// The highway's guard rail (<see cref="GuardRails"/>; the owner, 2026-12-01: breakable, on the highway only) and its K-rail (along the
+	/// median's edges, not down its middle): some rail laid; each panel's posts off every other road's paving, out of the water, standing
+	/// on the drawn ground (it no higher than the beam's foot, no lower than the posts reach), clear of the lights' and signs' poles; none
+	/// on a bridge's deck or in a side road's mouth on its side; each run carried on past a bridge it leads to; the K-rail on the grass.
+	/// </summary>
+	private static bool GuardRailChecks()
+	{
+		if (SignalPoles.All.Count == 0)
+		{
+			SignalPoles.Build();
+			SignalAhead.Build();
+		}
+		System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+		GuardRails.Build();
+		double ms = watch.Elapsed.TotalMilliseconds;
+		int paved = 0, wet = 0, floating = 0, buried = 0, poles = 0, onDeck = 0, inMouth = 0;
+		double worstUp = double.MinValue, worstDown = double.MaxValue;
+		foreach (GuardRails.Piece p in GuardRails.Pieces)
+		{
+			GuardRails.Run run = GuardRails.Runs[p.Run];
+			foreach (double f in new[] { 0.0, 0.5 })
+			{
+				double x = p.Ax + (p.Bx - p.Ax) * f - p.Nx * 0.52, z = p.Az + (p.Bz - p.Az) * f - p.Nz * 0.52;
+				double baseY = p.Ay + (p.By - p.Ay) * f + Network.Lift;
+				if (Network.OnOtherPaving(x, z, run.Road))
+				{
+					paved++;
+				}
+				if (Rivers.Water(x, z, out double level) && WorldGen.Height(x, z) - Network.Lift < level + 0.3)
+				{
+					wet++;
+				}
+				double ground = Mesh(x, z) - baseY;
+				worstUp = Math.Max(worstUp, ground);
+				worstDown = Math.Min(worstDown, ground);
+				if (ground > 1.0)
+				{
+					buried++;
+					Console.WriteLine("  guardrails: the ground " + ground.ToString("0.0") + " over the rail's foot at (" + x.ToString("0") + ", " + z.ToString("0") + ")");
+				}
+				if (ground < -2.8)
+				{
+					floating++;
+					Console.WriteLine("  guardrails: a post " + (-ground).ToString("0.0") + " over the ground at (" + x.ToString("0") + ", " + z.ToString("0") + ")");
+				}
+				foreach (SignalPoles.Mast m in SignalPoles.All)
+				{
+					if (Math.Sqrt((m.X - x) * (m.X - x) + (m.Z - z) * (m.Z - z)) < 1.0 || (m.Span > 0.0 && Math.Sqrt((m.X2 - x) * (m.X2 - x) + (m.Z2 - z) * (m.Z2 - z)) < 1.0))
+					{
+						poles++;
+					}
+				}
+				foreach (SignalAhead.Warn w in SignalAhead.All)
+				{
+					if (Math.Sqrt((w.X - x) * (w.X - x) + (w.Z - z) * (w.Z - z)) < 1.0)
+					{
+						poles++;
+					}
+				}
+				if (Signs.Near(x, z, 2.5))
+				{
+					poles++;
+				}
+			}
+		}
+		foreach (GuardRails.Run run in GuardRails.Runs)
+		{
+			Network.Road road = Network.Roads[run.Road];
+			for (double s = run.S0 + 1.0; s < run.S1 - 1.0; s += 4.0)
+			{
+				Network.Locate(road, s, out int i, out double _);
+				if (road.Bridge[i] && road.Bridge[i + 1])
+				{
+					onDeck++;
+					break;
+				}
+			}
+			foreach (TrunkLanes.Junction j in TrunkLanes.Junctions)
+			{
+				if (j.Road == run.Road && (j.Side == 0 || j.Side == run.Side) && j.S > run.S0 - TrunkLanes.Mouth && j.S < run.S1 + TrunkLanes.Mouth)
+				{
+					inMouth++;
+					Console.WriteLine("  guardrails: a run " + run.S0.ToString("0") + " to " + run.S1.ToString("0") + " in the mouth of the side road at " + j.S.ToString("0"));
+				}
+			}
+		}
+		// Each trunk bridge's approaches railed on each edge, where the edge is free to be.
+		int bridges = 0, approached = 0;
+		foreach (Network.Road road in Network.Roads)
+		{
+			if (road.Kind != RoadKind.Trunk || road.Count < 2)
+			{
+				continue;
+			}
+			int t = Network.Roads.IndexOf(road);
+			for (int i = 1; i < road.Count; i++)
+			{
+				if (!road.Bridge[i] || road.Bridge[i - 1])
+				{
+					continue;
+				}
+				for (int side = -1; side <= 1; side += 2)
+				{
+					double s = road.S[i - 1] - 8.0;
+					if (GuardRails.Blocked(t, side, s, road.S[road.Count - 1]))
+					{
+						continue;
+					}
+					bridges++;
+					foreach (GuardRails.Run run in GuardRails.Runs)
+					{
+						if (run.Road == t && run.Side == side && s >= run.S0 - 1.0 && s <= run.S1 + 1.0)
+						{
+							approached++;
+							break;
+						}
+					}
+				}
+			}
+		}
+		// Every panel's meshes as the game builds them: each face's normal a unit vector, wound its way (a zero normal glowed white).
+		int badFaces = 0, faces = 0;
+		foreach (GuardRails.Piece p in GuardRails.Pieces)
+		{
+			double fx = p.Bx - p.Ax, fz = p.Bz - p.Az;
+			float len = (float)Math.Sqrt(fx * fx + fz * fz);
+			foreach (float toward in new[] { 1f, -1f })
+			{
+				GuardRailMesh.Build(p, len, (float)(p.By - p.Ay), toward, out GuardRailMesh.Part beam, out GuardRailMesh.Part posts);
+				badFaces += GuardRailMesh.Broken(beam) + GuardRailMesh.Broken(posts);
+				faces += (beam.T.Count + posts.T.Count) / 3;
+			}
+		}
+		bool grass = RoadMesh.KRailMid > 0.0 && RoadMesh.KRailMid + 1.0 < TrunkLanes.MedianHalf;
+		bool ok = GuardRails.Pieces.Count > 0 && paved == 0 && wet == 0 && floating == 0 && buried == 0 && poles == 0 && onDeck == 0 && inMouth == 0 && approached == bridges && grass && badFaces == 0 && faces > 0;
+		Console.WriteLine("guardrails: " + GuardRails.Runs.Count + " runs, " + (GuardRails.Length() / 3.3).ToString("0") + " m real, " + GuardRails.Pieces.Count + " panels in " + ms.ToString("0") + " ms; posts on paving " + paved + ", in water " + wet
+			+ ", over the ground " + floating + ", buried " + buried + " (ground " + worstDown.ToString("0.0") + " to " + worstUp.ToString("0.0") + " from the foot), by a pole " + poles + "; runs on a deck " + onDeck + ", in a mouth " + inMouth
+			+ "; bridge approaches railed " + approached + " of " + bridges + "; K-rail on the median's grass " + (grass ? "yes" : "NO") + "; " + badFaces + " of " + faces + " mesh faces with a broken normal  " + (ok ? "ok" : "FAIL"));
+		return ok;
+	}
+
+	/// <summary>
+	/// The highway's Signal Ahead signs (<see cref="SignalAhead"/>; the owner, 2026-12-01): every trunk way into a junction with lights
+	/// has one, and only those; its pole off the paving and the water and clear of the lights' poles; between its junction and the one
+	/// behind (none between), 4.5 to 10 s short of the line at the limit, on no bridge and under none; the diamond over the line between
+	/// the two through lanes of its own carriageway, seen from 300 back in the outer lane over the ground; its RED lit through every amber
+	/// and red of the through heads and from <see cref="SignalAhead.Lead"/> before each amber, dark otherwise; the beacons in turn.
+	/// </summary>
+	private static bool AheadChecks()
+	{
+		if (SignalPoles.All.Count == 0)
+		{
+			SignalPoles.Build();
+		}
+		System.Diagnostics.Stopwatch built = System.Diagnostics.Stopwatch.StartNew();
+		SignalAhead.Build();
+		double buildMs = built.Elapsed.TotalMilliseconds;
+		int wanted = 0, bad = 0, hidden = 0, wrongLit = 0;
+		foreach (int node in TrafficSignals.Nodes)
+		{
+			for (int k = 0; k < Traffic.Links[node].Count; k++)
+			{
+				wanted += SignalAhead.Wanted(node, k) ? 1 : 0;
+			}
+		}
+		void Bad(SignalAhead.Warn w, string why)
+		{
+			bad++;
+			if (bad <= 10)
+			{
+				Console.WriteLine("    ahead: node " + w.Node + " arm " + w.Arm + " at (" + w.X.ToString("0") + ", " + w.Z.ToString("0") + "): " + why);
+			}
+		}
+		foreach (SignalAhead.Warn w in SignalAhead.All)
+		{
+			Network.Road road = Network.Roads[w.Road];
+			Traffic.Edge e = Traffic.Edges[Traffic.Links[w.Node][w.Arm]];
+			double limit = Traffic.Limit(RoadKind.Trunk, Traffic.Nodes[w.Node].X, Traffic.Nodes[w.Node].Z);
+			if (!SignalAhead.Wanted(w.Node, w.Arm) || road.Kind != RoadKind.Trunk)
+			{
+				Bad(w, "not a trunk way into a lit junction");
+			}
+			if (!SignalPoles.Clear(w.X, w.Z))
+			{
+				Bad(w, "pole on paving, in water or on a sign");
+			}
+			foreach (SignalPoles.Mast m in SignalPoles.All)
+			{
+				if ((m.X - w.X) * (m.X - w.X) + (m.Z - w.Z) * (m.Z - w.Z) < 25.0 || (m.Span > 0.0 && (m.X2 - w.X) * (m.X2 - w.X) + (m.Z2 - w.Z) * (m.Z2 - w.Z) < 25.0))
+				{
+					Bad(w, "pole in a light's pole");
+				}
+			}
+			// No lit junction between it and its own, and clear of the mouths of the side roads it stands before.
+			double js = e.B == w.Node ? e.Sb : e.Sa;
+			foreach (int edge in Traffic.RoadEdges[w.Road])
+			{
+				Traffic.Edge o = Traffic.Edges[edge];
+				foreach ((int at, double os) in new[] { (o.A, o.Sa), (o.B, o.Sb) })
+				{
+					double from = Math.Abs(os - w.S);
+					if (at != w.Node && (os - w.S) * (js - os) > 0.0 && TrafficSignals.Has(at))
+					{
+						Bad(w, "a lit junction (node " + at + ") between it and its own");
+					}
+					if (at != w.Node && from < Traffic.Nodes[at].Box + 20.0)
+					{
+						Bad(w, "in the mouth of node " + at);
+					}
+				}
+			}
+			if ((js - w.S) * (e.B == w.Node ? 1 : -1) <= 0.0)
+			{
+				Bad(w, "past its junction");
+			}
+			if (w.Before < limit * SignalAhead.Nearest - 1e-6 || w.Before > limit * 10.0)
+			{
+				Bad(w, (w.Before / limit).ToString("0.0") + " s short of the junction");
+			}
+			Network.Locate(road, w.S, out int i, out double _);
+			if (road.Bridge[i] || road.Bridge[i + 1] || SignalAhead.Overhead(w.Road, w.X - w.Ax * w.SignAt, w.Z - w.Az * w.SignAt))
+			{
+				Bad(w, "on a bridge or under a road");
+			}
+			// The diamond's middle: over its own carriageway, halfway between the two lanes' middles.
+			double sx = w.X + w.Ax * w.SignAt, sz = w.Z + w.Az * w.SignAt;
+			Traffic.At(road, w.S, out double cx, out double cz, out double cy);
+			double rx = -w.Ax, rz = -w.Az, off = (sx - cx) * rx + (sz - cz) * rz;
+			double hx = -w.Fx, hz = -w.Fz;
+			// Right of the cars' way (traffic keeps right: their right is (hz, -hx)), where their carriageway is.
+			if (Math.Abs(off - (TrunkLanes.InnerMid + TrunkLanes.OuterMid) * 0.5) > 0.5 || Math.Abs(rx - hz) + Math.Abs(rz + hx) > 1e-6)
+			{
+				Bad(w, "the diamond not over its lanes (" + off.ToString("0.0") + " right of the line)");
+			}
+			// Seen from 300 back in the outer lane (a driver's eye 3.6 up) over the ground all the way.
+			double es = w.S - (e.B == w.Node ? 1 : -1) * 300.0;
+			if (es > 0.0 && es < road.S[road.Count - 1])
+			{
+				Traffic.At(road, es, out double ex, out double ez, out double ey);
+				double ehx = sx - ex, ehz = sz - ez, el = Math.Sqrt(ehx * ehx + ehz * ehz);
+				ex += -ehz / el * TrunkLanes.OuterMid;
+				ez += ehx / el * TrunkLanes.OuterMid;
+				double eye = ey + Network.Lift + 3.6, target = cy + Network.Lift + SignalAhead.Clearance + SignalAhead.Half;
+				for (double f = 0.05; f < 0.97; f += 0.02)
+				{
+					double px = ex + (sx - ex) * f, pz = ez + (sz - ez) * f;
+					if (Terrain.At(px, pz) > eye + (target - eye) * f)
+					{
+						hidden++;
+						Bad(w, "hidden by the ground from 300 back");
+						break;
+					}
+				}
+			}
+			// The RED against the light over two cycles at a tenth of a second.
+			double cycle = TrafficSignals.Cycle(w.Node);
+			bool sawLit = false, sawDark = false;
+			for (double t = 100.0; t < 100.0 + 2.0 * cycle; t += 0.1)
+			{
+				int now = TrafficSignals.State(w.Node, w.Arm, -1, t);
+				bool soon = false;
+				for (int d = 1; d <= (int)Math.Round(SignalAhead.Lead * 10.0); d++)
+				{
+					soon |= TrafficSignals.State(w.Node, w.Arm, -1, t + d * 0.1) == TrafficSignals.Amber && now == TrafficSignals.Green;
+				}
+				bool want = now != TrafficSignals.Green || soon;
+				bool lit = SignalAhead.Red(w.Node, w.Arm, t);
+				sawLit |= lit;
+				sawDark |= !lit;
+				if (lit != want)
+				{
+					wrongLit++;
+				}
+			}
+			if (!sawLit || !sawDark)
+			{
+				wrongLit++;
+			}
+		}
+		foreach ((int node, int arm, string why) in SignalAhead.Skipped)
+		{
+			Traffic.Node n = Traffic.Nodes[node];
+			Console.WriteLine("    ahead: no clear spot for the sign before node " + node + " arm " + arm + " at (" + n.X.ToString("0") + ", " + n.Z.ToString("0") + "): " + why);
+		}
+		if (Environment.GetEnvironmentVariable("AHEAD_PPM") is string ppm && SignalAhead.All.Count > 0)
+		{
+			AheadPicture(ppm, SignalAhead.All[0]);
+		}
+		bool beacons = SignalAhead.Beacon(10.2) != SignalAhead.Beacon(10.7) && SignalAhead.Beacon(10.2) == SignalAhead.Beacon(11.2);
+		double nearest = double.MaxValue, furthest = 0.0;
+		foreach (SignalAhead.Warn w in SignalAhead.All)
+		{
+			nearest = Math.Min(nearest, w.Before);
+			furthest = Math.Max(furthest, w.Before);
+		}
+		bool ok = SignalAhead.All.Count > 0 && SignalAhead.All.Count == wanted && SignalAhead.Skipped.Count == 0 && bad == 0 && wrongLit == 0 && beacons;
+		Console.WriteLine("ahead: " + SignalAhead.All.Count + " Signal Ahead signs of " + wanted + " trunk ways into lit junctions, " + (SignalAhead.All.Count == 0 ? "" : (nearest / 3.3).ToString("0") + " to " + (furthest / 3.3).ToString("0") + " m real before the junction, ")
+			+ bad + " misplaced (" + hidden + " hidden), laid out in " + buildMs.ToString("0") + " ms, RED wrong at " + wrongLit + " tenths, beacons " + (beacons ? "in turn" : "WRONG") + (ok ? "  ok" : "  FAIL"));
+		return ok;
+	}
+
+	/// <summary>
+	/// <c>AHEAD_PPM=file</c>: the first Signal Ahead sign drawn as its drivers see it, straight on from the road (flat colours, the
+	/// diamond's and the lit RED's textures, the left beacon lit), for looking at its parts and that its legend reads the right way round.
+	/// </summary>
+	private static void AheadPicture(string file, SignalAhead.Warn w)
+	{
+		SignalMesh.Builder b = new SignalMesh.Builder(), face = new SignalMesh.Builder(), box = new SignalMesh.Builder();
+		SignalMesh.Builder[] beacons = { new SignalMesh.Builder(), new SignalMesh.Builder() };
+		SignalMesh.Ahead(w, 0f, b, face, box, beacons);
+		byte[] faceTex = SignalMesh.AheadFace(), boxTex = SignalMesh.AheadBox(true);
+		const int W = 480, H = 400;
+		double scale = 40.0;
+		byte[] img = new byte[W * H * 3];
+		double[] depth = new double[W * H];
+		for (int k = 0; k < img.Length; k += 3)
+		{
+			img[k] = 120; img[k + 1] = 160; img[k + 2] = 210;
+		}
+		for (int k = 0; k < depth.Length; k++)
+		{
+			depth[k] = double.MaxValue;
+		}
+		Vector3 f = new Vector3((float)w.Fx, 0f, (float)w.Fz), right = Vector3.Cross(f, Vector3.up).normalized;
+		Vector3 centre = new Vector3((float)(w.Ax * w.SignAt), 0f, (float)(w.Az * w.SignAt));
+		void Draw(SignalMesh.Builder part, Func<Vector2, Color> colour)
+		{
+			for (int t = 0; t + 2 < part.T.Count; t += 3)
+			{
+				int i0 = part.T[t], i1 = part.T[t + 1], i2 = part.T[t + 2];
+				if (Vector3.Dot(part.N[i0], f) < -0.01f)
+				{
+					continue;
+				}
+				Vector3[] p = { part.V[i0], part.V[i1], part.V[i2] };
+				Vector2[] q = new Vector2[3];
+				for (int k = 0; k < 3; k++)
+				{
+					Vector3 d = p[k] - centre;
+					q[k] = new Vector2((float)(W * 0.5 + Vector3.Dot(d, right) * scale), (float)(H * 0.5 - (p[k].y - SignalAhead.Clearance - SignalAhead.Half) * scale));
+				}
+				float shade = 0.55f + 0.45f * Mathf.Max(0f, Vector3.Dot(part.N[i0], f));
+				int x0 = (int)Math.Max(0, Math.Floor(Math.Min(q[0].x, Math.Min(q[1].x, q[2].x)))), x1 = (int)Math.Min(W - 1, Math.Ceiling(Math.Max(q[0].x, Math.Max(q[1].x, q[2].x))));
+				int y0 = (int)Math.Max(0, Math.Floor(Math.Min(q[0].y, Math.Min(q[1].y, q[2].y)))), y1 = (int)Math.Min(H - 1, Math.Ceiling(Math.Max(q[0].y, Math.Max(q[1].y, q[2].y))));
+				float area = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[2].x - q[0].x) * (q[1].y - q[0].y);
+				if (Math.Abs(area) < 1e-6f)
+				{
+					continue;
+				}
+				for (int y = y0; y <= y1; y++)
+				{
+					for (int x = x0; x <= x1; x++)
+					{
+						float px = x + 0.5f, py = y + 0.5f;
+						float a = ((q[1].x - px) * (q[2].y - py) - (q[2].x - px) * (q[1].y - py)) / area;
+						float bb = ((q[2].x - px) * (q[0].y - py) - (q[0].x - px) * (q[2].y - py)) / area;
+						float c = 1f - a - bb;
+						if (a < 0f || bb < 0f || c < 0f)
+						{
+							continue;
+						}
+						Vector3 pt = p[0] * a + p[1] * bb + p[2] * c;
+						double dd = -Vector3.Dot(pt, f);
+						if (dd >= depth[y * W + x])
+						{
+							continue;
+						}
+						depth[y * W + x] = dd;
+						Vector2 uv = part.Uv[i0] * a + part.Uv[i1] * bb + part.Uv[i2] * c;
+						Color col = colour(uv) * shade;
+						img[(y * W + x) * 3] = (byte)Mathf.Clamp(col.r * 255f, 0f, 255f);
+						img[(y * W + x) * 3 + 1] = (byte)Mathf.Clamp(col.g * 255f, 0f, 255f);
+						img[(y * W + x) * 3 + 2] = (byte)Mathf.Clamp(col.b * 255f, 0f, 255f);
+					}
+				}
+			}
+		}
+		Color Tex(byte[] tex, int tw, int th, Vector2 uv)
+		{
+			int x = Mathf.Clamp((int)(uv.x * tw), 0, tw - 1), y = Mathf.Clamp((int)(uv.y * th), 0, th - 1);
+			int o = (y * tw + x) * 4;
+			return new Color(tex[o] / 255f, tex[o + 1] / 255f, tex[o + 2] / 255f);
+		}
+		Draw(b, uv => SignalMesh.Palette[Mathf.Clamp((int)(uv.x * SignalMesh.PaletteSize), 0, SignalMesh.PaletteSize - 1)]);
+		Draw(face, uv => Tex(faceTex, SignalMesh.AheadFaceSize, SignalMesh.AheadFaceSize, uv) * 1.4f);
+		Draw(box, uv => Tex(boxTex, SignalMesh.AheadBoxW, SignalMesh.AheadBoxH, uv) * 1.4f);
+		Draw(beacons[0], uv => new Color(1f, 0.62f, 0.05f) * 1.5f);
+		Draw(beacons[1], uv => new Color(0.24f, 0.15f, 0.03f));
+		using (System.IO.FileStream fs = System.IO.File.Create(file))
+		{
+			byte[] head = System.Text.Encoding.ASCII.GetBytes("P6\n" + W + " " + H + "\n255\n");
+			fs.Write(head, 0, head.Length);
+			fs.Write(img, 0, img.Length);
+		}
+		Console.WriteLine("    ahead: the first sign drawn to " + file);
 	}
 
 	private static readonly Dictionary<long, byte[]> laneMasks = new Dictionary<long, byte[]>();
@@ -1606,9 +2143,9 @@ internal static class Program
 		{
 			for (int tx = -64; tx < 64; tx++)
 			{
-				RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks);
+				RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
 				RoadMeshData circuit = CircuitMesh.Build(tx, tz, 250f, out RoadMeshData gravel);
-				foreach (RoadMeshData d in new[] { road, verges, sidewalks, tracks, WaterMesh.Build(tx, tz, 250f), circuit, gravel })
+				foreach (RoadMeshData d in new[] { road, median, verges, sidewalks, tracks, WaterMesh.Build(tx, tz, 250f), circuit, gravel })
 				{
 					if (d == null)
 					{
@@ -2766,6 +3303,96 @@ internal static class Program
 		return y;
 	}
 
+	/// <summary>
+	/// The spawn at Shoopz: the lot laid out; the spawn in its first bay, facing the store, its surface at 0.5 in the scene; all 20 bays
+	/// (the room's players') each a car's footprint (14 by 6) inside its painted bay, on the lot's open surface (off the store, the
+	/// islands and the pylon, out of the garage's circle), over the drawn ground, never in another bay; the rows clear of the canopy's
+	/// islands and the store; drives down both sides wide enough to drive (20); the garage's circle at the pumps.
+	/// </summary>
+	private static bool SpawnChecks()
+	{
+		Town.Lot lot = Town.Shoopz;
+		if (lot == null)
+		{
+			Console.WriteLine("spawn:   FAIL no Shoopz (" + Town.ShoopzReport + ")");
+			return false;
+		}
+		int bad = 0;
+		void Fail(string why)
+		{
+			bad++;
+			Console.WriteLine("  spawn: " + why);
+		}
+		Town.SpawnBay(0, out double x0, out double z0);
+		if (Math.Abs(x0 - Network.SpawnX) > 1e-6 || Math.Abs(z0 - Network.SpawnZ) > 1e-6)
+		{
+			Fail("the spawn is not in the first bay");
+		}
+		if (Math.Abs(Network.SpawnDirX + lot.Dz) > 1e-9 || Math.Abs(Network.SpawnDirZ - lot.Dx) > 1e-9)
+		{
+			Fail("the spawn does not face the store");
+		}
+		Town.SpawnBayLocal(0, out double su, out double _);
+		if (Math.Abs(Town.Surface(lot, su) + Network.Lift - 0.5) > 1e-6)
+		{
+			Fail("the first bay's surface is not at 0.5 in the scene");
+		}
+		GarageSites.Site garage = GarageSites.All.FirstOrDefault(g => g.Name == Names.Shoopz);
+		if (garage == null)
+		{
+			Fail("no garage at Shoopz");
+		}
+		double half = lot.W * 0.5, rows = Town.ShoopzPerRow * Town.ShoopzBayWidth * 0.5;
+		if (half - rows < 20.0)
+		{
+			Fail("the drives beside the bays are " + (half - rows).ToString("0.0") + " wide");
+		}
+		if (Town.ShoopzRowA < Town.ShoopzCanopyV + Town.ShoopzIslandD * 0.5 + 14.0 || Town.ShoopzRowB < Town.ShoopzRowA + Town.ShoopzBayLength + 20.0 || Town.ShoopzStoreV < Town.ShoopzRowB + Town.ShoopzBayLength)
+		{
+			Fail("the rows of bays crowd the islands, each other or the store");
+		}
+		List<(double x, double z)> mids = new List<(double, double)>();
+		for (int n = 0; n < Town.SpawnBays; n++)
+		{
+			Town.SpawnBayLocal(n, out double u, out double v);
+			Town.SpawnBay(n, out double bx, out double bz);
+			foreach ((double mx, double mz) in mids)
+			{
+				if (Math.Sqrt((mx - bx) * (mx - bx) + (mz - bz) * (mz - bz)) < Town.ShoopzBayWidth - 1e-6)
+				{
+					Fail("bay " + n + " is in another");
+				}
+			}
+			mids.Add((bx, bz));
+			bool row = Math.Abs(v - (Town.ShoopzRowA + Town.ShoopzBayLength * 0.5)) < 1e-6 || Math.Abs(v - (Town.ShoopzRowB + Town.ShoopzBayLength * 0.5)) < 1e-6;
+			if (!row || Math.Abs(u) > rows - 3.0)
+			{
+				Fail("bay " + n + " (u " + u.ToString("0.0") + ", v " + v.ToString("0.0") + ") is off the painted rows");
+			}
+			for (int k = 0; k < 9; k++)
+			{
+				double cu = u + (k % 3 - 1) * 3.0, cv = v + (k / 3 - 1) * 7.0;
+				Town.World(lot, cu, cv, out double x, out double z);
+				Town.Lot on = Town.At(x, z, out bool building);
+				if (on != lot || building || Obstacle(lot, cu, cv))
+				{
+					Fail("bay " + n + "'s car at (" + x.ToString("0") + ", " + z.ToString("0") + ") is off the lot or on the store, an island or the pylon");
+				}
+				if (garage != null && Math.Sqrt((x - garage.X) * (x - garage.X) + (z - garage.Z) * (z - garage.Z)) < garage.Radius)
+				{
+					Fail("bay " + n + "'s car is in the garage's circle");
+				}
+				double surface = Town.Surface(lot, cu) + Network.Lift;
+				if (Mesh(x, z) > surface - 0.02)
+				{
+					Fail("bay " + n + ": the ground at (" + x.ToString("0") + ", " + z.ToString("0") + ") shows through the lot (" + (Mesh(x, z) - surface).ToString("0.00") + ")");
+				}
+			}
+		}
+		Console.WriteLine("spawn:   Shoopz " + Town.ShoopzReport + "; " + Town.SpawnBays + " bays, " + bad + " faults");
+		return bad == 0;
+	}
+
 	/// <summary>Whether lot-frame (u, v) is on one of the things standing on a lot's open surface (as Buildings lays them out), with a unit to spare.</summary>
 	private static bool Obstacle(Town.Lot lot, double u, double v)
 	{
@@ -2777,6 +3404,16 @@ internal static class Program
 		{
 			case LotKind.Garage:
 				return In(-7.0, 20.0, 3.0, 1.4) || In(7.0, 20.0, 3.0, 1.4) || In(-14.0, 13.0, 1.0, 1.0) || In(14.0, 13.0, 1.0, 1.0) || In(-14.0, 27.0, 1.0, 1.0) || In(14.0, 27.0, 1.0, 1.0);
+			// The pump islands (the pumps and the canopy's posts stand on them) and the price pylon's post.
+			case LotKind.Shoopz:
+				foreach (double iu in Town.ShoopzIslands)
+				{
+					if (In(iu, Town.ShoopzCanopyV, Town.ShoopzIslandW, Town.ShoopzIslandD))
+					{
+						return true;
+					}
+				}
+				return In(lot.W * 0.5 - 8.0, 6.0, 1.2, 1.2);
 			// The vans, trailers and awnings along the back.
 			case LotKind.Service:
 				return v >= lot.D - 41.0 - 1.0;
@@ -2798,10 +3435,10 @@ internal static class Program
 			return found;
 		}
 		List<(Vector3, Vector3, Vector3, int)> list = new List<(Vector3, Vector3, Vector3, int)>();
-		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks);
+		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
 		Vector3 o = new Vector3(tx * 250f, 0f, tz * 250f);
-		int kind = 0;
-		foreach (RoadMeshData d in new[] { road, verges, sidewalks, tracks })
+		// The trunk's median is the road's surface as these checks see it (its own part only for its grip).
+		foreach ((RoadMeshData d, int kind) in new[] { (road, 0), (median, 0), (verges, 1), (sidewalks, 2), (tracks, 3) })
 		{
 			if (d != null)
 			{
@@ -2819,7 +3456,6 @@ internal static class Program
 					}
 				}
 			}
-			kind++;
 		}
 		tileTris[key] = list;
 		return list;
@@ -3315,10 +3951,10 @@ internal static class Program
 			return found;
 		}
 		List<(Vector3, Vector3, Vector3, int)> list = new List<(Vector3, Vector3, Vector3, int)>();
-		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks);
+		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
 		Vector3 o = new Vector3(tx * 250f, 0f, tz * 250f);
-		int kind = 0;
-		foreach (RoadMeshData d in new[] { road, verges, sidewalks, tracks })
+		// The trunk's median is the road's surface as these checks see it (its own part only for its grip).
+		foreach ((RoadMeshData d, int kind) in new[] { (road, 0), (median, 0), (verges, 1), (sidewalks, 2), (tracks, 3) })
 		{
 			if (d != null)
 			{
@@ -3339,7 +3975,6 @@ internal static class Program
 					}
 				}
 			}
-			kind++;
 		}
 		topTris[key] = list;
 		return list;
@@ -3677,17 +4312,23 @@ internal static class Program
 			Lines.Project(road.X, road.Z, site.I, site.X, site.Z, out double _, out double d);
 			notOnRoad += d > 0.5 || road.Kind > RoadKind.Lane ? 1 : 0;
 		}
-		Console.WriteLine("         " + DeerSites.All.Count + " places a group could live, " + notOnRoad + " whose crossing is not on a lane or secondary road");
+		Console.WriteLine("         " + DeerSites.All.Count + " places a group could live, " + notOnRoad + " whose crossing is not on a lane, a secondary road or the highway");
 		ok &= notOnRoad == 0 && DeerSites.All.Count > 200;
 
 		var legs = new List<(double x, double z)>();
 		for (int seed = 1; seed <= 3; seed++)
 		{
 			Herds herds = new Herds(seed, Sky0(seed), 2400.0);
-			int spotsBad = 0, legsBad = 0, deep = 0, paved = 0, samples = 0;
+			int spotsBad = 0, legsBad = 0, deep = 0, paved = 0, samples = 0, railed = 0, hops = 0, onTrunk = 0, trunkCross = 0;
+			double nearestRail = 200.0;
 			double worstDeep = -100.0, worstOff = 0.0, sumOff = 0.0;
 			foreach (Herds.Group g in herds.Groups)
 			{
+				if (Network.Roads[g.Site.Road].Kind == RoadKind.Trunk)
+				{
+					onTrunk++;
+					trunkCross += g.Crosses ? 1 : 0;
+				}
 				foreach (Herds.Spot s in g.Spots)
 				{
 					if (DeerDepth(s.X, s.Z) > Herds.Belly - 0.5 || OnAnyPaving(s.X, s.Z, out RoadKind _))
@@ -3744,6 +4385,14 @@ internal static class Program
 						{
 							deep++;
 						}
+						if (!RailOk(g, s.X, s.Z, ref hops, ref nearestRail))
+						{
+							if (railed == 0)
+							{
+								Console.WriteLine("  seed " + seed + " group " + g.Index + " deer " + d + ": " + DeerHops.Nearest(s.X, s.Z).ToString("0.0") + " from a highway rail away from its crossing or not over it at (" + s.X.ToString("0") + ", " + s.Z.ToString("0") + "), t " + t.ToString("0"));
+							}
+							railed++;
+						}
 						double off = Math.Abs(Herds.Ground(s.X, s.Z) - Mesh(s.X, s.Z));
 						sumOff += off;
 						if (off > worstOff)
@@ -3764,14 +4413,60 @@ internal static class Program
 				}
 			}
 			Console.WriteLine("         race seed " + seed + ": " + herds.Groups.Length + " groups, " + herds.DeerCount + " deer; " + spotsBad + " spots and " + legsBad + " legs wet, on a road or over a drop; "
-				+ samples + " deer positions: " + deep + " deep in water (deepest " + Math.Max(0.0, worstDeep).ToString("0.0") + "), " + paved + " on paving away from a crossing; the ground deer stand on off the drawn ground by "
+				+ samples + " deer positions: " + deep + " deep in water (deepest " + Math.Max(0.0, worstDeep).ToString("0.0") + "), " + paved + " on paving away from a crossing, " + railed + " near a highway rail but not bounding it at their crossing (" + hops + " over one); the ground deer stand on off the drawn ground by "
 				+ (sumOff / Math.Max(1, samples)).ToString("0.00") + " on average, " + worstOff.ToString("0.00") + " at worst");
-			ok &= spotsBad == 0 && legsBad == 0 && deep == 0 && paved == 0 && worstOff < 1e-3 && herds.Groups.Length >= 100;
+			Console.WriteLine("         race seed " + seed + ": " + onTrunk + " groups at a highway crossing, " + trunkCross + " of them with spots both sides");
+			ok &= onTrunk > 0 && trunkCross > 0;
+			ok &= spotsBad == 0 && legsBad == 0 && deep == 0 && paved == 0 && railed == 0 && worstOff < 1e-3 && herds.Groups.Length >= 100;
 		}
 		ok &= DeadDeerChecks();
 		ok &= ReactionChecks();
 		return ok;
 	}
+
+	/// <summary>The guard rail laid out (after the lights' poles and the Signal Ahead signs it keeps clear of), for the deer's checks.</summary>
+	private static void RailsLaid()
+	{
+		if (SignalPoles.All.Count == 0)
+		{
+			SignalPoles.Build();
+			SignalAhead.Build();
+		}
+		if (GuardRails.Pieces.Count == 0)
+		{
+			GuardRails.Build();
+		}
+	}
+
+	/// <summary>
+	/// A deer near a highway rail (the owner, 2026-12-01: deer on the highway, bounding its rails): fine only at its own crossing of the
+	/// trunk (within 15 along of it) and in the air there, its hooves (<see cref="DeerHops.Lift"/>) over the rail's top wherever its
+	/// middle is within a unit of the rail's line. Counts the bad ones and the bounds.
+	/// </summary>
+	private static bool RailOk(Herds.Group g, double x, double z, ref int hops, ref double nearest)
+	{
+		double d = DeerHops.Nearest(x, z);
+		nearest = Math.Min(nearest, d);
+		if (d >= RailKeep)
+		{
+			return true;
+		}
+		bool trunk = Network.Roads[g.Site.Road].Kind == RoadKind.Trunk;
+		double along = (x - g.Site.X) * g.Tx + (z - g.Site.Z) * g.Tz;
+		if (!trunk || Math.Abs(along) > 15.0)
+		{
+			return false;
+		}
+		if (d < 1.0)
+		{
+			hops++;
+			return DeerHops.Lift(x, z) > DeerKills.RailTop + 0.5;
+		}
+		return true;
+	}
+
+	/// <summary>A deer (its body about 6 long, so 3 either way of its middle) this close to a rail would be in it or over it.</summary>
+	private const double RailKeep = DeerHops.Reach + 1.0;
 
 	/// <summary>
 	/// The deer's reactions (Reactions.cs): for one race, every group alerted and then fleeing (each way in turn) from a car on its road
@@ -3785,7 +4480,8 @@ internal static class Program
 		Herds herds = new Herds(1, Sky0(1), 2400.0);
 		var mv = new Herds.Move();
 		var spare = new Herds.Move();
-		int plays = 0, deep = 0, paved = 0, jumps = 0, samples = 0, across = 0, notCalm = 0, dartNever = 0, dartWrong = 0;
+		int plays = 0, deep = 0, paved = 0, jumps = 0, samples = 0, across = 0, notCalm = 0, dartNever = 0, dartWrong = 0, railed = 0, hops = 0;
+		double nearestRail = 200.0;
 		var darts = new List<double>();
 		double worstJump = 0.0, longest = 0.0;
 		const double step = 0.2;
@@ -3870,6 +4566,14 @@ internal static class Program
 						{
 							deep++;
 						}
+						if (!RailOk(g, s.X, s.Z, ref hops, ref nearestRail))
+						{
+							if (railed < 3)
+							{
+								Console.WriteLine("  group " + g.Index + " deer " + d + " (" + way + "): " + DeerHops.Nearest(s.X, s.Z).ToString("0.0") + " from a highway rail away from its crossing or not over it at (" + s.X.ToString("0") + ", " + s.Z.ToString("0") + "), t " + t.ToString("0.0"));
+							}
+							railed++;
+						}
 						double cx = s.X - g.Site.X, cz = s.Z - g.Site.Z;
 						bool atCrossing = cx * cx + cz * cz < (g.Site.Half + 12.0) * (g.Site.Half + 12.0);
 						if (!atCrossing && OnAnyPaving(s.X, s.Z, out RoadKind kind))
@@ -3904,11 +4608,11 @@ internal static class Program
 			}
 		}
 		Console.WriteLine("         reactions: " + plays + " flees played (" + samples + " deer positions; the longest run " + longest.ToString("0.0") + " s); " + deep + " deep in water, " + paved
-			+ " on paving away from a crossing, " + jumps + " jumps (worst " + worstJump.ToString("0.0") + "), " + notCalm + " not calm from the refuge after; " + across + " groups darted across");
+			+ " on paving away from a crossing, " + railed + " near a highway rail but not bounding it at their crossing (" + hops + " over one), " + jumps + " jumps (worst " + worstJump.ToString("0.0") + "), " + notCalm + " not calm from the refuge after; " + across + " groups darted across");
 		darts.Sort();
 		Console.WriteLine("         darts timed: " + darts.Count + " first deer on the road when worked out (" + (darts.Count > 0 ? "in " + darts[0].ToString("0.0") + " to " + darts[darts.Count - 1].ToString("0.0")
 			+ " s, half within " + darts[darts.Count / 2].ToString("0.0") + " s" : "none") + "), " + dartWrong + " not there then, " + dartNever + " never on it");
-		ok &= deep == 0 && paved == 0 && jumps == 0 && notCalm == 0 && across > 20 && dartWrong == 0 && darts.Count > 20 && dartNever * 10 <= darts.Count;
+		ok &= deep == 0 && paved == 0 && railed == 0 && jumps == 0 && notCalm == 0 && across > 20 && dartWrong == 0 && darts.Count > 20 && dartNever * 10 <= darts.Count;
 		return ok;
 	}
 
@@ -3926,6 +4630,8 @@ internal static class Program
 		var mv = new Herds.Move();
 		var spare = new Herds.Move();
 		int bodies = 0, under = 0, restless = 0, offGround = 0, differ = 0;
+		int deadRailed = 0, trunkThrows = 0, stopped = 0;
+		RailsLaid();
 		double worstUnder = 0.0, worstOff = 0.0, worstDiffer = 0.0, longest = 0.0;
 		foreach (Herds.Group g in herds.Groups)
 		{
@@ -3935,13 +4641,30 @@ internal static class Program
 				double size = g.Members[d].Scale;
 				double u = Herds.Unit(7UL, (ulong)g.Index, (ulong)d, 1UL), w = Herds.Unit(7UL, (ulong)g.Index, (ulong)d, 2UL);
 				double speed = 5.0 + 78.0 * u, a = w * 2.0 * Math.PI;
-				for (int how = 0; how < 2; how++)
+				// At a highway crossing, the first deer also hit on the crossing (a third of the way over and in the middle) and thrown at
+				// the verges, square and slanting, at 150 on the speedometer: none may go through a rail.
+				bool trunk = d == 0 && Network.Roads[g.Site.Road].Kind == RoadKind.Trunk;
+				for (int how = 0; how < (trunk ? 10 : 2); how++)
 				{
+					double kx = s.X, kz = s.Z, ks = speed, ka = a;
+					if (how >= 2)
+					{
+						int side = how % 2 == 0 ? 1 : -1;
+						double slant = ((how - 2) / 2 % 2 == 0 ? 0.0 : 0.6) * side;
+						double from = (how - 2) / 4 == 0 ? 0.0 : -side * g.Site.Half / 3.0;
+						kx = g.Site.X + g.Site.Nx * from;
+						kz = g.Site.Z + g.Site.Nz * from;
+						ks = 70.0;
+						double nx = g.Site.Nx * side, nz = g.Site.Nz * side;
+						ka = Math.Atan2(nz, nx) + slant;
+						trunkThrows++;
+					}
+					bool car = how != 1;
 					var kill = new DeerKills.Kill
 					{
-						Seed = 1, Group = g.Index, Member = d, How = how == 0 ? DeerKills.How.Car : DeerKills.How.Shot,
-						X = s.X, Z = s.Z, Y = how == 0 ? Herds.Ground(s.X, s.Z) + DeerKills.CentreHeight * size : Herds.Ground(s.X, s.Z),
-						Vx = how == 0 ? Math.Cos(a) * speed * 1.1 : 0.0, Vz = how == 0 ? Math.Sin(a) * speed * 1.1 : 0.0, Vy = how == 0 ? Math.Min(DeerKills.MostLaunch, 1.5 + 0.09 * speed) : 0.0,
+						Seed = 1, Group = g.Index, Member = d, How = car ? DeerKills.How.Car : DeerKills.How.Shot,
+						X = kx, Z = kz, Y = car ? Herds.Ground(kx, kz) + DeerKills.CentreHeight * size : Herds.Ground(kx, kz),
+						Vx = car ? Math.Cos(ka) * ks * 1.1 : 0.0, Vz = car ? Math.Sin(ka) * ks * 1.1 : 0.0, Vy = car ? Math.Min(DeerKills.MostLaunch, 1.5 + 0.09 * ks) : 0.0,
 						Yaw = s.Yaw, Scale = size, Spin = (u - 0.5) * 14.0, Turn = (w - 0.5) * 3.0, Side = u < 0.5 ? -1 : 1,
 					};
 					// Read back as it would be on another machine.
@@ -3955,19 +4678,31 @@ internal static class Program
 					var other = new DeerKills.Body(sent, 100.0);
 					double t = 100.0;
 					DeerKills.Pose p = default;
+					bool wasNear = false;
 					while (!body.Still && t < 100.0 + DeerKills.Longest + 1.0)
 					{
 						t += 1.0 / 60.0;
-						p = body.At(t, Herds.Ground, gravity);
+						p = body.At(t, Herds.Ground, gravity, DeerHops.Nearest);
+						// Through a rail: its middle on the rail's line while low enough to meet it.
+						double rail = DeerHops.Nearest(p.X, p.Z);
+						if (rail < 0.5 && p.Y - DeerKills.Lift * size < Herds.Ground(p.X, p.Z) + DeerKills.RailTop)
+						{
+							deadRailed++;
+						}
+						if (rail < DeerKills.RailMeets + 0.5 && how >= 2 && !wasNear)
+						{
+							stopped++;
+							wasNear = true;
+						}
 						double below = Herds.Ground(p.X, p.Z) + DeerKills.Lift * size - p.Y;
-						if (how == 0 && below > 0.05)
+						if (how != 1 && below > 0.05)
 						{
 							under++;
 							worstUnder = Math.Max(worstUnder, below);
 						}
 					}
 					longest = Math.Max(longest, t - 100.0);
-					p = body.At(t + 1.0, Herds.Ground, gravity);
+					p = body.At(t + 1.0, Herds.Ground, gravity, DeerHops.Nearest);
 					restless += body.Still ? 0 : 1;
 					double off = Math.Abs(p.Y - (Herds.Ground(p.X, p.Z) + DeerKills.Lift * size));
 					double lying = Math.Abs(Math.Abs(p.Roll) % (2.0 * Math.PI) - Math.PI / 2.0);
@@ -3979,9 +4714,9 @@ internal static class Program
 					// The same body on frames of other lengths (a slow machine's): it must lie in the same place.
 					for (double tt = 100.0; tt < t + 1.0; tt += 0.05 + 0.1 * Herds.Unit(3UL, (ulong)g.Index, (ulong)d, (ulong)(tt * 100.0)))
 					{
-						other.At(tt, Herds.Ground, gravity);
+						other.At(tt, Herds.Ground, gravity, DeerHops.Nearest);
 					}
-					DeerKills.Pose q = other.At(t + 1.0, Herds.Ground, gravity);
+					DeerKills.Pose q = other.At(t + 1.0, Herds.Ground, gravity, DeerHops.Nearest);
 					double gap = Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Z - q.Z) * (p.Z - q.Z) + (p.Y - q.Y) * (p.Y - q.Y));
 					if (gap > 1e-6)
 					{
@@ -3993,8 +4728,9 @@ internal static class Program
 			}
 		}
 		Console.WriteLine("         dead deer: " + bodies + " bodies thrown or shot; " + under + " moments under the ground (worst " + worstUnder.ToString("0.00") + "), " + restless + " never at rest (longest "
-			+ longest.ToString("0.0") + " s), " + offGround + " not lying on the ground at rest (worst " + worstOff.ToString("0.00") + "), " + differ + " in another place on other frames (worst " + worstDiffer.ToString("0.000") + ")");
-		ok &= under == 0 && restless == 0 && offGround == 0 && differ == 0 && bodies > 100;
+			+ longest.ToString("0.0") + " s), " + offGround + " not lying on the ground at rest (worst " + worstOff.ToString("0.00") + "), " + differ + " in another place on other frames (worst " + worstDiffer.ToString("0.000") + "), "
+			+ deadRailed + " moments through a highway rail; " + trunkThrows + " thrown at a highway crossing's verges, " + stopped + " reaching a rail");
+		ok &= under == 0 && restless == 0 && offGround == 0 && differ == 0 && deadRailed == 0 && bodies > 100 && trunkThrows > 0;
 
 		// A kill's body is put in place of another's for the same deer (the host's for this machine's own), and another race's is dropped.
 		var kills = new DeerKills(5);

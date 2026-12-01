@@ -290,7 +290,7 @@ internal static partial class Program
 						}
 						foreach (int j in list)
 						{
-							if (j <= i || Math.Abs(py[i] - py[j]) > 4.0)
+							if (j <= i || Math.Abs(py[i] - py[j]) > 4.0 || mi.M.Day[i].Truck || mi.M.Day[j].Truck)
 							{
 								continue;
 							}
@@ -299,6 +299,30 @@ internal static partial class Program
 								faults.Add("overlap", Math.Min(i, j) * 100000 + Math.Max(i, j), Where(i) + " in " + Where(j) + (InSight(px[i], pz[i]) ? " (in sight)" : ""));
 							}
 						}
+					}
+				}
+			}
+			// Tractor trailers: their whole length against every car near.
+			foreach (int t in act)
+			{
+				if (!mi.M.Day[t].Truck)
+				{
+					continue;
+				}
+				foreach (int j in act)
+				{
+					if (j == t || (mi.M.Day[j].Truck && j < t) || Math.Abs(py[t] - py[j]) > 4.0)
+					{
+						continue;
+					}
+					double dx = px[j] - px[t], dz = pz[j] - pz[t];
+					if (dx * dx + dz * dz > 100.0 * 100.0)
+					{
+						continue;
+					}
+					if (BodiesMeet(t, j))
+					{
+						faults.Add("overlap", Math.Min(t, j) * 100000 + Math.Max(t, j), Where(t) + " (a truck) in " + Where(j) + (InSight(px[t], pz[t]) ? " (in sight)" : ""));
 					}
 				}
 			}
@@ -436,24 +460,68 @@ internal static partial class Program
 		/// <summary>Whether the bodies of cars <paramref name="i"/> and <paramref name="j"/> (the game's enemy cars, 14 by 5.4) overlap: the separating axis test on two rectangles.</summary>
 		private bool Overlap(int i, int j)
 		{
-			const double hl = Traffic.CarLength * 0.5, hw = 2.7;
-			double dx = px[j] - px[i], dz = pz[j] - pz[i];
-			if (dx * dx + dz * dz > (2.0 * hl) * (2.0 * hl) * 1.2)
+			return Boxes(px[i], pz[i], hx[i], hz[i], Traffic.CarLength * 0.5, 2.7, px[j], pz[j], hx[j], hz[j], Traffic.CarLength * 0.5, 2.7);
+		}
+
+		/// <summary>Two rectangles (middle, unit axis along, half length and half width) overlapping: the separating axis test.</summary>
+		private static bool Boxes(double xi, double zi, double hxi, double hzi, double li, double wi, double xj, double zj, double hxj, double hzj, double lj, double wj)
+		{
+			double dx = xj - xi, dz = zj - zi;
+			if (dx * dx + dz * dz > (li + lj + wi + wj) * (li + lj + wi + wj))
 			{
 				return false;
 			}
-			double[] ax = { hx[i], -hz[i], hx[j], -hz[j] }, az = { hz[i], hx[i], hz[j], hx[j] };
+			double[] ax = { hxi, -hzi, hxj, -hzj }, az = { hzi, hxi, hzj, hxj };
 			for (int k = 0; k < 4; k++)
 			{
 				double ux = ax[k], uz = az[k];
-				double ri = hl * Math.Abs(hx[i] * ux + hz[i] * uz) + hw * Math.Abs(-hz[i] * ux + hx[i] * uz);
-				double rj = hl * Math.Abs(hx[j] * ux + hz[j] * uz) + hw * Math.Abs(-hz[j] * ux + hx[j] * uz);
+				double ri = li * Math.Abs(hxi * ux + hzi * uz) + wi * Math.Abs(-hzi * ux + hxi * uz);
+				double rj = lj * Math.Abs(hxj * ux + hzj * uz) + wj * Math.Abs(-hzj * ux + hxj * uz);
 				if (Math.Abs(dx * ux + dz * uz) >= ri + rj)
 				{
 					return false;
 				}
 			}
 			return true;
+		}
+
+		/// <summary>A car's body as boxes a car long along its line from its front (a tractor trailer's five, its width), as <see cref="Micro.Trail"/> has them.</summary>
+		private List<(double x, double z, double hx, double hz, double hl, double hw)> Body(int i)
+		{
+			var list = new List<(double, double, double, double, double, double)>();
+			if (!mi.M.Day[i].Truck)
+			{
+				list.Add((px[i], pz[i], hx[i], hz[i], Traffic.CarLength * 0.5, 2.7));
+				return list;
+			}
+			double len = Traffic.TruckLength, hl = Traffic.CarLength * 0.5;
+			for (double back = hl; ; back += 2.0 * hl)
+			{
+				double at = Math.Min(back, len - hl);
+				mi.Trail(i, at, out double x, out double z, out double ux, out double uz);
+				list.Add((x, z, ux, uz, hl, Traffic.TruckWide * 0.5));
+				if (at >= len - hl)
+				{
+					break;
+				}
+			}
+			return list;
+		}
+
+		/// <summary>Whether cars <paramref name="i"/> and <paramref name="j"/> (either a tractor trailer) meet anywhere along their bodies.</summary>
+		private bool BodiesMeet(int i, int j)
+		{
+			foreach (var a in Body(i))
+			{
+				foreach (var b in Body(j))
+				{
+					if (Boxes(a.x, a.z, a.hx, a.hz, a.hl, a.hw, b.x, b.z, b.hx, b.hz, b.hl, b.hw))
+					{
+						return true;
+					}
+				}
+			}
+			return false;
 		}
 	}
 

@@ -23,12 +23,16 @@ generated from a fixed seed (the same for every player) the way real country com
   upland forest; a 1.5 km hill climb up a mountain valley. Each has a timed solo event (see [Events](#events)), and so has the
   trunk road: a 10 km checkpoint race along it from the west edge to the east.
 - **Road signs:** name signs into every town and village, and fingerposts at junctions with the miles to the nearest places by road.
+- **Shoopz:** the start. A red and white filling station off the road into Kingsbridge: a canopy over six pump islands, two rows
+  of parking bays in front of the store, every player's car nosed into one (20 bays, a full room's). One of its pumps is a garage.
 - **Garages:** where the car can be refitted, repaired and refilled mid-race, and made the respawn point (see [Garages](#garages)).
 - **Trees and grass:** the Forest map's pines in the woods and hedges, grass and wheat near the car.
 - **Deer:** white-tailed deer in small groups (a doe and her young, a lone deer, a few bucks together, now and then a bigger herd)
   where woods meet fields. Bucks carry one classic set of antlers (eight points: a brow tine and two long tines up from each beam, painted);
-  rarely, about three families a race, a doe has this year's fawn with her, about 0.6 of her size. They live beside the country lanes: grazing on the verges and in the fields, walking between their spots in single
-  file, and now and then crossing the lane one at a time (one sometimes turns back halfway). Most are out at dawn and dusk, fewer at
+  rarely, about three families a race, a doe has this year's fawn with her, about 0.6 of her size. They live beside the country lanes and the highway: grazing on the verges and in the fields, walking between their spots in single
+  file, and now and then crossing the road one at a time (one sometimes turns back halfway; over the highway at a trot, bounding the
+  guard rail and K-rail where they are in the way). Near a player the traffic brakes and stops for deer in the road, swerves round
+  them, and now and then hits one that steps out too close; deer on the road bolt from a car bearing down on them. Most are out at dawn and dusk, fewer at
   midday. They are somewhere else every race, and in a room everyone has the same deer in the same places. Hitting one damages
   the car like a crash, more the faster (at 55 on the speedometer, where a wall does its full 24, a doe does about 13, a fawn far less, a big buck a little more; never more
   than about 22) with a loud crash, jolts and slows it, and throws the deer over the bonnet and down the road, which lands and lies dead; a deer can be shot, and drops where it stands with a red puff.
@@ -37,17 +41,31 @@ generated from a fixed seed (the same for every player) the way real country com
   is in the road a moment before the car gets to their crossing and the others follow as it arrives; a shot near them or one of them killed sends them off too. In a room everybody sees the same deer do the same thing, and
   a deer killed by anybody lies dead in the same place for everybody, also for a player who joins later.
 - **Traffic:** rebuilt from scratch (see `docs/TRAFFIC_REWORK.md`), alone and in a room alike. Every household's car
-  has plans for the day from the race's seed (work, the shops, friends, home) and the cars passing through circle the highway; every one
+  has plans for the day from the race's seed (work, the shops, friends, home) and the cars passing through circle the highway, about a
+  quarter of them tractor trailers (day cabs pulling 53-foot vans in four liveries: WARP Trucking, Shoopz's own mural trucks, Flowers By Irene and New Dominion Freight Line; keeping to the right lane, passing only much slower traffic,
+  the trailer trailing the cab round bends and cutting inside them as a real one does, and the cars behind leaving room for all 21 m of
+  it); every one
   is simulated all race long wherever it is, in detail round you (following, lane changes, giving way at junctions, the lights) and as
   queues on every road further off, so a queue you leave behind is still there when you come back. They stop behind your car and keep
   out of a junction you block. Parked on drives, at the kerb and in the car parks between trips. The moving cars near you (about 90 m)
   are real cars with physics, driving the same day: push one, shoot it or wreck it and it is gone from its day for the rest of the
-  race (a wreck is not a kill: no heal, ammo or combo). Any other car you are about to touch, parked ones too, turns into a real car
+  race (a wreck is not a kill: no heal, ammo or combo). A truck near you (up to 4) is a real tractor and trailer, coupled at the kingpin:
+  real masses (an 8 t tractor, a 27 t loaded van), a fifth wheel that rocks over crests and holds the trailer's roll, and nothing scripted,
+  so a hard hit or hard braking can jackknife it, too much sideways tips the van over and takes the cab with it, a big enough hit tears
+  the trailer off. Only the cab takes damage (twice a car's health; the trailer none): every weapon and your crashes hurt it as they would a
+  car, its tyres can be shot out (the trailer's too; back after 45 s, as a traffic car's), its engine smokes thicker the more it is hurt, and enough burns and blows it up. Hitting one at speed wrecks your car. In a room a truck is physics on the
+  machine of the player nearest it and is seen knocked about, jackknifed, burning or torn apart the same by everyone else. Any other car you are about to touch, parked ones too, turns into a real car
   just before you hit it, and carries on with its day if you leave it whole. In a room everybody sees the same traffic. Where two busy roads meet (the
   towns' links at the highway, the main roads in the towns) there are traffic lights, American style: a steel mast arm for each way
   in, across the junction so you see it from the stop line, with a yellow three-light head for each lane and one more on the pole,
   and green boards with the places each way. Each light runs a fixed-time plan from the race clock (the highway's left turns on a
-  green arrow, Kingsbridge's bay on a flashing yellow arrow), so everyone in a room sees the same lights.
+  green arrow, Kingsbridge's bay on a flashing yellow arrow), so everyone in a room sees the same lights. On the highway, about 200 m
+  before each set of lights, a SIGNAL AHEAD sign hangs over the lanes with a yellow beacon either side flashing in turn; the red RED
+  in its top lights a few seconds before the light ahead turns amber and stays lit until it is green again: pass it lit and you will meet
+  red. The highway has a wide paved shoulder (about 3 m) to pull over and park on, and its grass median drives like grass, not tarmac. Steel guard rail lines the highway's edges where a real one would have it (woods right by the road, the higher banks, a pole
+  near the edge), and K-rail lines both sides of the median on a few stretches: a scrape or a glancing hit only dents the rail, a hard
+  one (about 65 km/h straight in, or a few hard knocks in one place) tears a panel loose and you go through it. Broken rail stays
+  broken for the race, and in a room a panel broken by anyone is broken for everyone (a player joining later sees it too).
 - **Far view:** past the loaded ground the whole country is drawn at low detail (its land use, water, woods standing up, the main
   roads), so the mountains, the coast and the towns are seen to the horizon on a clear day; past where it is drawn, the land is
   painted into the sky, so on the clearest days you see across the whole world, the far mountains hazy on the horizon.
@@ -57,7 +75,7 @@ generated from a fixed seed (the same for every player) the way real country com
 ![The same map with the garages (cyan discs) and the events' start boxes (chequered discs) marked as on the in-game map, and the towns, villages, race courses (the highway along the trunk road) and the start named](docs/world-labels.png)
 
 It streams in tiles 250 units (about 75 m) square around the car, and a floating origin keeps the physics as precise at the world's edge as at the spawn. It is a source
-mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.33.0**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
+mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.38.0**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
 
 **Work in progress.** Street lamps come next (see [docs/DESIGN.md](docs/DESIGN.md)).
 
@@ -78,7 +96,7 @@ everything: it installs BepInEx and HalfGripTools, and adds this mod from its Gi
 To update, open the launcher again: Open World gets an **UPDATE** button when a new version is out (everyone in a Multiplayer room
 needs the same version). To stop playing it, switch it off in the game's mod manager.
 
-If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.33.0` and
+If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.38.0` and
 `Open World map made from TokyoNeon`.
 
 ## Playing it
@@ -88,13 +106,14 @@ If something does not work, `BepInEx\LogOutput.log` in the game folder should ha
 - **Multiplayer:** with the [Multiplayer mod](https://github.com/4l3x4nd3r0/HalfGripMods), the host picks **OpenWorld** in the room's
   map list. Everyone needs this mod at the same version. The host ends the race from the pause menu. Use Multiplayer 1.1.0 or
   newer: it puts a player who respawns back on the leaderboard (older versions leave them off it, and the log warns).
-- You start on the road into Kingsbridge, the main town, just outside it and facing its middle.
+- You start at Shoopz, the filling station on the road into Kingsbridge, the main town, nosed into a parking bay in front of the
+  store (in a room, each player in a bay of their own). No start lights or grid marks: just drive off.
 - **Reset** (hold R) puts the car back on its wheels, not back at the spawn: on the nearest road if there is one within about 75 m
   (in the right-hand lane, facing the way you were going); further out, on the nearest clear, flat, dry spot round the car, clear of
   trees and buildings (where it is, if that is clear), never to a road far off: deep in the woods it stays in the woods. On a road, a
   farm track, the circuit or the rally stage it stays where it is; in an event's race it is never moved onto another road. A car that
   ends up in a river, a lake or the sea is put back on dry land the same way.
-- **Wrecked:** the drive goes on. After a few seconds the car is back at the start, repaired (on the first free grid slot, so
+- **Wrecked:** the drive goes on. After a few seconds the car is back at the start, repaired (in the first free bay at Shoopz, so
   players respawning together do not land on each other), or at the garage you made the respawn point (see [Garages](#garages)). In a Multiplayer room the room's respawn time counts, and an Open World
   race is always played with respawns (a Demolition is played as a race, and "out, watch" as respawn), since it has no finish.
 - **No AI rivals**, solo or in a room: the room's AI RIVALS setting is ignored in the Open World.
@@ -207,7 +226,7 @@ the same ground.
 | World | `TrafficPhysics` | 24 | At most how many traffic cars near you (within about 90 m) are real cars with physics (pushed, shot, wrecked); let go again past about 120 m. 0: none. More costs more frame time. |
 | Debug | `TrafficMap` | false | With `ShowCoords` on, every traffic car in the world on a map at the top right as the simulation has it: moving green, standing in a queue or held at a junction red, those simulated in detail round you white (pink standing), you a yellow cross. |
 | Debug | `Teleport` | false | The Teleport key (F7, rebind it in Settings > Controls) jumps the car to the next key place (the spawn, the towns, their market places, the circuit's grid and paddock, the rally stage's start and service area, the hill climb's start and finish, the highway's start, the retail park, the villages, a filling station and a workshop, the mountain pass), Shift+F7 to the one before; the place's name shows at the top of the screen. If another car stands on the place, the car lands a little along the road or beside it, and nothing can hurt it for 2 seconds. |
-| Debug | `ShowCoords` | false | Shows the world position (and the height above the sea), origin offset and tile count on screen, and the sky: the time, the rain, cloud and wetness at the car, the grip, the nearest storm; with the far view, its chunks drawn, the fog's reach and how far the camera draws; and the deer: how many are drawn, the nearest group's crossing place (how far and which way) how likely groups are to be out feeding at this hour, and how many deer have been killed (by this car, shot here) and how many groups near are reacting; the traffic: the hour, cars driving (and how many in detail round you) and parked, how many drawn, what the simulation and the drawing cost; the Follow traffic car key (F11, rebind it in Settings > Controls) picks the moving car nearest you (again: the next nearest; Shift+F11: none) and shows its day, what it is doing and how far off it is however far it goes; and where the frame time goes (Unity's slowest steps of the frame, the mod's own systems, draw calls and triangles, the GPU's time where the game gives it), also logged every 10 s as `Frame timings`. |
+| Debug | `ShowCoords` | false | Shows the world position (and the height above the sea), origin offset and tile count on screen, and the sky: the time, the rain, cloud and wetness at the car, the grip, the nearest storm; with the far view, its chunks drawn, the fog's reach and how far the camera draws; and the deer: how many are drawn, the nearest group's crossing place (how far and which way) how likely groups are to be out feeding at this hour, and how many deer have been killed (by this car, shot here) and how many groups near are reacting; the traffic: the hour, cars driving (and how many in detail round you) and parked, how many drawn, what the simulation and the drawing cost; the Follow traffic car key (F11, rebind it in Settings > Controls) picks the moving car nearest you (again: the next nearest; Shift+F11: none) and shows its day, what it is doing and how far off it is however far it goes; the Show truck key (Insert, rebindable) parks a tractor trailer broadside ahead of you, to look at (pressed again, it moves and changes livery); the overlay's traffic line counts the physics trucks (`trucks n/4`); and where the frame time goes (Unity's slowest steps of the frame, the mod's own systems, draw calls and triangles, the GPU's time where the game gives it), also logged every 10 s as `Frame timings`. |
 | Debug | `WeatherSkip` | false | The Weather skip key (F5, rebind it in Settings > Controls) moves your own sky 5 minutes on (Shift with it back), and the Weather fast key (F2) turns a 10x speed for it on and off: the time of day and the storms (the traffic follows it forward, not back). Only your view; in a room you are out of step with the others until the next race. |
 | Debug | `VerboseLog` | false | Logs every origin shift and tile timings. |
 

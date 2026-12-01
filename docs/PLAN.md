@@ -14,6 +14,13 @@ when one is done, delete it here.
 - Sounds reuse the game's own clips; never synthesize a sound.
 - The room's host settles anything shared (events, deer, traffic); the host never changes (the room ends when it leaves).
 
+**Shoopz, the start** (the owner, 2026-12-01)
+- The spawn is Shoopz, a Sheetz parody filling station off the road where the spawn was: Sheetz's red and white (and brick store) kept,
+  only the name changed ("a parody would not change the color scheme"). Every player nosed into a bay facing the store; 20 bays for a
+  full room. A garage at a pump. Traffic kept out of it. No start lights or grid marks at the spawn; the events keep theirs.
+- Keep it simple for now; characterizing it (stone tower, awnings, patio, menu boards) comes later, and so does whether the other
+  filling stations become Shoopz. No drive-thru.
+
 **Traffic** (being rebuilt from scratch on `traffic-rework-branch`: `docs/TRAFFIC_REWORK.md`)
 - Cars are NPCs on schedules, perceived and measurable as carrying on outside any player's view (the owner, 2026-11-26: ambient
   traffic round the players with no schedules is "unacceptable"). Traffic must be realistic and interactive. Cars out of view may be
@@ -73,6 +80,10 @@ when one is done, delete it here.
   tests hits only for its own car and shots only for its own gun.
 - Deer never go into water deeper than their belly (about 2 units), off drops, or along other roads. They flee only along tested
   legs and cross only at their crossing place.
+- Deer cross the highway too (the owner, 2026-12-01: "we should absolutely have deer on the highway"), bounding over the guard rail
+  and K-rail where they are in the way; dead deer stop against a rail.
+- The traffic interacts with deer near players (the owner, 2026-12-01): it brakes and stops for them, swerves round them, and may
+  hit one now and then ("it's cool if the traffic hits deer sometimes"); deer on the road bolt from a car coming at them.
 - A hit damages the car; deer can be shot. Ask if the damage feels like too much.
 - `tools/deer/deer.json` is frozen: the owner's painted coat (`OpenWorld/textures/deer.png`) is on its UVs. Don't reshape it.
 - One set of antlers for every buck (a classic eight-pointer, not procedural). A fawn is the doe shrunk, and rare (no model of its
@@ -87,6 +98,13 @@ when one is done, delete it here.
 **The highway (next; see `docs/HANDOFF.md`)**
 - Rework the trunk road's layout completely.
 - Then more circling cars, in measured steps (100 now; 300 chokes the side roads' joins today).
+- Tractor trailers on the highway (the owner, 2026-12-01): the model (`tools/truck`, WARP Trucking); a quarter of the through traffic;
+  driven by the simulation as one long car; full physics near the player (the owner: "you will do full physics"): two rigidbodies joined
+  at the kingpin by a joint, realistic masses ("make it whatever is realistic ... if you drive into a truck at 100mph, its going to
+  absolutely destroy it"), jackknife, rollover and the trailer tearing loose all allowed ("that is something trucks can do"). In a room
+  as the cars: physics on the nearest player's machine, stand-ins elsewhere (0.37.1). Damage (the owner): the trailer takes none, the cab
+  twice a car's health, every weapon as on a car (the cab carries the enemy car's component, so the one damage path takes it), the engine smoking from
+  damage, shootable tyres (0.37.2).
 
 **Traffic**
 - Turn lanes on the towns' roads (agreed 2026-11-24, not started).

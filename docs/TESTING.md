@@ -241,3 +241,148 @@ owner has reported on it.
    - With ShowCoords the overlay's `room:` part counts the stand-ins, the states come, cars handed in and out and hits sent and taken.
    - Send both machines' `LogOutput.log` (`Traffic: in a room, the host: ...` on the host, `run from the host's bundles` on the other; no
      `The traffic stopped` warning).
+79. The highway's Signal Ahead signs (`small-polish-branch`, 0.34.0, not released; nothing else changes, the world is the same).
+   - Drive the highway towards a junction with lights: about 160 to 210 m before it, a yellow SIGNAL AHEAD diamond hangs from a grey mast
+     arm over the two through lanes (the pole on the right verge), a yellow beacon either side flashing in turn all the time, a small
+     black panel set into the diamond's top above SIGNAL.
+   - The panel's RED lights red about 3 seconds before your lights ahead turn amber, stays lit through the amber and the red, and goes dark
+     when they turn green. Sit near a sign and watch a full cycle against the lights ahead. It follows your way in's lights only (the
+     left-turn arrow doesn't light it).
+   - Say if a sign stands in a side road's mouth, on a bridge or under one, in a tree or a house, floats or sinks, or can't be read (the
+     legend mirrored, the RED too dim by day or too bright at night).
+   - The log says `Traffic lights: ... 18 Signal Ahead signs on the highway (0 ways in with no clear spot)`.
+
+80. The highway's crests and dips rounded (`small-polish-branch`, 0.34.1, not released; the world changed: the trunk's heights, and the
+   roads meeting it with them, so everyone in a room needs this build).
+   - Drive the whole highway at speed both ways. Where it used to tip from level onto a slope (or back) at one point, like a ramp, the
+     slope should now come in and go out over about a hundred metres: no throw at a crest, no slam at a dip. Worst before: by the coast
+     east of the main town (about x 6,900 to 8,300 on the overlay), the lake beyond it (x 9,400 to 10,000), the east tunnel's run-in.
+   - The coast there: the road no longer dips into a cutting below the sea between the stretches on embankment; say if water shows
+     over the road or at the foot of a bank, or the ground pokes through the road's edge anywhere along the highway.
+   - Side roads meeting the highway should still meet it flush (no step at a mouth), the lights and signs standing right.
+
+81. The highway's guard rail and the K-rail moved (`small-polish-branch`, 0.35.0, not released; the ground and roads are the same, only
+   the rail is new).
+   - 0.35.1: the highway's outer shoulder is now about 3 m wide (was 1.2 m): park on it clear of the outer lane. The world changed (the
+     trunk is wider; a village street and footpath by it near x -12,100 stop short of it), so everyone in a room needs this build.
+   - The rail should be dull galvanized grey, never glowing white (the first build's did).
+   - The K-rail now stands along both edges of the median (one each side, facing its traffic) on its stretches, not down the middle.
+   - Galvanized W-beam guard rail on posts along the highway's outer edges by the woods, over the higher banks and in front of the Signal
+     Ahead poles, ends turned down into the ground; none in a side road's mouth, on a drive, in the water or through a sign.
+   - Scrape along it and hit it at a shallow angle at speed: it should hold and send you back along the road, the panel dented back a
+     little. Hit it square at about 65 km/h or more (or knock the same panel hard a few times): the panel tears loose and flies, and you
+     carry on through with most of your speed. Say if it is too weak or too strong, and if the car bounces off oddly or snags on it.
+   - Broken panels stay gone for the race; the pieces vanish after a minute. Traffic cars that run off the road can break it too.
+   - The log says `Guard rail: N runs on the highway, ... km, N panels`. Say if the frame rate drops along railed stretches.
+
+82. Shoopz, the start (`small-polish-branch`, 0.36.0, not released; the world changed: the lot, the spawn and the world's height
+   with it, so everyone in a room needs this build).
+   - You start nosed into a parking bay in front of Shoopz's store (red and white, brick, SHOOPZ over the door), beside the road into
+     Kingsbridge on its west side (overlay about x -3,115, z -5,836). No start lights over the road and no grid marks; the car can
+     drive off at once (no countdown). Say if the car drops or bounces when the race starts, or sits in the ground.
+   - Back out, drive round the canopy (six pump islands, SHOOPZ on its front and back, the price pylon by the road at the right-hand
+     corner) and out onto the road. Say if anything blocks the way, the kerb catches, or the lot meets the road with a step.
+   - The pump on the left-hand end of the canopy has a garage circle beside it: stop in it in neutral and the garage opens.
+   - Wreck the car: it comes back in the first free bay (or at the garage you chose).
+   - In a room with several players: each in a bay of their own, side by side from the middle of the row by the store outwards, then
+     the second row; players 7 to 20 too (the Multiplayer mod's own extra spots are moved into the bays: the log says `Multiplayer mod's
+     grid: every player starts in a bay at Shoopz`, and `Shoopz (the start): at ...`). Say if anyone starts out in the field or on the road.
+   - Events: the start lights still hang over each course's start line for its race (they are put away again after it), and nowhere else.
+   - No traffic parks at Shoopz or drives into it.
+
+83. The highway's median drives like grass (`small-polish-branch`, 0.36.2, not released; the ground and roads are the same: the
+   median is a part of its own with the ground's grip, 0.85 of tarmac's, and its rolling drag, 1.6 times).
+   - Drive onto the grass median between the carriageways: the car should slow and slide as on the fields beside the road, not hold
+     as on the tarmac. It looks the same as before.
+   - Cross at a junction's opening (the paved gap in the median): that is tarmac, as before.
+   - (0.36.1, traffic: no car left standing in the middle of a junction when the short stretch beyond it is full. Nothing to look for
+     unless you see one.)
+
+84. Deer on the highway (`small-polish-branch`, 0.36.3, not released; the deer changed for everyone in a room, the ground and roads
+   did not). Groups now live at crossings of the highway as on the lanes (3 to 6 a race of 160), crossing it at a trot or galloping.
+   - With `ShowCoords`, the deer line names the nearest group's crossing; drive the highway until one is near (or wait by one at dawn
+     or dusk, when they move most). They should walk out of the woods, trot over all four lanes and the median and go on.
+   - Where a guard rail runs along the verge, or the median has K-rail, they bound over it: in the air, legs stretched, the hooves
+     well over the rail, down on the far side. Nowhere else near a rail.
+   - Startle a group by the highway: some flee over it in front of the car, as on the lanes.
+   - Hit one on the highway: the body flies and slides, and stops against a guard rail or K-rail rather than through it.
+   - (Groups on secondary roads now cross them too: they never could before, their crossing's verge was kept off the road.)
+
+85. The traffic and the deer (`small-polish-branch`, 0.36.4, not released; the traffic's simulation is the same, the deer near each
+   player go to it as bodies in the road through the room's inputs).
+   - By a deer crossing on the highway or a lane, with traffic: cars slow and stop for deer stepping into the road (they see a deer up
+     to about 4 s before it is in their lane), queue behind them and go on once they are over.
+   - A car passing a deer in or at the edge of its way swerves round it (about a metre over, behind the deer) and back into line.
+   - Now and then a car hits a deer that steps out too close: the deer is thrown and lies dead, the rest of the group bolts. The
+     overlay's deer line counts them (`by the traffic here`).
+   - Deer standing in the road bolt (over the road or back) when a traffic car comes at them; at night some freeze in the lights and
+     the cars stop for them.
+   - In a room: every player sees the same cars stop at the same places.
+
+86. Broken guard rail in a room (`small-polish-branch`, 0.36.5, not released; everyone in the room needs 0.36.5).
+   - Two players in a room, both on the highway by a stretch of guard rail. One hits it hard enough to tear a panel loose: the other
+     sees the same panel fly off (thrown the way it went for the breaker) and the gap where it was; it can drive through the gap.
+   - The other player away from it (out of sight): driving there later, the panel is gone, no debris.
+   - A third player joins the room after a few panels are broken: those panels are gone for them too.
+   - A scrape that only dents the rail stays a dent on that machine only (expected).
+   - A traffic car (a physics car near a player) breaking a panel: broken for everyone too.
+
+87. The tractor trailer's model (`claude/wonderful-brown-8z68z4`, 0.36.6, not released; nothing in the world changes).
+   - With `ShowCoords` on, press Insert (Settings > Controls: "Show truck (Open World)"): a green WARP Trucking day cab and a white
+     53-foot van stand broadside ahead of the car, wheels on the ground, the front wheels turned a little. Again: it moves there.
+   - Walk round it: lettering crisp (point filtered, not blurred), no faces missing or seen from inside, nothing glowing white, the
+     wheels round, the van's slogan reading the right way on both sides, the doors and tape at the back.
+   - Its size against the car and a lane (about 68 units long, 8.5 wide, 13.5 high).
+   - Drive into it: the tractor and the van are walls.
+   - At night: lit by the headlights like the houses (the lamps aren't lit yet).
+
+
+88. Tractor trailers on the highway (`small-polish-branch`, 0.37.0, not released; everyone in a room needs 0.37.0: the traffic's plans change).
+   - Seen at all (the first build drew them on a layer the cameras skip): the overlay's traffic line `drawn N moving (M trucks)`, and
+     `Traffic: the first truck drawn` in the log.
+   - On the highway: WARP trucks among the through traffic (18 to 28 of the 100 a race), mostly in the right lane, the van following the
+     cab, cutting a little inside the bends; the wheels turning, the front ones steered into a bend; headlights at night.
+   - Cars behind a truck keep their distance from its tail (not its cab); at the lights a queue behind a truck starts back a truck length;
+     no car drives into the trailer, none changes lanes into its side.
+   - Near you (within about 90 m, up to 4 at once, the overlay's `trucks n/4`): the truck becomes physics (log: `Traffic: truck N made a
+     physics truck`). It should not jump, drop or bounce as it changes; it drives on at the same speed and lane, slower in tight bends.
+   - Push it, shunt the trailer from the side at speed, cut in and brake: does it jackknife or roll over believably? Does the trailer stay
+     on the pin (no gap opening between van and cab, no shaking)? A hard enough hit at the hitch tears the van off.
+   - Hit it at 100 mph: your car is wrecked (the game's crash damage on a heavy body); the truck takes damage, smokes, and enough of it
+     wrecks it (flames, a blast after 8 s; log `Traffic: truck N wrecked`), and it lies in the road with the cars queuing behind it.
+   - Drive away: the truck goes back to being drawn where it is, no jump. A wreck stays until you are about 450 m off.
+   - `LogOutput.log`: the physics car bodies line (`mass ...`): tell me the game car's mass and the gravity printed, the trucks' masses
+     are scaled from it.
+   - In a room: the trucks drive the same for everyone (physics in a room: item 89).
+
+89. Tractor trailers in a room (`small-polish-branch`, 0.37.1, not released; everyone in a room needs 0.37.1: the traffic's messages change).
+   Two machines, both on the highway near the same truck.
+   - The truck near you is physics on your machine (`trucks n/4` on your overlay, log `Traffic: truck N made a physics truck`); the other
+     player sees it as a stand-in (their overlay's `room:` part `stand-ins a and b trucks`, log `Traffic: truck N's bodies are <you>'s: a
+     stand-in here`), moving smoothly, the van following the cab, no jump when it changes.
+   - Knock it about, jackknife it, tear the van off, wreck it: the other player sees the same (the van at its angle, smoke, flames, a blast),
+     and the wreck lies in the road for both, the cars queuing behind it on both machines.
+   - The other player hits the truck you drive: the hit counts on your machine (it smokes, enough of it wrecks it; their overlay's `hits
+     sent`, yours `taken`).
+   - Drive off and let the other player stay by it: it is handed to them (log `Traffic: truck N handed to ...` on yours, `handed here by`
+     on theirs) and drives on from where it was, no jump or drop on either screen.
+
+90. Shooting trucks (`small-polish-branch`, 0.37.2, not released). Get within about 90 m of a truck so it is physics (`trucks n/4`).
+   - Shoot the cab: the engine smokes from the first hits (over the hood, ahead of the windscreen), thicker as you keep on; enough shots
+     wreck it (flames, a blast after 8 s, log `Traffic: truck N wrecked`). It should take about twice what a traffic car takes.
+   - Shoot the trailer: nothing happens to the truck.
+   - Rockets or a barrel's blast near the cab, the ram or the spike into the cab, crashing into the cab: each hurts it as it would a car.
+     Crashing into the van: no damage to the truck.
+   - Shoot a tyre (cab or trailer): a puff and a bang, the wheel gone, that corner sagging (one of a pair of duals: a little), back after
+     45 s (a traffic car's shot-out tyre too); the shot does no damage. Shoot out the steer tyres at speed: it pulls and drags.
+   - No kill counted for a truck (no heal, ammo, combo or "WRECKED"), as with the traffic's cars.
+   - In a room: the other player shoots the truck you drive: it smokes and wrecks on both screens; a tyre they shoot out is gone on both,
+     and your truck sags on it. The same for a traffic car near you both: a tyre either of you shoots out is gone on both screens.
+
+91. Truck liveries (`small-polish-branch`, 0.38.0, not released). With ShowCoords on, press Show truck (Insert) four times: WARP
+   Trucking, Shoopz (red cab, the trailer a mural: the SHOOPZ banner on gold rays at the front, a sunset over hills, a road and pines, a soda-cup balloon;
+   the rear doors a crew member's photo, GET THE APP / SNACKZ / REWARDZ and HIRING!), Flowers By Irene (black, white lettering and
+   flowers) and New Dominion Freight Line (white over green cab, the ND badge, silver van with the divisions' band). Each reads right
+   way round on both sides, nothing grey or smeared.
+   - On the highway all four turn up among the trucks (about a quarter each); a truck keeps its livery as it turns physics (drive within
+     90 m), when wrecked, and in a room the other player sees the same livery on the same truck (and on its stand-in).
