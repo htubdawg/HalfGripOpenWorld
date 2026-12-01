@@ -326,3 +326,13 @@ owner has reported on it.
    - A third player joins the room after a few panels are broken: those panels are gone for them too.
    - A scrape that only dents the rail stays a dent on that machine only (expected).
    - A traffic car (a physics car near a player) breaking a panel: broken for everyone too.
+
+87. The tractor trailer's model (`claude/wonderful-brown-8z68z4`, 0.36.6, not released; nothing in the world changes).
+   - With `ShowCoords` on, press Insert (Settings > Controls: "Show truck (Open World)"): a green WARP Trucking day cab and a white
+     53-foot van stand broadside ahead of the car, wheels on the ground, the front wheels turned a little. Again: it moves there.
+   - Walk round it: lettering crisp (point filtered, not blurred), no faces missing or seen from inside, nothing glowing white, the
+     wheels round, the van's slogan reading the right way on both sides, the doors and tape at the back.
+   - Its size against the car and a lane (about 68 units long, 8.5 wide, 13.5 high).
+   - Drive into it: the tractor and the van are walls.
+   - At night: lit by the headlights like the houses (the lamps aren't lit yet).
+

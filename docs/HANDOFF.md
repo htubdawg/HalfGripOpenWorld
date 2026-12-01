@@ -4,9 +4,25 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (broken guard rail in a room).
+Last written 2026-12-01 (the tractor trailer's model).
 
 ## Where things stand
+
+- **The tractor trailer's model** (2026-12-01, `claude/wonderful-brown-8z68z4`, 0.36.6, in-game test item 87). The owner: "I'd like to
+  add tractor trailers to the highway. just to start off, can you model the truck and trailer in the Half Grip style?", with a photo of a
+  green Mack day cab pulling a white 53-foot dry van ("WARD", "SHIP THE WARD WAY!"). Built in `tools/truck` (Python, numpy and Pillow;
+  see its README), the deer's way: box-modelled low poly (side profiles lofted across with chamfered edges, boxes, cylinders) and painted
+  as pixel-art skins on one 1024 x 512 atlas (`OpenWorld/textures/truck.png`, point filtered), lettering in the signs' pixel font. Real
+  dimensions (102 in wide, 13 ft 6 in high, 4.6 m wheelbase, kingpin 36 in back, 11R22.5 tyres); about 68 units nose to tail. Livery a
+  parody as Shoopz is: **WARP Trucking**, "SHIP THE WARP WAY!" (`FLEET`, `SLOGAN` in `truck.py`). Three meshes: tractor (784 triangles,
+  origin under the drive tandem), trailer (282, origin under the kingpin), one wheel (60) placed 18 times so wheels can spin and steer.
+  `export_cs.py` writes `TruckModel.cs`; `TruckMesh` makes Unity's meshes and material; `TruckShow` parks one broadside ahead of the car
+  on the Show truck key (Insert, with ShowCoords on), with box colliders. No world, traffic or determinism change. check.sh compiles with
+  no warnings. Not seen in game: the previews (`tools/truck/preview.png`, `preview_detail.png`) are a software render of the same atlas.
+  - Next, to agree with the owner: how the trucks drive. Our traffic's cars are the game's enemy car; a truck in the lane graph needs
+    its length in `Micro` (following, the boxes kept clear, lane changes, turns: the trailer's off-tracking), probably trunk-only
+    through trucks first (like the 100 circling cars), drawn kinematic from `Micro.Pose` with the trailer trailing on its kingpin, and a
+    physics body near the player later. Also more liveries (cab colours, plain white vans) and a sleeper cab.
 
 - **Broken guard rail in a room** (2026-12-01, `small-polish-branch`, 0.36.5, in-game test item 86). The owner: "need broken guard
   rails to be replicated in multiplayer". `RailRoom` (no Unity types, tag 0x5A, the race's seed in every message): a panel only goes
@@ -159,6 +175,8 @@ Last written 2026-12-01 (broken guard rail in a room).
   stamped with its own clock; the first `Hand` and the new messages are untested in game.
 
 ## Next
+
+- **Tractor trailers on the highway** (the owner, 2026-12-01): the model is done (above); agree how they drive, then build it.
 
 0. **Player cars choppy to the other player in a room** (the owner, 2026-11-29, after the two-machine test; driving felt fine on each
    machine). Not settled whether it was our traffic's network load (estimated 50 to 70 KB/s each way with 60 physics cars a machine) or

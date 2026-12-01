@@ -1,3 +1,4 @@
 bin/
 obj/
 *.pgm
+__pycache__/

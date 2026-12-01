@@ -98,6 +98,7 @@ when one is done, delete it here.
 **The highway (next; see `docs/HANDOFF.md`)**
 - Rework the trunk road's layout completely.
 - Then more circling cars, in measured steps (100 now; 300 chokes the side roads' joins today).
+- Tractor trailers on the highway (the owner, 2026-12-01): the model is done (`tools/truck`, WARP Trucking); how they drive is next.
 
 **Traffic**
 - Turn lanes on the towns' roads (agreed 2026-11-24, not started).
