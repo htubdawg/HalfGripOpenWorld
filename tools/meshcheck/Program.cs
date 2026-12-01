@@ -125,6 +125,7 @@ internal static class Program
 			("climb", ClimbChecks),
 			("signs", SignChecks),
 			("garages", GarageChecks),
+			("spawn", SpawnChecks),
 			("events", EventChecks),
 			("holes", Holes),
 			("joints", Joints),
@@ -3209,6 +3210,96 @@ internal static class Program
 		return y;
 	}
 
+	/// <summary>
+	/// The spawn at Shoopz: the lot laid out; the spawn in its first bay, facing the store, its surface at 0.5 in the scene; all 20 bays
+	/// (the room's players') each a car's footprint (14 by 6) inside its painted bay, on the lot's open surface (off the store, the
+	/// islands and the pylon, out of the garage's circle), over the drawn ground, never in another bay; the rows clear of the canopy's
+	/// islands and the store; drives down both sides wide enough to drive (20); the garage's circle at the pumps.
+	/// </summary>
+	private static bool SpawnChecks()
+	{
+		Town.Lot lot = Town.Shoopz;
+		if (lot == null)
+		{
+			Console.WriteLine("spawn:   FAIL no Shoopz (" + Town.ShoopzReport + ")");
+			return false;
+		}
+		int bad = 0;
+		void Fail(string why)
+		{
+			bad++;
+			Console.WriteLine("  spawn: " + why);
+		}
+		Town.SpawnBay(0, out double x0, out double z0);
+		if (Math.Abs(x0 - Network.SpawnX) > 1e-6 || Math.Abs(z0 - Network.SpawnZ) > 1e-6)
+		{
+			Fail("the spawn is not in the first bay");
+		}
+		if (Math.Abs(Network.SpawnDirX + lot.Dz) > 1e-9 || Math.Abs(Network.SpawnDirZ - lot.Dx) > 1e-9)
+		{
+			Fail("the spawn does not face the store");
+		}
+		Town.SpawnBayLocal(0, out double su, out double _);
+		if (Math.Abs(Town.Surface(lot, su) + Network.Lift - 0.5) > 1e-6)
+		{
+			Fail("the first bay's surface is not at 0.5 in the scene");
+		}
+		GarageSites.Site garage = GarageSites.All.FirstOrDefault(g => g.Name == Names.Shoopz);
+		if (garage == null)
+		{
+			Fail("no garage at Shoopz");
+		}
+		double half = lot.W * 0.5, rows = Town.ShoopzPerRow * Town.ShoopzBayWidth * 0.5;
+		if (half - rows < 20.0)
+		{
+			Fail("the drives beside the bays are " + (half - rows).ToString("0.0") + " wide");
+		}
+		if (Town.ShoopzRowA < Town.ShoopzCanopyV + Town.ShoopzIslandD * 0.5 + 14.0 || Town.ShoopzRowB < Town.ShoopzRowA + Town.ShoopzBayLength + 20.0 || Town.ShoopzStoreV < Town.ShoopzRowB + Town.ShoopzBayLength)
+		{
+			Fail("the rows of bays crowd the islands, each other or the store");
+		}
+		List<(double x, double z)> mids = new List<(double, double)>();
+		for (int n = 0; n < Town.SpawnBays; n++)
+		{
+			Town.SpawnBayLocal(n, out double u, out double v);
+			Town.SpawnBay(n, out double bx, out double bz);
+			foreach ((double mx, double mz) in mids)
+			{
+				if (Math.Sqrt((mx - bx) * (mx - bx) + (mz - bz) * (mz - bz)) < Town.ShoopzBayWidth - 1e-6)
+				{
+					Fail("bay " + n + " is in another");
+				}
+			}
+			mids.Add((bx, bz));
+			bool row = Math.Abs(v - (Town.ShoopzRowA + Town.ShoopzBayLength * 0.5)) < 1e-6 || Math.Abs(v - (Town.ShoopzRowB + Town.ShoopzBayLength * 0.5)) < 1e-6;
+			if (!row || Math.Abs(u) > rows - 3.0)
+			{
+				Fail("bay " + n + " (u " + u.ToString("0.0") + ", v " + v.ToString("0.0") + ") is off the painted rows");
+			}
+			for (int k = 0; k < 9; k++)
+			{
+				double cu = u + (k % 3 - 1) * 3.0, cv = v + (k / 3 - 1) * 7.0;
+				Town.World(lot, cu, cv, out double x, out double z);
+				Town.Lot on = Town.At(x, z, out bool building);
+				if (on != lot || building || Obstacle(lot, cu, cv))
+				{
+					Fail("bay " + n + "'s car at (" + x.ToString("0") + ", " + z.ToString("0") + ") is off the lot or on the store, an island or the pylon");
+				}
+				if (garage != null && Math.Sqrt((x - garage.X) * (x - garage.X) + (z - garage.Z) * (z - garage.Z)) < garage.Radius)
+				{
+					Fail("bay " + n + "'s car is in the garage's circle");
+				}
+				double surface = Town.Surface(lot, cu) + Network.Lift;
+				if (Mesh(x, z) > surface - 0.02)
+				{
+					Fail("bay " + n + ": the ground at (" + x.ToString("0") + ", " + z.ToString("0") + ") shows through the lot (" + (Mesh(x, z) - surface).ToString("0.00") + ")");
+				}
+			}
+		}
+		Console.WriteLine("spawn:   Shoopz " + Town.ShoopzReport + "; " + Town.SpawnBays + " bays, " + bad + " faults");
+		return bad == 0;
+	}
+
 	/// <summary>Whether lot-frame (u, v) is on one of the things standing on a lot's open surface (as Buildings lays them out), with a unit to spare.</summary>
 	private static bool Obstacle(Town.Lot lot, double u, double v)
 	{
@@ -3220,6 +3311,16 @@ internal static class Program
 		{
 			case LotKind.Garage:
 				return In(-7.0, 20.0, 3.0, 1.4) || In(7.0, 20.0, 3.0, 1.4) || In(-14.0, 13.0, 1.0, 1.0) || In(14.0, 13.0, 1.0, 1.0) || In(-14.0, 27.0, 1.0, 1.0) || In(14.0, 27.0, 1.0, 1.0);
+			// The pump islands (the pumps and the canopy's posts stand on them) and the price pylon's post.
+			case LotKind.Shoopz:
+				foreach (double iu in Town.ShoopzIslands)
+				{
+					if (In(iu, Town.ShoopzCanopyV, Town.ShoopzIslandW, Town.ShoopzIslandD))
+					{
+						return true;
+					}
+				}
+				return In(lot.W * 0.5 - 8.0, 6.0, 1.2, 1.2);
 			// The vans, trailers and awnings along the back.
 			case LotKind.Service:
 				return v >= lot.D - 41.0 - 1.0;

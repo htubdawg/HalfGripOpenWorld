@@ -24,7 +24,7 @@ floating origin. Current release: see `OpenWorld/mod.json`.
 | `Mod.cs` | Config, scene-load hook |
 | `MapEntry.cs` | Adds the OpenWorld map to `RunConfig.maps` as a copy of TokyoNeon with its own track index (30) |
 | `Patches.cs` | Harmony: track index, TestMode and weather draw, kept out of run map draws, no laps, no solo AI, reset in place, fell-under-ground |
-| `WorldScene.cs` | Builds the world in the Tokyo scene: hides Tokyo's arena and city, grid on the trunk road, tunnel mouths (the trunk's open, see `Wrap`), token track loop |
+| `WorldScene.cs` | Builds the world in the Tokyo scene: hides Tokyo's arena and city, the start slots in Shoopz's bays (`GridSlot`, `SlotPoint`; grid marks hidden), the start lights put away (`StartLights`, shown only by `EventRace` over a course's start), tunnel mouths (the trunk's open, see `Wrap`), token track loop |
 | `WorldAssets.cs` | Frees the materials and textures made for a race when the world goes (they are HideAndDontSave, so nothing else would) |
 | `WorldGen.cs`, `Noise.cs`, `Rng.cs`, `Heap.cs` | The land's height function (layers) and the deterministic randomness and ordering under it |
 | `Rivers.cs` | Drainage (priority flood), rivers and lakes, and their cut into the land |
@@ -37,8 +37,8 @@ floating origin. Current release: see `OpenWorld/mod.json`.
 | `LandUse.cs` | What the ground is at a point (fields, woods, meadow, town...), as a colour |
 | `RoadMesh.cs`, `WaterMesh.cs` | Per-tile road, verge, sidewalk, track, drive and footpath, and water meshes and their pixel-art textures; covered bridges on the lanes; the trunk's junction paint (`TrunkPaint`: openings and bays paved at the texture's scale, the edge line broken at side roads, bay lines dotted where cars move in) |
 | `Destinations.cs` | The key places the debug teleport goes round |
-| `Buildings.cs` | Per-tile houses, high-street shops, the main town's towers, village churches, farm buildings, roadside houses and mailboxes on the drives, and the lots' buildings and surfaces (one mesh, one collider), their materials; houses' walls drawn a storey at a time from wall atlases, roofs as thick slabs |
-| `Town.cs` | Lots: the towns' market places, the retail park and businesses on the main roads, and the car parks (every town and village: aisles back from the road with bays either side, sized to what its high street, offices and church bring and to its residents whose cars don't fit at their door (`Lot.Residents`), kept 45 along the road from a junction), laid out with the roads; the levelled ground under them; nothing parks at the kerb across a lot's front (`Fronting`) |
+| `Buildings.cs` | Per-tile houses, high-street shops, the main town's towers, village churches, farm buildings, roadside houses and mailboxes on the drives, Shoopz (canopy, pumps, store, SHOOPZ signs: `Shoopz`, `Panel`), and the lots' buildings and surfaces (one mesh, one collider), their materials; houses' walls drawn a storey at a time from wall atlases, roofs as thick slabs |
+| `Town.cs` | Lots: Shoopz first (`LotKind.Shoopz`, `PlaceShoopz`: the filling station by the spawn on the main town's road in, west side first; its layout's constants, the 20 spawn bays nosed in towards the store, `SpawnBay`; it moves the spawn and the world's lift into its first bay; kept from the traffic), the towns' market places, the retail park and businesses on the main roads, and the car parks (every town and village: aisles back from the road with bays either side, sized to what its high street, offices and church bring and to its residents whose cars don't fit at their door (`Lot.Residents`), kept 45 along the road from a junction), laid out with the roads; the levelled ground under them; nothing parks at the kerb across a lot's front (`Fronting`) |
 | `Parks.cs` | Parks (town blocks and a riverside, ponds dug in), their paths, trails round the lakes, benches; laid out after the road index |
 | `Circuit.cs`, `CircuitMesh.cs`, `Rally.cs`, `HillClimb.cs` | The race courses: the circuit, the rally stage, the hill climb (sited and laid out in `Places.Build`; the stage's and the climb's roads made first in `Network.Build`) |
 | `Herds.cs` | The deer: where they could live (`DeerSites`, fixed with the map: crossings on quiet roads where woods meet fields) and each race's groups from the race's seed (who is a buck, the rare fawn), their spots, legs tested for water and drops, and what each deer does as a pure function of the race clock (`Herds.At`). No Unity types |
@@ -75,7 +75,7 @@ floating origin. Current release: see `OpenWorld/mod.json`.
 | `Foliage.cs` | The Forest's pines (captured from the main menu), grass tufts, per-tile scatter, instanced drawing |
 | `Names.cs` | Every name the world shows (towns, villages, courses): change them here and the signs follow |
 | `Signs.cs`, `Lettering.cs` | Road signs: the junction graph and shortest ways, name signs and fingerposts, the lettering atlas; the pixel font. At a junction with lights (`Lit`, the lights' rule on the road classes) the fingerpost is laid out but not drawn (`Hidden`: its ground kept, so houses and traffic don't move) and its places go on green Pennsylvania-style boards with arrows for each way in (`Overheads`), hung on the mast arms |
-| `GarageSites.cs` | Where the garages are (filling stations, workshops, the circuit's pits, the rally service area, the hill climb paddock), read from the layout |
+| `GarageSites.cs` | Where the garages are (filling stations, Shoopz's pump, workshops, the circuit's pits, the rally service area, the hill climb paddock), read from the layout |
 | `Garage.cs`, `GarageUi.cs`, `GarageRefit.cs` | The garages in a race: circles, opening on stop in neutral, god mode; the window; the live refit (gun copies) |
 | `ShifterHand.cs` | The frame the hand lets go of the active shifter in neutral (what opens a garage and signs on to an event) |
 | `GameMode.cs` | The Open World's game mode: a wreck respawns the car at the spawn (in an event, at its last gate), no AI (solo; in a room, the room's race set so) |
@@ -100,7 +100,7 @@ floating origin. Current release: see `OpenWorld/mod.json`.
 | `Wrap.cs` | The highway wraps round: the trunk's two tunnels joined (a car into one comes out of the other); pure, `Streamer` does the jump as an origin shift that keeps the car and its cameras in place, `WorldScene` builds the open tunnels |
 | `FramePerf.cs` | Where the whole frame goes, with ShowCoords only: markers after every step of Unity's player loop, the mod's own systems timed, the renderer's counts and the GPU's time; on the overlay and logged as `Frame timings` |
 | `GameCaches.cs` | World positions the game keeps in fields, moved on each shift |
-| `MultiplayerLink.cs` | Positions over the network in world coordinates; stand-in cars moved on each shift |
+| `MultiplayerLink.cs` | Positions over the network in world coordinates; stand-in cars moved on each shift; the Multiplayer mod's grid (`RaceSync.ExtraSpot`: players 7 to 20 into Shoopz's bays, `GridPoint`: each car at its slot's height, not 1) |
 
 ## Rules that matter
 
@@ -152,7 +152,7 @@ floating origin. Current release: see `OpenWorld/mod.json`.
   the terrain (clip), roads poking through the roads drawn over them (poke), roads floating (float), grades, the trunk's grade changing
   smoothly, no corner like a ramp (profile), bridges clear of the
   water, river water meeting its banks (water), verges meeting the ground, farm track beds, building bases (bases), mesh faces
-  (faces), lots, track and path ribbons over the ground (ribbons), sidewalk kerbs, roads under drawn water (flooded), plants in
+  (faces), lots, track and path ribbons over the ground (ribbons), Shoopz and the spawn: 20 bays each a car's footprint on the lot's open surface clear of the store, islands, pylon and the garage, the spawn in the first facing the store at 0.5 (spawn), sidewalk kerbs, roads under drawn water (flooded), plants in
   the water (plants), ponds, lawns and benches (parks), the events' gates and start boxes (events), paving showing ground or a
   verge at junctions (holes), roads carrying on end to end (joints), dead ends rounded off (deadends), tracks under paved roads
   (tucked), places where three or more roads end drawn as one plate (hubs), the far view meeting the tiles with no gap (farview),

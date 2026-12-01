@@ -14,6 +14,13 @@ when one is done, delete it here.
 - Sounds reuse the game's own clips; never synthesize a sound.
 - The room's host settles anything shared (events, deer, traffic); the host never changes (the room ends when it leaves).
 
+**Shoopz, the start** (the owner, 2026-12-01)
+- The spawn is Shoopz, a Sheetz parody filling station off the road where the spawn was: Sheetz's red and white (and brick store) kept,
+  only the name changed ("a parody would not change the color scheme"). Every player nosed into a bay facing the store; 20 bays for a
+  full room. A garage at a pump. Traffic kept out of it. No start lights or grid marks at the spawn; the events keep theirs.
+- Keep it simple for now; characterizing it (stone tower, awnings, patio, menu boards) comes later, and so does whether the other
+  filling stations become Shoopz. No drive-thru.
+
 **Traffic** (being rebuilt from scratch on `traffic-rework-branch`: `docs/TRAFFIC_REWORK.md`)
 - Cars are NPCs on schedules, perceived and measurable as carrying on outside any player's view (the owner, 2026-11-26: ambient
   traffic round the players with no schedules is "unacceptable"). Traffic must be realistic and interactive. Cars out of view may be

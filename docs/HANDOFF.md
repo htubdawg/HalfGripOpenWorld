@@ -8,6 +8,27 @@ Last written 2026-12-01.
 
 ## Where things stand
 
+- **Shoopz, the start** (2026-12-01, `small-polish-branch`, 0.36.0, in-game test item 82). The owner: a garage and parking lot off
+  the road at the spawn, the spawn points in its bays, no start lights or grid decals at the spawn (the events keep their lights). Asked
+  for a Sheetz parody named Shoopz in Sheetz's red and white with a brick store, nose-in bays, 20 for a full room, a garage at a pump,
+  traffic kept out, kept simple for now (PLAN's standing decisions). Built:
+  - `Town.PlaceShoopz` (first of the lots): beside the Kingsbridge link at the spawn `SpawnOnLink` chose (it is unchanged), the nearest
+    spot along it where `Fit` passes, west side first; its frontage may stand back 14 from a bend (6 for other lots), cut and fill 9.
+    It went at (-3,115, -5,836), right at the spawn, west side, level. It moves the spawn into bay 0 facing the store and sets
+    `Network.Lift` from that bay. Layout constants in `Town` (`Shoopz*`, `SpawnBayLocal`): canopy 124 x 30 at v 30 over six islands
+    (u -45 to 45, 18 apart), the garage circle at u -58 beside the left one (facing the road), rows of ten 9 x 16 bays at v 66 and 104,
+    store 100 x 50 from v 126. Not a traffic destination (`Traffic`'s switch skips it; no residents' bays).
+  - `Buildings.Shoopz`: surfaces, islands with pumps and posts, red canopy, brick store with a shopfront and a red band, SHOOPZ panels
+    (`Builder.Panel`, texture `ShoopzLettering` from the pixel font; materials `ShoopzRed`, `ShoopzSign` on the end).
+  - `WorldScene.PlaceGrid`: the scene's slots in bays 0 to 7 at their bay's height + 0.5, their `GridPosition` sprites off; the
+    semaphore put away (`StartLights`, inactive before any Start, so the game's countdown finds none and the car goes at once).
+    `EventRace` shows it in `LightsToStart` and hides it in `EndLocal`.
+  - `MultiplayerLink.HookGrid`: prefixes on the Multiplayer mod's `RaceSync.ExtraSpot` (players 7 to 20 into bays 6 to 19; it used to
+    walk back along the racing line, the unseen loop round the spawn) and `GridPoint` (the slot's own height, not 1: the lot follows
+    its road's grade in general, though this one is level).
+  - The respawn's free-slot search covers the 20 bays; the garage at the pump is a respawn choice like any.
+  - meshcheck `spawn` (new) and `garages` (the islands and pylon as obstacles) pass. Seen only in a flat-colour render so far
+    (scratch); to tune from the owner's screenshots: sizes, the sign's size, the store's look (plain for now on purpose).
 - **The highway's outer shoulder widened** (0.35.1, item 81): `TrunkLanes.OuterShoulder` 10 (was 4), the trunk 92 across (`TrunkLanes.Half`,
   `Width`, `Shift`: the texture's columns moved by `Shift`). Streets, tracks, paths and drives walked by `Network.Walk` stop short of
   running alongside the trunk (one village street, Carrow's, ran on to its new edge and took its height in steps). Not run since:

@@ -274,3 +274,18 @@ owner has reported on it.
      carry on through with most of your speed. Say if it is too weak or too strong, and if the car bounces off oddly or snags on it.
    - Broken panels stay gone for the race; the pieces vanish after a minute. Traffic cars that run off the road can break it too.
    - The log says `Guard rail: N runs on the highway, ... km, N panels`. Say if the frame rate drops along railed stretches.
+
+82. Shoopz, the start (`small-polish-branch`, 0.36.0, not released; the world changed: the lot, the spawn and the world's height
+   with it, so everyone in a room needs this build).
+   - You start nosed into a parking bay in front of Shoopz's store (red and white, brick, SHOOPZ over the door), beside the road into
+     Kingsbridge on its west side (overlay about x -3,115, z -5,836). No start lights over the road and no grid marks; the car can
+     drive off at once (no countdown). Say if the car drops or bounces when the race starts, or sits in the ground.
+   - Back out, drive round the canopy (six pump islands, SHOOPZ on its front and back, the price pylon by the road at the right-hand
+     corner) and out onto the road. Say if anything blocks the way, the kerb catches, or the lot meets the road with a step.
+   - The pump on the left-hand end of the canopy has a garage circle beside it: stop in it in neutral and the garage opens.
+   - Wreck the car: it comes back in the first free bay (or at the garage you chose).
+   - In a room with several players: each in a bay of their own, side by side from the middle of the row by the store outwards, then
+     the second row; players 7 to 20 too (the Multiplayer mod's own extra spots are moved into the bays: the log says `Multiplayer mod's
+     grid: every player starts in a bay at Shoopz`, and `Shoopz (the start): at ...`). Say if anyone starts out in the field or on the road.
+   - Events: the start lights still hang over each course's start line for its race (they are put away again after it), and nowhere else.
+   - No traffic parks at Shoopz or drives into it.

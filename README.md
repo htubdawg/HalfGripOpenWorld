@@ -23,6 +23,8 @@ generated from a fixed seed (the same for every player) the way real country com
   upland forest; a 1.5 km hill climb up a mountain valley. Each has a timed solo event (see [Events](#events)), and so has the
   trunk road: a 10 km checkpoint race along it from the west edge to the east.
 - **Road signs:** name signs into every town and village, and fingerposts at junctions with the miles to the nearest places by road.
+- **Shoopz:** the start. A red and white filling station off the road into Kingsbridge: a canopy over six pump islands, two rows
+  of parking bays in front of the store, every player's car nosed into one (20 bays, a full room's). One of its pumps is a garage.
 - **Garages:** where the car can be refitted, repaired and refilled mid-race, and made the respawn point (see [Garages](#garages)).
 - **Trees and grass:** the Forest map's pines in the woods and hedges, grass and wheat near the car.
 - **Deer:** white-tailed deer in small groups (a doe and her young, a lone deer, a few bucks together, now and then a bigger herd)
@@ -63,7 +65,7 @@ generated from a fixed seed (the same for every player) the way real country com
 ![The same map with the garages (cyan discs) and the events' start boxes (chequered discs) marked as on the in-game map, and the towns, villages, race courses (the highway along the trunk road) and the start named](docs/world-labels.png)
 
 It streams in tiles 250 units (about 75 m) square around the car, and a floating origin keeps the physics as precise at the world's edge as at the spawn. It is a source
-mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.35.1**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
+mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.36.0**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
 
 **Work in progress.** Street lamps come next (see [docs/DESIGN.md](docs/DESIGN.md)).
 
@@ -84,7 +86,7 @@ everything: it installs BepInEx and HalfGripTools, and adds this mod from its Gi
 To update, open the launcher again: Open World gets an **UPDATE** button when a new version is out (everyone in a Multiplayer room
 needs the same version). To stop playing it, switch it off in the game's mod manager.
 
-If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.35.1` and
+If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.36.0` and
 `Open World map made from TokyoNeon`.
 
 ## Playing it
@@ -94,13 +96,14 @@ If something does not work, `BepInEx\LogOutput.log` in the game folder should ha
 - **Multiplayer:** with the [Multiplayer mod](https://github.com/4l3x4nd3r0/HalfGripMods), the host picks **OpenWorld** in the room's
   map list. Everyone needs this mod at the same version. The host ends the race from the pause menu. Use Multiplayer 1.1.0 or
   newer: it puts a player who respawns back on the leaderboard (older versions leave them off it, and the log warns).
-- You start on the road into Kingsbridge, the main town, just outside it and facing its middle.
+- You start at Shoopz, the filling station on the road into Kingsbridge, the main town, nosed into a parking bay in front of the
+  store (in a room, each player in a bay of their own). No start lights or grid marks: just drive off.
 - **Reset** (hold R) puts the car back on its wheels, not back at the spawn: on the nearest road if there is one within about 75 m
   (in the right-hand lane, facing the way you were going); further out, on the nearest clear, flat, dry spot round the car, clear of
   trees and buildings (where it is, if that is clear), never to a road far off: deep in the woods it stays in the woods. On a road, a
   farm track, the circuit or the rally stage it stays where it is; in an event's race it is never moved onto another road. A car that
   ends up in a river, a lake or the sea is put back on dry land the same way.
-- **Wrecked:** the drive goes on. After a few seconds the car is back at the start, repaired (on the first free grid slot, so
+- **Wrecked:** the drive goes on. After a few seconds the car is back at the start, repaired (in the first free bay at Shoopz, so
   players respawning together do not land on each other), or at the garage you made the respawn point (see [Garages](#garages)). In a Multiplayer room the room's respawn time counts, and an Open World
   race is always played with respawns (a Demolition is played as a race, and "out, watch" as respawn), since it has no finish.
 - **No AI rivals**, solo or in a room: the room's AI RIVALS setting is ignored in the Open World.

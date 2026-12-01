@@ -39,7 +39,7 @@ internal static class Program
 			}
 		}
 		Console.WriteLine("  " + places[0] + " towns, " + places[1] + " villages, " + places[2] + " hamlets and farms");
-		int[] lots = new int[9];
+		int[] lots = new int[10];
 		foreach (Town.Lot lot in Town.Lots)
 		{
 			lots[(int)lot.Kind]++;
@@ -52,6 +52,7 @@ internal static class Program
 				Console.WriteLine("  retail park at " + lot.Place + " (" + lot.X.ToString("0") + ", " + lot.Z.ToString("0") + ")");
 			}
 		}
+		Console.WriteLine("  Shoopz: " + Town.ShoopzReport + "; spawn (" + Network.SpawnX.ToString("0") + ", " + Network.SpawnZ.ToString("0") + ") facing (" + Network.SpawnDirX.ToString("0.00") + ", " + Network.SpawnDirZ.ToString("0.00") + "), lift " + Network.Lift.ToString("0.00"));
 		Console.WriteLine("  " + lots[1] + " shops, " + lots[2] + " workshops, " + lots[3] + " filling stations on the main roads; " + lots[8] + " car parks with "
 			+ Town.Lots.Where(l => l.Kind == LotKind.CarPark).Sum(l => { Town.CarParkRows(l, out int per, out int doubles); return 2 * per * doubles; }) + " bays ("
 			+ string.Join(", ", Town.Lots.Where(l => l.Kind == LotKind.CarPark).GroupBy(l => l.Place).Select(g => g.Key + " " + g.Sum(l => { Town.CarParkRows(l, out int per, out int doubles); return 2 * per * doubles; })).ToArray()) + ")");
