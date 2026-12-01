@@ -544,3 +544,87 @@ In-game tests moved out of `docs/TESTING.md` once reported on or superseded (202
      explodes as before (`wrecked`).
    - Say if one sits still, circles, backs the wrong way, drives off across the country, or drives back into the road in front of a car.
    - `ShowCoords`: the `traffic:` line's physics part says `n finding their way back`.
+73. **Not to be tested (the owner, 2026-11-28: not needed; trafficsim's day's-end checks stand for it).** The traffic's day's end (`traffic-rework-branch`, not released; alone only). A day is 40 minutes of the race (100 seconds an hour),
+   so a race started in the evening reached 03:00 within minutes and the traffic stopped there: the cars on the highway stood still.
+   Now the traffic goes on into the next day. Turn on `WeatherSkip` (Debug) as well as `ShowCoords`; the traffic now follows the Weather
+   skip key forward (F5 unless rebound: 5 minutes on, about two hours of the clock; Shift+F5 moves only the sky back, the traffic stays
+   ahead until the sky catches up).
+   - Press F5 a few times: the cars run on quickly for about a second each time (a fast-forward, nothing else), then drive normally; the
+     lights still match the cars (none drive through a red, none wait at a green).
+   - Skip to just before 03:00 (the overlay's `traffic:` line gives the traffic's clock) and drive on the highway: past 03:00 the through
+     cars keep going, the line says `(day 2)` and the log has `Traffic: the day's end; day 2 begins, ...` (send it). No hitch at 03:00.
+   - Skip on to the morning (05:00 to 08:00 of day 2): cars set off from homes, the roads fill as they did on day 1, and cars you saw
+     parked at home are the same ones that drive away (the follow-car key, F11, shows a car's day: its stops now day 2's).
+   Send `LogOutput.log`, and say if anything stands still, jumps or hitches.
+74. **Passed (the owner, 2026-11-29).** Hitting the traffic's parked cars and cars pulling in or out (`traffic-rework-branch`, not released; alone only). Keep `TrafficLoose`
+   at 6 (World) and turn on `ShowCoords`: the overlay's `traffic:` line ends with `contact n/6 (made, back, knocked)`.
+   - Drive slowly past a row of cars parked at the kerb, close but not touching: nothing happens to them (no jolt, no drop, no bounce).
+   - Nudge a parked car gently, then hit another hard: the nudged one moves a little, the hard-hit one is shoved and spins. Neither is a
+     wall any more. Park next to one without touching it, then drive 20 m away: it is drawn again as before, in its place.
+   - Hit a parked car and stay near it (within about 90 m): when its trip is due it drives off from where it ended up, finding its way
+     back onto its lane at a crawl (backing round if it must), and goes on its way (the owner: a knocked car does its trips while you
+     watch). The log has `Traffic: contact car ... sets off from where it was knocked to`. One you rolled onto its side is gone from its
+     day instead. A car knocked into the road is driven round or queued behind while it lies there.
+   - Hit one and drive well away (out of sight), then come back: it is back in its space, and later in the day drives off as the others do.
+   - Hit a car while it pulls out of its space: it is shoved like a parked one, then drives off from there at once, finding its way back
+     to its lane. Hit one pulling into its space: drive away, come back, and it has parked. A moving car you hit that wasn't a physics car
+     brakes to a stop; knocked, it drives on as a physics car (back to its lane if pushed off it), gone from its day only if wrecked, on
+     its side or stuck.
+   - Cars pulling out of a space or into one near you (within about 90 m) are real cars now, driving the way out or in themselves:
+     watch a few at the kerb and in car parks. They should pull out and back in smoothly, forwards and in reverse, stopping where they
+     change gear, with no jump when they start or when they join the lane, and no drop or bounce when one parks and turns back into a
+     drawn car. Stop in front of one pulling out: it waits behind you, then carries on. Shove one pulling out: it finds its way back to
+     its lane and drives on (log: `knocked off its way out of its spot`). Shove one pulling in: drive out of sight and back, and it has parked.
+   - The ways themselves: a car whose trip goes back the way it faces turns round in the street (a three-point turn, more moves where
+     cars are parked both sides) rather than swinging through parked cars; cars arriving park on their own side of the road. Say if a car
+     backs a long way, crosses a parked car or a house, or a queue stands still to let a car out that never comes.
+   - `TrafficPhysics` is now 60 by default (every moving car near you a physics car): say if the frame rate drops in busy traffic.
+   - Wreck a parked car with the guns: it burns and explodes as the moving ones do, and is gone from its day.
+   Send `LogOutput.log` (it has a `Traffic: car ... a contact car` line for each) and say if any car jumps, drops or bounces when it turns
+   real, or if a car you never touched is shoved.
+75. **Passed (the owner, 2026-11-29).** Parking that exists (`traffic-rework-branch`, not released; the world changed: car parks in every town and village took some house
+   plots, so everyone in a room needs the same build; alone only).
+   - Every town and village has a car park (two to six in Kingsbridge): tarmac with aisles running back from the road and painted bays
+     either side, a kerb round it. Say if one looks wrong, floats, sinks or cuts into a road, a house or a field edge.
+   - Watch cars come into one and leave: they turn off the road into an aisle, drive down it and swing forwards into a bay; leaving,
+     they back out on one arc to face the road, drive up the aisle and turn onto the road. Say if one backs a long way, drives through a
+     parked car, or a queue on the road stands still while a car waits to turn in.
+   - Houses in their gardens have their cars on the grass beside or in front of the house; terraces have theirs at the kerb (on back
+     lanes up on the sidewalk), never on a main road, within about 10 m of a junction nor across a car park's or shop's entrance; a
+     dead-end street is parked down one side only. Terraces whose cars don't fit at the door (main roads, full streets) keep them in
+     the nearest car park: the town car parks are fuller at night than by day. Say if a car stands in a house, a hedge, the road or
+     another car.
+   - The car that vanished in front of you at a junction (0.33.0) should not happen: stand near a high street, the offices in
+     Kingsbridge's middle and a village church for a few minutes of race, and say if any car disappears or appears from nothing.
+   - The log's `traffic's map` line now says how many cars were not kept for want of room at home (about 25) and how many households
+     live in car parks' residents' bays (about 190): send `LogOutput.log`.
+76. **Passed (the owner, 2026-11-29; the log: worked out 0.097 over the ground, measured 0.10 on both models).** Parked cars on their springs (`traffic-rework-branch`, not released; alone only). The old traffic's fix (0.32.1) brought over: a
+   parked car is drawn sitting on its springs as the game's suspension has it at rest (not with its wheels hanging at full length), and
+   a physics car put in its place takes the same pose with its springs and wheels at rest.
+   - Look at parked cars close up: the wheels sit in the arches as a stopped physics car's do, the car level on the road, a touch lower on
+     grass, verges and tracks.
+   - Nudge parked cars and cars waiting in a queue so they turn into physics cars: nothing should drop, rise, bounce or have its wheels
+     slide in or out at the swap.
+   - Send `LogOutput.log`: the line `Traffic: the cars at rest on their springs (...)` early in the race gives the numbers (no warning
+     beside it), and with `VerboseLog` `Traffic: body model N stands ... (worked out: ...)` compares the measured height with the
+     worked-out one (on tarmac they should agree to about a hundredth).
+78. **Passed (the owner, 2026-11-29: a real two-machine test, everything worked).** The traffic in a room (`traffic-rework-branch`, not released). Needs two machines in a Multiplayer room, both on this build (the owner
+   has only one for now: item 77 alone covers what this build changes alone, which should be nothing). Every machine runs the same
+   traffic from the room's host's bundles of each step's inputs (lockstep); the player nearest a car drives it as a physics car and hands
+   it to another player once they are clearly nearer; the other machines draw it as a stand-in from its driver's states.
+   - Alone first: drive through traffic, hit cars, use the debug skip. Nothing should look different from item 77.
+   - Host and one other in a room, from the race's start: both should see the same cars in the same places (stand side by side at a
+     light and compare who goes when). On the other machine the cars should move smoothly, no stutter every quarter second.
+   - Drive towards each other's cars: a car near both players becomes a physics car on one machine only (the nearer player's); on the
+     other it moves smoothly about a fifth of a second behind. Knock one about on one machine: on the other it is knocked about too, on
+     its side if it is, smoking or burning if it is; shoot or ram a car the other machine drives: it smokes and wrecks on both.
+   - Drive away from a car the other player is near: it should carry on smoothly on both machines as it is handed over (the log says
+     `handed to ...` on one and `handed here by ...` on the other), never jump or vanish.
+   - A wreck or a car knocked out of its day on one machine lies where it is on the other too, until both players are well away.
+   - Join a room mid-race (the other machine starts the race a minute or more after the host): the log says
+     `Traffic: the room's host's traffic came (... KB, step ...)` then `loaded at step ...`; after a second or two its cars match the host's.
+   - The player leaving: the cars it drove carry on, a car it held still sets off.
+   - With ShowCoords the overlay's `room:` part counts the stand-ins, the states come, cars handed in and out and hits sent and taken.
+   - Send both machines' `LogOutput.log` (`Traffic: in a room, the host: ...` on the host, `run from the host's bundles` on the other; no
+     `The traffic stopped` warning).
+87. The tractor trailer's model: its Show truck debug key was taken out in 0.38.1 (the owner); look at the trucks in traffic (item 88).

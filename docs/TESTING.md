@@ -149,70 +149,6 @@ owner has reported on it.
      trunk's lights a green left arrow (about 10 s) between them; Kingsbridge's bay a flashing yellow arrow on the main road's green.
      Neighbouring lights are not in step. In a room both players see each light the same (within a second or so).
    - The highway as before: grass median, left-turn bays, K-rail, the wrap; Kingsbridge's widened road and its bay.
-73. **Not to be tested (the owner, 2026-11-28: not needed; trafficsim's day's-end checks stand for it).** The traffic's day's end (`traffic-rework-branch`, not released; alone only). A day is 40 minutes of the race (100 seconds an hour),
-   so a race started in the evening reached 03:00 within minutes and the traffic stopped there: the cars on the highway stood still.
-   Now the traffic goes on into the next day. Turn on `WeatherSkip` (Debug) as well as `ShowCoords`; the traffic now follows the Weather
-   skip key forward (F5 unless rebound: 5 minutes on, about two hours of the clock; Shift+F5 moves only the sky back, the traffic stays
-   ahead until the sky catches up).
-   - Press F5 a few times: the cars run on quickly for about a second each time (a fast-forward, nothing else), then drive normally; the
-     lights still match the cars (none drive through a red, none wait at a green).
-   - Skip to just before 03:00 (the overlay's `traffic:` line gives the traffic's clock) and drive on the highway: past 03:00 the through
-     cars keep going, the line says `(day 2)` and the log has `Traffic: the day's end; day 2 begins, ...` (send it). No hitch at 03:00.
-   - Skip on to the morning (05:00 to 08:00 of day 2): cars set off from homes, the roads fill as they did on day 1, and cars you saw
-     parked at home are the same ones that drive away (the follow-car key, F11, shows a car's day: its stops now day 2's).
-   Send `LogOutput.log`, and say if anything stands still, jumps or hitches.
-74. **Passed (the owner, 2026-11-29).** Hitting the traffic's parked cars and cars pulling in or out (`traffic-rework-branch`, not released; alone only). Keep `TrafficLoose`
-   at 6 (World) and turn on `ShowCoords`: the overlay's `traffic:` line ends with `contact n/6 (made, back, knocked)`.
-   - Drive slowly past a row of cars parked at the kerb, close but not touching: nothing happens to them (no jolt, no drop, no bounce).
-   - Nudge a parked car gently, then hit another hard: the nudged one moves a little, the hard-hit one is shoved and spins. Neither is a
-     wall any more. Park next to one without touching it, then drive 20 m away: it is drawn again as before, in its place.
-   - Hit a parked car and stay near it (within about 90 m): when its trip is due it drives off from where it ended up, finding its way
-     back onto its lane at a crawl (backing round if it must), and goes on its way (the owner: a knocked car does its trips while you
-     watch). The log has `Traffic: contact car ... sets off from where it was knocked to`. One you rolled onto its side is gone from its
-     day instead. A car knocked into the road is driven round or queued behind while it lies there.
-   - Hit one and drive well away (out of sight), then come back: it is back in its space, and later in the day drives off as the others do.
-   - Hit a car while it pulls out of its space: it is shoved like a parked one, then drives off from there at once, finding its way back
-     to its lane. Hit one pulling into its space: drive away, come back, and it has parked. A moving car you hit that wasn't a physics car
-     brakes to a stop; knocked, it drives on as a physics car (back to its lane if pushed off it), gone from its day only if wrecked, on
-     its side or stuck.
-   - Cars pulling out of a space or into one near you (within about 90 m) are real cars now, driving the way out or in themselves:
-     watch a few at the kerb and in car parks. They should pull out and back in smoothly, forwards and in reverse, stopping where they
-     change gear, with no jump when they start or when they join the lane, and no drop or bounce when one parks and turns back into a
-     drawn car. Stop in front of one pulling out: it waits behind you, then carries on. Shove one pulling out: it finds its way back to
-     its lane and drives on (log: `knocked off its way out of its spot`). Shove one pulling in: drive out of sight and back, and it has parked.
-   - The ways themselves: a car whose trip goes back the way it faces turns round in the street (a three-point turn, more moves where
-     cars are parked both sides) rather than swinging through parked cars; cars arriving park on their own side of the road. Say if a car
-     backs a long way, crosses a parked car or a house, or a queue stands still to let a car out that never comes.
-   - `TrafficPhysics` is now 60 by default (every moving car near you a physics car): say if the frame rate drops in busy traffic.
-   - Wreck a parked car with the guns: it burns and explodes as the moving ones do, and is gone from its day.
-   Send `LogOutput.log` (it has a `Traffic: car ... a contact car` line for each) and say if any car jumps, drops or bounces when it turns
-   real, or if a car you never touched is shoved.
-75. **Passed (the owner, 2026-11-29).** Parking that exists (`traffic-rework-branch`, not released; the world changed: car parks in every town and village took some house
-   plots, so everyone in a room needs the same build; alone only).
-   - Every town and village has a car park (two to six in Kingsbridge): tarmac with aisles running back from the road and painted bays
-     either side, a kerb round it. Say if one looks wrong, floats, sinks or cuts into a road, a house or a field edge.
-   - Watch cars come into one and leave: they turn off the road into an aisle, drive down it and swing forwards into a bay; leaving,
-     they back out on one arc to face the road, drive up the aisle and turn onto the road. Say if one backs a long way, drives through a
-     parked car, or a queue on the road stands still while a car waits to turn in.
-   - Houses in their gardens have their cars on the grass beside or in front of the house; terraces have theirs at the kerb (on back
-     lanes up on the sidewalk), never on a main road, within about 10 m of a junction nor across a car park's or shop's entrance; a
-     dead-end street is parked down one side only. Terraces whose cars don't fit at the door (main roads, full streets) keep them in
-     the nearest car park: the town car parks are fuller at night than by day. Say if a car stands in a house, a hedge, the road or
-     another car.
-   - The car that vanished in front of you at a junction (0.33.0) should not happen: stand near a high street, the offices in
-     Kingsbridge's middle and a village church for a few minutes of race, and say if any car disappears or appears from nothing.
-   - The log's `traffic's map` line now says how many cars were not kept for want of room at home (about 25) and how many households
-     live in car parks' residents' bays (about 190): send `LogOutput.log`.
-76. **Passed (the owner, 2026-11-29; the log: worked out 0.097 over the ground, measured 0.10 on both models).** Parked cars on their springs (`traffic-rework-branch`, not released; alone only). The old traffic's fix (0.32.1) brought over: a
-   parked car is drawn sitting on its springs as the game's suspension has it at rest (not with its wheels hanging at full length), and
-   a physics car put in its place takes the same pose with its springs and wheels at rest.
-   - Look at parked cars close up: the wheels sit in the arches as a stopped physics car's do, the car level on the road, a touch lower on
-     grass, verges and tracks.
-   - Nudge parked cars and cars waiting in a queue so they turn into physics cars: nothing should drop, rise, bounce or have its wheels
-     slide in or out at the swap.
-   - Send `LogOutput.log`: the line `Traffic: the cars at rest on their springs (...)` early in the race gives the numbers (no warning
-     beside it), and with `VerboseLog` `Traffic: body model N stands ... (worked out: ...)` compares the measured height with the
-     worked-out one (on tarmac they should agree to about a hundredth).
 77. The traffic's changes from the game queued (`traffic-rework-branch`, not released; alone only). Nothing should look different: every
    change the game makes to the traffic (a car made a physics car or let go, knocked out of its day, held still, let go by its body, a
    way's clock held back, the debug skip) now waits for the simulation's next step, at most a quarter of a second, as a room will need.
@@ -222,25 +158,6 @@ owner has reported on it.
      says, a wreck still lies in the road with the cars stopping behind it.
    - The weather's debug skip forward: the traffic still follows it.
    - Send `LogOutput.log` (no `The traffic stopped` warning).
-78. **Passed (the owner, 2026-11-29: a real two-machine test, everything worked).** The traffic in a room (`traffic-rework-branch`, not released). Needs two machines in a Multiplayer room, both on this build (the owner
-   has only one for now: item 77 alone covers what this build changes alone, which should be nothing). Every machine runs the same
-   traffic from the room's host's bundles of each step's inputs (lockstep); the player nearest a car drives it as a physics car and hands
-   it to another player once they are clearly nearer; the other machines draw it as a stand-in from its driver's states.
-   - Alone first: drive through traffic, hit cars, use the debug skip. Nothing should look different from item 77.
-   - Host and one other in a room, from the race's start: both should see the same cars in the same places (stand side by side at a
-     light and compare who goes when). On the other machine the cars should move smoothly, no stutter every quarter second.
-   - Drive towards each other's cars: a car near both players becomes a physics car on one machine only (the nearer player's); on the
-     other it moves smoothly about a fifth of a second behind. Knock one about on one machine: on the other it is knocked about too, on
-     its side if it is, smoking or burning if it is; shoot or ram a car the other machine drives: it smokes and wrecks on both.
-   - Drive away from a car the other player is near: it should carry on smoothly on both machines as it is handed over (the log says
-     `handed to ...` on one and `handed here by ...` on the other), never jump or vanish.
-   - A wreck or a car knocked out of its day on one machine lies where it is on the other too, until both players are well away.
-   - Join a room mid-race (the other machine starts the race a minute or more after the host): the log says
-     `Traffic: the room's host's traffic came (... KB, step ...)` then `loaded at step ...`; after a second or two its cars match the host's.
-   - The player leaving: the cars it drove carry on, a car it held still sets off.
-   - With ShowCoords the overlay's `room:` part counts the stand-ins, the states come, cars handed in and out and hits sent and taken.
-   - Send both machines' `LogOutput.log` (`Traffic: in a room, the host: ...` on the host, `run from the host's bundles` on the other; no
-     `The traffic stopped` warning).
 79. The highway's Signal Ahead signs (`small-polish-branch`, 0.34.0, not released; nothing else changes, the world is the same).
    - Drive the highway towards a junction with lights: about 160 to 210 m before it, a yellow SIGNAL AHEAD diamond hangs from a grey mast
      arm over the two through lanes (the pole on the right verge), a yellow beacon either side flashing in turn all the time, a small
@@ -251,7 +168,6 @@ owner has reported on it.
    - Say if a sign stands in a side road's mouth, on a bridge or under one, in a tree or a house, floats or sinks, or can't be read (the
      legend mirrored, the RED too dim by day or too bright at night).
    - The log says `Traffic lights: ... 18 Signal Ahead signs on the highway (0 ways in with no clear spot)`.
-
 80. The highway's crests and dips rounded (`small-polish-branch`, 0.34.1, not released; the world changed: the trunk's heights, and the
    roads meeting it with them, so everyone in a room needs this build).
    - Drive the whole highway at speed both ways. Where it used to tip from level onto a slope (or back) at one point, like a ramp, the
@@ -260,7 +176,6 @@ owner has reported on it.
    - The coast there: the road no longer dips into a cutting below the sea between the stretches on embankment; say if water shows
      over the road or at the foot of a bank, or the ground pokes through the road's edge anywhere along the highway.
    - Side roads meeting the highway should still meet it flush (no step at a mouth), the lights and signs standing right.
-
 81. The highway's guard rail and the K-rail moved (`small-polish-branch`, 0.35.0, not released; the ground and roads are the same, only
    the rail is new).
    - 0.35.1: the highway's outer shoulder is now about 3 m wide (was 1.2 m): park on it clear of the outer lane. The world changed (the
@@ -274,7 +189,6 @@ owner has reported on it.
      carry on through with most of your speed. Say if it is too weak or too strong, and if the car bounces off oddly or snags on it.
    - Broken panels stay gone for the race; the pieces vanish after a minute. Traffic cars that run off the road can break it too.
    - The log says `Guard rail: N runs on the highway, ... km, N panels`. Say if the frame rate drops along railed stretches.
-
 82. Shoopz, the start (`small-polish-branch`, 0.36.0, not released; the world changed: the lot, the spawn and the world's height
    with it, so everyone in a room needs this build).
    - You start nosed into a parking bay in front of Shoopz's store (red and white, brick, SHOOPZ over the door), beside the road into
@@ -289,7 +203,6 @@ owner has reported on it.
      grid: every player starts in a bay at Shoopz`, and `Shoopz (the start): at ...`). Say if anyone starts out in the field or on the road.
    - Events: the start lights still hang over each course's start line for its race (they are put away again after it), and nowhere else.
    - No traffic parks at Shoopz or drives into it.
-
 83. The highway's median drives like grass (`small-polish-branch`, 0.36.2, not released; the ground and roads are the same: the
    median is a part of its own with the ground's grip, 0.85 of tarmac's, and its rolling drag, 1.6 times).
    - Drive onto the grass median between the carriageways: the car should slow and slide as on the fields beside the road, not hold
@@ -297,7 +210,6 @@ owner has reported on it.
    - Cross at a junction's opening (the paved gap in the median): that is tarmac, as before.
    - (0.36.1, traffic: no car left standing in the middle of a junction when the short stretch beyond it is full. Nothing to look for
      unless you see one.)
-
 84. Deer on the highway (`small-polish-branch`, 0.36.3, not released; the deer changed for everyone in a room, the ground and roads
    did not). Groups now live at crossings of the highway as on the lanes (3 to 6 a race of 160), crossing it at a trot or galloping.
    - With `ShowCoords`, the deer line names the nearest group's crossing; drive the highway until one is near (or wait by one at dawn
@@ -307,7 +219,6 @@ owner has reported on it.
    - Startle a group by the highway: some flee over it in front of the car, as on the lanes.
    - Hit one on the highway: the body flies and slides, and stops against a guard rail or K-rail rather than through it.
    - (Groups on secondary roads now cross them too: they never could before, their crossing's verge was kept off the road.)
-
 85. The traffic and the deer (`small-polish-branch`, 0.36.4, not released; the traffic's simulation is the same, the deer near each
    player go to it as bodies in the road through the room's inputs).
    - By a deer crossing on the highway or a lane, with traffic: cars slow and stop for deer stepping into the road (they see a deer up
@@ -318,7 +229,6 @@ owner has reported on it.
    - Deer standing in the road bolt (over the road or back) when a traffic car comes at them; at night some freeze in the lights and
      the cars stop for them.
    - In a room: every player sees the same cars stop at the same places.
-
 86. Broken guard rail in a room (`small-polish-branch`, 0.36.5, not released; everyone in the room needs 0.36.5).
    - Two players in a room, both on the highway by a stretch of guard rail. One hits it hard enough to tear a panel loose: the other
      sees the same panel fly off (thrown the way it went for the breaker) and the gap where it was; it can drive through the gap.
@@ -326,9 +236,6 @@ owner has reported on it.
    - A third player joins the room after a few panels are broken: those panels are gone for them too.
    - A scrape that only dents the rail stays a dent on that machine only (expected).
    - A traffic car (a physics car near a player) breaking a panel: broken for everyone too.
-
-87. The tractor trailer's model: its Show truck debug key was taken out in 0.38.1 (the owner); look at the trucks in traffic (item 88).
-
 88. Tractor trailers on the highway (`small-polish-branch`, 0.37.0, not released; everyone in a room needs 0.37.0: the traffic's plans change).
    - Seen at all (the first build drew them on a layer the cameras skip): the overlay's traffic line `drawn N moving (M trucks)`, and
      `Traffic: the first truck drawn` in the log.
@@ -346,7 +253,6 @@ owner has reported on it.
    - `LogOutput.log`: the physics car bodies line (`mass ...`): tell me the game car's mass and the gravity printed, the trucks' masses
      are scaled from it.
    - In a room: the trucks drive the same for everyone (physics in a room: item 89).
-
 89. Tractor trailers in a room (`small-polish-branch`, 0.37.1, not released; everyone in a room needs 0.37.1: the traffic's messages change).
    Two machines, both on the highway near the same truck.
    - The truck near you is physics on your machine (`trucks n/4` on your overlay, log `Traffic: truck N made a physics truck`); the other
@@ -358,7 +264,6 @@ owner has reported on it.
      sent`, yours `taken`).
    - Drive off and let the other player stay by it: it is handed to them (log `Traffic: truck N handed to ...` on yours, `handed here by`
      on theirs) and drives on from where it was, no jump or drop on either screen.
-
 90. Shooting trucks (`small-polish-branch`, 0.37.2, not released). Get within about 90 m of a truck so it is physics (`trucks n/4`).
    - Shoot the cab: the engine smokes from the first hits (over the hood, ahead of the windscreen), thicker as you keep on; enough shots
      wreck it (flames, a blast after 8 s, log `Traffic: truck N wrecked`). It should take about twice what a traffic car takes.
@@ -370,7 +275,6 @@ owner has reported on it.
    - No kill counted for a truck (no heal, ammo, combo or "WRECKED"), as with the traffic's cars.
    - In a room: the other player shoots the truck you drive: it smokes and wrecks on both screens; a tyre they shoot out is gone on both,
      and your truck sags on it. The same for a traffic car near you both: a tyre either of you shoots out is gone on both screens.
-
 91. Truck liveries (0.38.0, released; the Show truck key taken out in 0.38.1). On the highway the trucks come in four liveries, about a
    quarter each: WARP Trucking, Shoopz (red cab, the trailer a mural: the SHOOPZ banner on gold rays at the front, a sunset in red and
    gold over hills, a road and pines, a soda-cup balloon; the rear doors a crew member's photo, GET THE APP / SNACKZ / REWARDZ and
