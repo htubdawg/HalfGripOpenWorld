@@ -1,0 +1,680 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace HalfGripOpenWorld
+{
+	/// <summary>
+	/// Part of <see cref="TrafficCars"/>: the tractor trailers drawn (the owner, 2026-12-01: "tractor trailers on the highway"). The simulation
+	/// drives each as one long car (<see cref="Traffic.TruckLength"/>) and gives its pose as a car's: the point a car's half length behind
+	/// its nose, on its line. The rig hangs off that point as a real one follows its steered front axle: the tractor's drive tandem trails
+	/// it at its distance, the kingpin rides just ahead of the tandem, and the trailer's tandem trails the kingpin (each axle moving only along
+	/// its own way, a tractrix), so the trailer cuts inside a bend and swings round behind a swerve. The tractor stands on the ground under its
+	/// front axle and its tandem, the trailer on the kingpin and the ground under its tandem. Two kinematic boxes on the Enemy layer, a wall
+	/// to hit, as a drawn car's is. Drawing only: floats, each machine its own.
+	/// </summary>
+	internal sealed partial class TrafficCars
+	{
+		/// <summary>A tractor trailer being drawn.</summary>
+		private sealed class Rig
+		{
+			public GameObject Go;
+			public Transform Tractor, Trailer;
+			public Transform[] TractorWheels, TrailerWheels;
+			public bool[] Steers;
+			public Light Light;
+			public int Car = -1;
+			public bool Seen;
+			/// <summary>How it hangs off its pose point (<see cref="TruckRig"/>).</summary>
+			public TruckRig K;
+			public float Spin;
+			public int LampsOn = -1;
+		}
+
+		/// <summary>The front axle ahead of the drive tandem (the wheelbase to the tandem's middle).</summary>
+		private static float TruckBase => TruckModel.TractorWheels[1] * TruckMesh.Scale;
+
+		private readonly Dictionary<int, Rig> rigs = new Dictionary<int, Rig>();
+		private readonly Stack<Rig> rigSpare = new Stack<Rig>();
+		private readonly List<int> rigsGone = new List<int>();
+		private Shader truckShader;
+		private WorldAssets truckAssets;
+		private Material truckMaterial;
+
+		/// <summary>Draws tractor trailer <paramref name="c"/> where the traffic has it; false if it is not to be seen.</summary>
+		private bool DrawTruck(int c, double now, double cx, double cz, bool lights, ref int lit)
+		{
+			if (!rigs.TryGetValue(c, out Rig r))
+			{
+				r = rigSpare.Count > 0 ? rigSpare.Pop() : MakeRig();
+				if (r == null)
+				{
+					return false;
+				}
+				r.Car = c;
+				r.K.Set = false;
+				rigs[c] = r;
+			}
+			r.Seen = true;
+			if (truckBodies.TryGetValue(c, out TruckBody body))
+			{
+				// A physics truck: its bodies are drawn, the rig hidden (its boxes with it) until they are let go.
+				if (r.Go.activeSelf)
+				{
+					r.Go.SetActive(false);
+				}
+				bool beam = lights && lit < MostLit && body != null && body.Alive && body.Headlight != null;
+				lit += beam ? 1 : 0;
+				if (body != null && body.Headlight != null && body.Headlight.enabled != beam)
+				{
+					body.Headlight.enabled = beam;
+				}
+				drawnMoving++;
+				return true;
+			}
+			byte kind = live.Pose(c, now, out double x, out double z, out double hx, out double hz, out double y);
+			if (kind != TrafficLive.Driving)
+			{
+				r.K.Set = false;
+				r.Go.SetActive(false);
+				return false;
+			}
+			Dodged(ref x, ref z, ref hx, ref hz);
+			double hl = Math.Sqrt(hx * hx + hz * hz);
+			if (hl < 1e-6)
+			{
+				return false;
+			}
+			hx /= hl;
+			hz /= hl;
+			r.K.Step(x, z, hx, hz);
+			double dx = r.K.Dx, dz = r.K.Dz, tx = r.K.Ex, tz = r.K.Ez, moved = r.K.Moved;
+			float trail = (float)TruckRig.TrailerBase;
+			// The tractor on the ground under its front axle and its tandem, pitched to them.
+			double refY = double.IsNaN(y) ? WorldGen.Height(x, z) : y;
+			float top = (float)Math.Max(refY, WorldGen.Height(x, z)) + 8f;
+			Vector3 fwd = new Vector3((float)dx, 0f, (float)dz);
+			Vector3 rear = Origin.Local(r.K.Rx, (float)refY, r.K.Rz), front = rear + fwd * TruckBase;
+			bool hr = Ground(rear, top, out float yr), hf = Ground(front, top, out float yf);
+			if (!hr && !hf)
+			{
+				r.Go.SetActive(false);
+				return false;
+			}
+			yr = hr ? yr : yf;
+			yf = hf ? yf : yr;
+			float pitch = Mathf.Atan2(yf - yr, TruckBase) * Mathf.Rad2Deg;
+			Quaternion turn = Quaternion.LookRotation(fwd, Vector3.up) * Quaternion.Euler(-pitch, 0f, 0f);
+			r.Tractor.SetPositionAndRotation(new Vector3(rear.x, yr, rear.z), turn);
+
+			// The trailer from the fifth wheel (its origin coupled at the tractor's kingpin) to the ground under its tandem.
+			Vector3 king = r.Tractor.TransformPoint(TruckMesh.Kingpin);
+			Vector3 back = new Vector3((float)tx, 0f, (float)tz);
+			Vector3 axle = king - back * trail;
+			float ya = Ground(new Vector3(axle.x, 0f, axle.z), top, out float yt) ? yt : yr;
+			float tpitch = Mathf.Atan2(king.y - ya, trail) * Mathf.Rad2Deg;
+			r.Trailer.SetPositionAndRotation(king, Quaternion.LookRotation(back, Vector3.up) * Quaternion.Euler(tpitch, 0f, 0f));
+
+			// The front wheels steered toward the way the pose point goes, the wheels turned by the distance driven.
+			float steer = Mathf.Clamp(Mathf.Atan2((float)(dx * hz - dz * hx), (float)(dx * hx + dz * hz)) * Mathf.Rad2Deg, -35f, 35f);
+			if (moved < 5.0 + 80.0 * Time.deltaTime)
+			{
+				r.Spin = Mathf.Repeat(r.Spin + (float)moved / (TruckModel.TyreRadius * TruckMesh.Scale) * Mathf.Rad2Deg, 360f);
+			}
+			for (int k = 0; k < r.TractorWheels.Length; k++)
+			{
+				r.TractorWheels[k].localRotation = Quaternion.Euler(0f, r.Steers[k] ? -steer : 0f, 0f) * Quaternion.Euler(r.Spin, 0f, 0f);
+			}
+			foreach (Transform w in r.TrailerWheels)
+			{
+				w.localRotation = Quaternion.Euler(r.Spin, 0f, 0f);
+			}
+			if (!r.Go.activeSelf)
+			{
+				r.Go.SetActive(true);
+			}
+			bool on = lights && r.Light != null && lit < MostLit;
+			lit += on ? 1 : 0;
+			if (r.Light != null && r.Light.enabled != on)
+			{
+				r.Light.enabled = on;
+			}
+			drawnMoving++;
+			return true;
+		}
+
+		/// <summary>The rigs no longer chosen go back to the pool.</summary>
+		private void TrucksGone()
+		{
+			rigsGone.Clear();
+			foreach (KeyValuePair<int, Rig> kv in rigs)
+			{
+				if (!kv.Value.Seen)
+				{
+					rigsGone.Add(kv.Key);
+				}
+				kv.Value.Seen = false;
+			}
+			foreach (int c in rigsGone)
+			{
+				GiveRig(rigs[c]);
+				rigs.Remove(c);
+			}
+		}
+
+		private void GiveRig(Rig r)
+		{
+			r.Go.SetActive(false);
+			if (r.Light != null)
+			{
+				r.Light.enabled = false;
+			}
+			r.Car = -1;
+			rigSpare.Push(r);
+		}
+
+		private void ClearTrucks()
+		{
+			foreach (Rig r in rigs.Values)
+			{
+				GiveRig(r);
+			}
+			rigs.Clear();
+		}
+
+		/// <summary>A new rig: the tractor and trailer from <see cref="TruckMesh"/>, each with its wheels and a kinematic box on the Enemy layer; a headlight.</summary>
+		private Rig MakeRig()
+		{
+			if (truckMaterial == null)
+			{
+				if (truckShader == null)
+				{
+					return null;
+				}
+				truckMaterial = TruckMesh.Material(truckShader);
+				truckAssets?.Add(truckMaterial);
+			}
+			GameObject go = new GameObject("Traffic truck") { layer = layer };
+			go.SetActive(false);
+			go.transform.SetParent(transform, false);
+			float s = TruckMesh.Scale;
+			Transform tractor = Part(go.transform, "Tractor", TruckMesh.Tractor);
+			Transform trailer = Part(go.transform, "Trailer", TruckMesh.Trailer);
+			Box(tractor.gameObject, new Vector3(0f, 2.15f, (TruckModel.TractorEnds[0] + TruckModel.TractorEnds[1]) / 2f) * s,
+				new Vector3(2f * TruckModel.HalfWidth, 3.5f, TruckModel.TractorEnds[1] - TruckModel.TractorEnds[0]) * s);
+			Box(trailer.gameObject, new Vector3(0f, 2.55f, (TruckModel.TrailerEnds[0] + TruckModel.TrailerEnds[1]) / 2f) * s,
+				new Vector3(2f * TruckModel.HalfWidth, 3.1f, TruckModel.TrailerEnds[1] - TruckModel.TrailerEnds[0]) * s);
+			int n = TruckModel.TractorWheels.Length / 3, m = TruckModel.TrailerWheels.Length / 3;
+			Rig r = new Rig { Go = go, Tractor = tractor, Trailer = trailer, TractorWheels = new Transform[n], TrailerWheels = new Transform[m], Steers = new bool[n] };
+			for (int i = 0; i < n; i++)
+			{
+				r.TractorWheels[i] = Part(tractor, "Wheel" + i, TruckMesh.Wheel);
+				r.TractorWheels[i].localPosition = TruckMesh.WheelAt(TruckModel.TractorWheels, i, out r.Steers[i]);
+			}
+			for (int i = 0; i < m; i++)
+			{
+				r.TrailerWheels[i] = Part(trailer, "Wheel" + i, TruckMesh.Wheel);
+				r.TrailerWheels[i].localPosition = TruckMesh.WheelAt(TruckModel.TrailerWheels, i, out bool _);
+			}
+			r.Light = TruckLamp(tractor);
+			return r;
+		}
+
+		/// <summary>The tractor's headlight (the enemy car's lamp copied), off until it is lit.</summary>
+		private Light TruckLamp(Transform tractor)
+		{
+			if (lightTemplate == null)
+			{
+				return null;
+			}
+			GameObject lamp = new GameObject("Headlight") { layer = layer };
+			lamp.transform.SetParent(tractor, false);
+			lamp.transform.localPosition = new Vector3(0f, 1.0f, TruckModel.TractorEnds[1] + 0.1f) * TruckMesh.Scale;
+			lamp.transform.localRotation = Quaternion.Euler(8f, 0f, 0f);
+			Light light = lamp.AddComponent<Light>();
+			light.type = lightTemplate.type;
+			light.range = lightTemplate.range;
+			light.spotAngle = lightTemplate.spotAngle;
+			light.innerSpotAngle = lightTemplate.innerSpotAngle;
+			light.intensity = lightTemplate.intensity;
+			light.color = lightTemplate.color;
+			light.shadows = LightShadows.None;
+			light.enabled = false;
+			return light;
+		}
+
+		private Transform Part(Transform parent, string name, Mesh mesh)
+		{
+			GameObject go = new GameObject(name) { layer = layer };
+			go.transform.SetParent(parent, false);
+			go.AddComponent<MeshFilter>().sharedMesh = mesh;
+			go.AddComponent<MeshRenderer>().sharedMaterial = truckMaterial;
+			return go.transform;
+		}
+
+		/// <summary>A kinematic box (a wall to hit, as a drawn car's).</summary>
+		private static void Box(GameObject go, Vector3 centre, Vector3 size)
+		{
+			BoxCollider b = go.AddComponent<BoxCollider>();
+			b.center = centre;
+			b.size = size;
+			Rigidbody rb = go.AddComponent<Rigidbody>();
+			rb.isKinematic = true;
+			rb.useGravity = false;
+			rb.interpolation = RigidbodyInterpolation.None;
+		}
+
+		/// <summary>The truck's parts as the deer see them: tractor and trailer, each a mover with its middle, heading and half length.</summary>
+		private void TrucksNear(double x, double z, double reach, List<Mover> into)
+		{
+			foreach (KeyValuePair<int, TruckBody> kv in truckBodies)
+			{
+				TruckBody b = kv.Value;
+				if (b == null || b.Tractor == null || b.Trailer == null)
+				{
+					continue;
+				}
+				AddPart(kv.Key, b.Tractor.transform, (TruckModel.TractorEnds[0] + TruckModel.TractorEnds[1]) * 0.5f, (TruckModel.TractorEnds[1] - TruckModel.TractorEnds[0]) * 0.5f, x, z, reach, into, b.Tractor);
+				AddPart(kv.Key, b.Trailer.transform, (TruckModel.TrailerEnds[0] + TruckModel.TrailerEnds[1]) * 0.5f, (TruckModel.TrailerEnds[1] - TruckModel.TrailerEnds[0]) * 0.5f, x, z, reach, into, b.Trailer);
+			}
+			foreach (KeyValuePair<int, Rig> kv in rigs)
+			{
+				Rig r = kv.Value;
+				if (!r.Go.activeSelf || !r.K.Set)
+				{
+					continue;
+				}
+				AddPart(kv.Key, r.Tractor, (TruckModel.TractorEnds[0] + TruckModel.TractorEnds[1]) * 0.5f, (TruckModel.TractorEnds[1] - TruckModel.TractorEnds[0]) * 0.5f, x, z, reach, into);
+				AddPart(kv.Key, r.Trailer, (TruckModel.TrailerEnds[0] + TruckModel.TrailerEnds[1]) * 0.5f, (TruckModel.TrailerEnds[1] - TruckModel.TrailerEnds[0]) * 0.5f, x, z, reach, into);
+			}
+		}
+
+		private void AddPart(int c, Transform t, float midZ, float halfZ, double x, double z, double reach, List<Mover> into, Rigidbody rb = null)
+		{
+			Vector3 mid = t.TransformPoint(new Vector3(0f, 0f, midZ * TruckMesh.Scale));
+			Origin.World(mid, out double mx, out double mz);
+			double ex = mx - x, ez = mz - z;
+			if (ex * ex + ez * ez > reach * reach)
+			{
+				return;
+			}
+			Vector3 f = t.forward;
+			float fl = Mathf.Sqrt(f.x * f.x + f.z * f.z);
+			Mover m = new Mover { Car = c, X = mx, Z = mz, Hx = fl > 1e-4f ? f.x / fl : 0.0, Hz = fl > 1e-4f ? f.z / fl : 1.0, HalfLong = halfZ * TruckMesh.Scale, HalfWide = TruckModel.HalfWidth * TruckMesh.Scale };
+			if (rb != null)
+			{
+				Vector3 v = rb.GetPointVelocity(mid);
+				m.Vx = v.x;
+				m.Vz = v.z;
+				m.Rb = rb;
+				into.Add(m);
+				return;
+			}
+			// Its velocity from the pose a quarter second back, as a drawn car's.
+			if (live.Pose(c, drawNow, out double px, out double pz, out double _, out double _, out double _) == TrafficLive.Driving
+				&& live.Pose(c, drawNow - 0.25, out double bx, out double bz, out double _, out double _, out double _) == TrafficLive.Driving)
+			{
+				m.Vx = (px - bx) / 0.25;
+				m.Vz = (pz - bz) / 0.25;
+			}
+			into.Add(m);
+		}
+
+		// ---- physics trucks ------------------------------------------------------------------------------------------------------
+
+		/// <summary>At most this many physics trucks at once (each two heavy bodies on ten raycast wheels).</summary>
+		private const int MostTrucks = 4;
+		/// <summary>The game's car's mass taken as an everyday car's (kg): the trucks' masses are real ones in its scale.</summary>
+		private const float CarKg = 1400f;
+
+		private readonly Dictionary<int, TruckBody> truckBodies = new Dictionary<int, TruckBody>();
+		private readonly List<TruckBody> looseTrucks = new List<TruckBody>();
+		private readonly List<int> trucksLetGo = new List<int>();
+		private readonly List<(float d, int car)> truckCandidates = new List<(float, int)>();
+		private float nextTruckTake;
+		private int madeTrucks, wreckedTrucks;
+
+		/// <summary>The physics trucks read into their agents, and the loose ones (out of their day) given to the drivers as bodies in the road.</summary>
+		private void ReadTrucks(double now)
+		{
+			foreach (TruckBody b in looseTrucks)
+			{
+				if (b == null || b.Tractor == null)
+				{
+					continue;
+				}
+				Micro.Body tractor = b.TractorBody(), trailer = b.TrailerBody();
+				if (live.AnyPlayerWithin(tractor.X, tractor.Z, LooseGone))
+				{
+					live.OtherBodies.Add(tractor);
+					live.OtherBodies.Add(trailer);
+				}
+			}
+			foreach (KeyValuePair<int, TruckBody> kv in truckBodies)
+			{
+				if (kv.Value != null && kv.Value.Tractor != null)
+				{
+					live.Read(kv.Key, kv.Value.Reading(now - Meso.Step));
+				}
+			}
+		}
+
+		/// <summary>
+		/// After the step: each physics truck given its way ahead and the driver's acceleration, or let go (its agent out of the micro, the player
+		/// far off, its way into the wrap's tunnel) to its drawn rig, or loose if out of its day; loose trucks taken away past sight; the nearest
+		/// drawn trucks made physics trucks (alone only: in a room the trucks stay drawn on every machine for now).
+		/// </summary>
+		private void TruckBodies(double now, double cx, double cz, bool show)
+		{
+			trucksLetGo.Clear();
+			foreach (KeyValuePair<int, TruckBody> kv in truckBodies)
+			{
+				int c = kv.Key;
+				TruckBody b = kv.Value;
+				if (b == null || b.Tractor == null || b.Trailer == null)
+				{
+					trucksLetGo.Add(c);
+					if (live.Mi.Agents[c] != null && live.DrivenHere(c))
+					{
+						live.LoseMicro(c);
+					}
+					continue;
+				}
+				Micro.Agent a = live.Mi.Agents[c];
+				Meso.Vehicle v = live.M.Cars[c];
+				Micro.Reading r = b.Reading(now);
+				if (a == null || !live.DrivenHere(c))
+				{
+					trucksLetGo.Add(c);
+					if (v.Mode == Meso.Mode.Gone || !b.Alive || b.Parted)
+					{
+						b.Loosen();
+						looseTrucks.Add(b);
+						Mod.Info("Traffic: truck " + c + " left its day (" + (!b.Alive ? "wrecked" : b.Parted ? "its trailer torn off" : b.Tractor.transform.up.y <= 0.5f ? "on its side" : "stuck off its line") + ") at " + r.X.ToString("0") + ", " + r.Z.ToString("0"));
+					}
+					else
+					{
+						TruckBack(c, b);
+					}
+					continue;
+				}
+				double dx = r.X - cx, dz = r.Z - cz;
+				int n = live.Mi.WayAhead(c, 6.0, b.WayX, b.WayZ, out bool jump);
+				DodgeWay(b.WayX, b.WayZ, n);
+				if (!show || jump || dx * dx + dz * dz > (double)PhysicsFar * PhysicsFar)
+				{
+					live.GiveBody(c, r.X, r.Z);
+					TruckBack(c, b);
+					trucksLetGo.Add(c);
+					continue;
+				}
+				b.Ways = n;
+				b.Want = (float)a.A;
+				bool astray = live.Mi.IsAstray(c, out double off);
+				if (astray != b.Astray)
+				{
+					Mod.Info("Traffic: truck " + c + (astray ? " knocked off its line, finding its way back" : " back on its line") + " at " + r.X.ToString("0") + ", " + r.Z.ToString("0"));
+				}
+				b.Astray = astray;
+				b.Off = off;
+			}
+			foreach (int c in trucksLetGo)
+			{
+				truckBodies.Remove(c);
+			}
+			for (int i = looseTrucks.Count - 1; i >= 0; i--)
+			{
+				TruckBody b = looseTrucks[i];
+				if (b == null || b.Tractor == null)
+				{
+					looseTrucks.RemoveAt(i);
+					continue;
+				}
+				Origin.World(b.Tractor.position, out double x, out double z);
+				if (!show || !live.AnyPlayerWithin(x, z, LooseGone))
+				{
+					DestroyTruck(b);
+					looseTrucks.RemoveAt(i);
+				}
+			}
+			if (show && room == null && MostPhysics > 0 && Time.time >= nextTruckTake && truckBodies.Count < MostTrucks)
+			{
+				nextTruckTake = Time.time + TakeEvery;
+				TakeTrucks(now, cx, cz);
+			}
+		}
+
+		/// <summary>The nearest drawn trucks within reach made physics trucks, each where and as fast as it is drawn.</summary>
+		private void TakeTrucks(double now, double cx, double cz)
+		{
+			truckCandidates.Clear();
+			foreach (KeyValuePair<int, Rig> kv in rigs)
+			{
+				int c = kv.Key;
+				Rig rig = kv.Value;
+				if (!rig.Go.activeSelf || !rig.K.Set || truckBodies.ContainsKey(c) || live.Taking(c))
+				{
+					continue;
+				}
+				Micro.Agent a = live.Mi.Agents[c];
+				if (a == null || a.Driven || (a.Conn >= 0 && Lanes.Connectors[a.Conn].Turn == Lanes.Jump))
+				{
+					continue;
+				}
+				double dx = rig.K.Px - cx, dz = rig.K.Pz - cz, d2 = dx * dx + dz * dz;
+				if (d2 < (double)PhysicsNear * PhysicsNear && live.NearestHere(rig.K.Px, rig.K.Pz))
+				{
+					truckCandidates.Add(((float)Math.Sqrt(d2), c));
+				}
+			}
+			truckCandidates.Sort((p, q) => p.d != q.d ? p.d.CompareTo(q.d) : p.car.CompareTo(q.car));
+			foreach ((float _, int c) in truckCandidates)
+			{
+				if (truckBodies.Count >= MostTrucks)
+				{
+					break;
+				}
+				Rig rig = rigs[c];
+				TruckBody b = MakeTruckBody();
+				if (b == null)
+				{
+					return;
+				}
+				Micro.Agent a = live.Mi.Agents[c];
+				// Put down where the rig is drawn (each body on its springs at rest: its origin on the ground, as the model has it).
+				b.Place(rig.Tractor.position, rig.Tractor.rotation, rig.Trailer.position, rig.Trailer.rotation, (float)a.V);
+				b.Car = c;
+				int n = live.Mi.WayAhead(c, 6.0, b.WayX, b.WayZ, out bool _);
+				b.Ways = n;
+				b.Want = (float)a.A;
+				live.TakeBody(c, b.Reading(now - Meso.Step));
+				rig.Go.SetActive(false);
+				truckBodies[c] = b;
+				madeTrucks++;
+				Mod.Info("Traffic: truck " + c + " made a physics truck at " + rig.K.Px.ToString("0") + ", " + rig.K.Pz.ToString("0") + " (" + (a.V / 3.3 * 3.6).ToString("0") + " km/h)");
+			}
+		}
+
+		/// <summary>A physics truck let go: its drawn rig takes over from where its bodies are (no jump), and the bodies go.</summary>
+		private void TruckBack(int c, TruckBody b)
+		{
+			if (rigs.TryGetValue(c, out Rig r) && b.Tractor != null && b.Trailer != null)
+			{
+				Vector3 p = b.Tractor.transform.TransformPoint(TruckBody.PosePoint);
+				Origin.World(p, out r.K.Px, out r.K.Pz);
+				Origin.World(b.Tractor.position, out r.K.Rx, out r.K.Rz);
+				Origin.World(b.Trailer.transform.TransformPoint(new Vector3(0f, 0f, -(float)TruckRig.TrailerBase)), out r.K.Tx, out r.K.Tz);
+				r.K.Set = true;
+			}
+			DestroyTruck(b);
+		}
+
+		private static void DestroyTruck(TruckBody b)
+		{
+			if (b == null)
+			{
+				return;
+			}
+			if (b.Trailer != null)
+			{
+				Destroy(b.Trailer.gameObject);
+			}
+			Destroy(b.gameObject);
+		}
+
+		/// <summary>A physics truck wrecked or torn apart: out of the day at once.</summary>
+		internal void TruckWrecked(TruckBody b)
+		{
+			wreckedTrucks++;
+			if (live != null && b.Car >= 0 && truckBodies.TryGetValue(b.Car, out TruckBody mine) && mine == b && live.Mi.Agents[b.Car] != null && !live.Losing(b.Car))
+			{
+				live.LoseMicro(b.Car);
+			}
+		}
+
+		/// <summary>Every physics truck let go to its rig and every loose one gone (the traffic switched off or stopped).</summary>
+		private void ClearTruckPhysics()
+		{
+			foreach (KeyValuePair<int, TruckBody> kv in truckBodies)
+			{
+				TruckBody b = kv.Value;
+				if (b == null || b.Tractor == null)
+				{
+					continue;
+				}
+				if (live != null)
+				{
+					Micro.Reading r = b.Reading(0.0);
+					live.GiveBody(kv.Key, r.X, r.Z);
+				}
+				TruckBack(kv.Key, b);
+			}
+			truckBodies.Clear();
+			foreach (TruckBody b in looseTrucks)
+			{
+				DestroyTruck(b);
+			}
+			looseTrucks.Clear();
+		}
+
+		/// <summary>For the overlay.</summary>
+		private string TruckStatus()
+		{
+			return madeTrucks == 0 && truckBodies.Count == 0 ? "" : "; trucks " + truckBodies.Count + "/" + MostTrucks + " (made " + madeTrucks + ", " + looseTrucks.Count + " loose, " + wreckedTrucks + " wrecked)";
+		}
+
+		/// <summary>
+		/// A physics truck's objects: the tractor and the trailer each its own rigidbody with its box, mesh and wheels (scene objects of their
+		/// own, so the floating origin moves them), the joint and the wheels' contacts (<see cref="TruckBody.Setup"/>), the enemy car's smoke
+		/// and fire copied on, a headlight.
+		/// </summary>
+		private TruckBody MakeTruckBody()
+		{
+			try
+			{
+				if (truckMaterial == null)
+				{
+					if (truckShader == null)
+					{
+						return null;
+					}
+					truckMaterial = TruckMesh.Material(truckShader);
+					truckAssets?.Add(truckMaterial);
+				}
+				float s = TruckMesh.Scale;
+				GameObject tgo = new GameObject("Traffic truck (physics)") { layer = layer };
+				tgo.transform.SetParent(transform, false);
+				GameObject rgo = new GameObject("Traffic trailer (physics)") { layer = layer };
+				rgo.transform.SetParent(transform, false);
+				Part(tgo.transform, "Tractor", TruckMesh.Tractor);
+				Part(rgo.transform, "Trailer", TruckMesh.Trailer);
+				BoxCollider tb = tgo.AddComponent<BoxCollider>();
+				tb.center = new Vector3(0f, 2.15f, (TruckModel.TractorEnds[0] + TruckModel.TractorEnds[1]) / 2f) * s;
+				tb.size = new Vector3(2f * TruckModel.HalfWidth, 3.1f, TruckModel.TractorEnds[1] - TruckModel.TractorEnds[0]) * s;
+				BoxCollider rb = rgo.AddComponent<BoxCollider>();
+				rb.center = new Vector3(0f, 2.55f, (TruckModel.TrailerEnds[0] + TruckModel.TrailerEnds[1]) / 2f) * s;
+				rb.size = new Vector3(2f * TruckModel.HalfWidth, 3.1f, TruckModel.TrailerEnds[1] - TruckModel.TrailerEnds[0]) * s;
+				TruckBody b = tgo.AddComponent<TruckBody>();
+				b.Owner = this;
+				b.GroundMask = groundMask;
+				b.Tractor = tgo.AddComponent<Rigidbody>();
+				b.Trailer = rgo.AddComponent<Rigidbody>();
+				tgo.AddComponent<TruckPart>().Truck = b;
+				rgo.AddComponent<TruckPart>().Truck = b;
+				int n = TruckModel.TractorWheels.Length / 3, m = TruckModel.TrailerWheels.Length / 3;
+				b.TractorWheels = new Transform[n];
+				b.TrailerWheels = new Transform[m];
+				b.Steers = new bool[n];
+				for (int i = 0; i < n; i++)
+				{
+					b.TractorWheels[i] = Part(tgo.transform, "Wheel" + i, TruckMesh.Wheel);
+					b.TractorWheels[i].localPosition = TruckMesh.WheelAt(TruckModel.TractorWheels, i, out b.Steers[i]);
+				}
+				for (int i = 0; i < m; i++)
+				{
+					b.TrailerWheels[i] = Part(rgo.transform, "Wheel" + i, TruckMesh.Wheel);
+					b.TrailerWheels[i].localPosition = TruckMesh.WheelAt(TruckModel.TrailerWheels, i, out bool _);
+				}
+				float carMass = tm != null && tm.playerCarController != null && tm.playerCarController.rb != null ? tm.playerCarController.rb.mass : CarKg;
+				b.Setup(carMass / CarKg);
+				Effects(b);
+				b.Headlight = TruckLamp(tgo.transform);
+				try
+				{
+					tgo.tag = "Enemy";
+					rgo.tag = "Enemy";
+				}
+				catch (Exception)
+				{
+					// No such tag in this build: the crash sounds only.
+				}
+				return b;
+			}
+			catch (Exception e)
+			{
+				Mod.Log.LogWarning("A physics truck could not be made: " + e.Message);
+				return null;
+			}
+		}
+
+		/// <summary>The enemy car's smoke and fire copied onto the tractor's cab (off until hurt or wrecked), its explosions and sounds.</summary>
+		private void Effects(TruckBody b)
+		{
+			EnemyController ec = tm != null && tm.enemyCarPrefab != null ? tm.enemyCarPrefab.GetComponentInChildren<EnemyController>(true) : null;
+			if (ec == null)
+			{
+				return;
+			}
+			Vector3 at = new Vector3(0f, 2.6f, 4.2f) * TruckMesh.Scale;
+			EnemyCarEffectController fx = ec.effectsController;
+			if (fx != null)
+			{
+				b.Smoke = Copy(fx.smokeEffect, b.Tractor.transform, at);
+				b.Fire = Copy(fx.fireEffect, b.Tractor.transform, at);
+				b.SmallBang = fx.smallExplosionEffect;
+				b.BigBang = fx.bigExplosionEffect;
+			}
+			b.DestroySound = ec.destroySound;
+			b.ExplodedSounds = ec.explodedSounds;
+		}
+
+		private static ParticleSystem Copy(ParticleSystem from, Transform parent, Vector3 at)
+		{
+			if (from == null)
+			{
+				return null;
+			}
+			GameObject go = Instantiate(from.gameObject, parent, false);
+			go.transform.localPosition = at;
+			go.transform.localScale = Vector3.one * 2f;
+			ParticleSystem ps = go.GetComponent<ParticleSystem>();
+			if (ps != null)
+			{
+				ParticleSystem.EmissionModule e = ps.emission;
+				e.enabled = false;
+				ps.Play(true);
+			}
+			return ps;
+		}
+	}
+}

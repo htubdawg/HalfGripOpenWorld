@@ -1163,6 +1163,14 @@ namespace HalfGripOpenWorld
 				Vector3 prevPos = nowPos - vel * dt;
 				Quaternion rot = Quaternion.LookRotation(new Vector3((float)c.Hx, 0f, (float)c.Hz), Vector3.up);
 				int steps = Mathf.Clamp(Mathf.CeilToInt(vel.magnitude * dt / 1.5f), 0, 8);
+				// An everyday car's box, or a tractor trailer's tractor or trailer (taller, as long as it is).
+				Vector3 boxMin = TrafficBoxMin, boxMax = TrafficBoxMax;
+				if (c.HalfLong > 0.0)
+				{
+					boxMin = new Vector3(-(float)c.HalfWide, 0f, -(float)c.HalfLong);
+					boxMax = new Vector3((float)c.HalfWide, 13.5f, (float)c.HalfLong);
+				}
+				float near = 25f + (float)c.HalfLong;
 				foreach (View v in live.Values)
 				{
 					if (v.Dead || !v.Seen || v.Fresh)
@@ -1170,12 +1178,12 @@ namespace HalfGripOpenWorld
 						continue;
 					}
 					Vector3 at = v.Root.position;
-					if ((at.x - nowPos.x) * (at.x - nowPos.x) + (at.z - nowPos.z) * (at.z - nowPos.z) > 25f * 25f)
+					if ((at.x - nowPos.x) * (at.x - nowPos.x) + (at.z - nowPos.z) * (at.z - nowPos.z) > near * near)
 					{
 						continue;
 					}
 					Shapes(v);
-					if (!Touches(prevPos, rot, nowPos, rot, steps, TrafficBoxMin, TrafficBoxMax, out Vector3 contact))
+					if (!Touches(prevPos, rot, nowPos, rot, steps, boxMin, boxMax, out Vector3 contact))
 					{
 						continue;
 					}

@@ -202,6 +202,7 @@ namespace HalfGripOpenWorld
 					live.Read(kv.Key, kv.Value.Reading(now - Meso.Step));
 				}
 			}
+			ReadTrucks(now);
 		}
 
 		/// <summary>
@@ -341,6 +342,7 @@ namespace HalfGripOpenWorld
 				nextTake = Time.time + TakeEvery;
 				TakeNearest(now, cx, cz);
 			}
+			TruckBodies(now, cx, cz, show);
 		}
 
 		/// <summary>The nearest drawn micro cars within reach made physics cars, each where and as fast as it is drawn, up to <see cref="MostPhysics"/>.</summary>
@@ -678,6 +680,7 @@ namespace HalfGripOpenWorld
 		/// <summary>Every physics car let go (the traffic switched off, or stopped): its drawn copy takes over, and every loose car goes.</summary>
 		private void ClearPhysics()
 		{
+			ClearTruckPhysics();
 			foreach (KeyValuePair<int, TrafficBody> kv in bodies)
 			{
 				TrafficBody b = kv.Value;
@@ -739,7 +742,7 @@ namespace HalfGripOpenWorld
 				astray += b != null && b.Astray ? 1 : 0;
 			}
 			return "; physics " + PhysicsCount + "/" + MostPhysics + " (made " + madePhysical + ", " + astray + " finding their way back, " + loose.Count + " loose, " + lostToDay + " gone from their day)"
-				+ "; contact " + ContactCount + "/" + MostLoose + " (made " + madeLoose + ", back " + looseBack + ", knocked " + looseKnocked + ")" + RoomStatus();
+				+ "; contact " + ContactCount + "/" + MostLoose + " (made " + madeLoose + ", back " + looseBack + ", knocked " + looseKnocked + ")" + TruckStatus() + RoomStatus();
 		}
 
 		// ---- the contact physics (the old traffic's, on traffic-test-branch) ---------------------------------------------------

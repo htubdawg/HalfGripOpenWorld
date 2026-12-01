@@ -41,12 +41,19 @@ generated from a fixed seed (the same for every player) the way real country com
   is in the road a moment before the car gets to their crossing and the others follow as it arrives; a shot near them or one of them killed sends them off too. In a room everybody sees the same deer do the same thing, and
   a deer killed by anybody lies dead in the same place for everybody, also for a player who joins later.
 - **Traffic:** rebuilt from scratch (see `docs/TRAFFIC_REWORK.md`), alone and in a room alike. Every household's car
-  has plans for the day from the race's seed (work, the shops, friends, home) and the cars passing through circle the highway; every one
+  has plans for the day from the race's seed (work, the shops, friends, home) and the cars passing through circle the highway, about a
+  quarter of them tractor trailers (WARP Trucking day cabs pulling 53-foot vans, keeping to the right lane, passing only much slower traffic,
+  the trailer trailing the cab round bends and cutting inside them as a real one does, and the cars behind leaving room for all 21 m of
+  it); every one
   is simulated all race long wherever it is, in detail round you (following, lane changes, giving way at junctions, the lights) and as
   queues on every road further off, so a queue you leave behind is still there when you come back. They stop behind your car and keep
   out of a junction you block. Parked on drives, at the kerb and in the car parks between trips. The moving cars near you (about 90 m)
   are real cars with physics, driving the same day: push one, shoot it or wreck it and it is gone from its day for the rest of the
-  race (a wreck is not a kill: no heal, ammo or combo). Any other car you are about to touch, parked ones too, turns into a real car
+  race (a wreck is not a kill: no heal, ammo or combo). A truck near you (up to 4) is a real tractor and trailer, coupled at the kingpin:
+  real masses (an 8 t tractor, a 27 t loaded van), a fifth wheel that rocks over crests and holds the trailer's roll, and nothing scripted,
+  so a hard hit or hard braking can jackknife it, too much sideways tips the van over and takes the cab with it, a big enough hit tears
+  the trailer off, and enough damage burns and blows it up. Hitting one at speed wrecks your car. (In a room the trucks are drawn the
+  same for everyone but are not physics yet: they are solid walls.) Any other car you are about to touch, parked ones too, turns into a real car
   just before you hit it, and carries on with its day if you leave it whole. In a room everybody sees the same traffic. Where two busy roads meet (the
   towns' links at the highway, the main roads in the towns) there are traffic lights, American style: a steel mast arm for each way
   in, across the junction so you see it from the stop line, with a yellow three-light head for each lane and one more on the pole,
@@ -67,7 +74,7 @@ generated from a fixed seed (the same for every player) the way real country com
 ![The same map with the garages (cyan discs) and the events' start boxes (chequered discs) marked as on the in-game map, and the towns, villages, race courses (the highway along the trunk road) and the start named](docs/world-labels.png)
 
 It streams in tiles 250 units (about 75 m) square around the car, and a floating origin keeps the physics as precise at the world's edge as at the spawn. It is a source
-mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.36.6**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
+mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.37.0**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
 
 **Work in progress.** Street lamps come next (see [docs/DESIGN.md](docs/DESIGN.md)).
 
@@ -88,7 +95,7 @@ everything: it installs BepInEx and HalfGripTools, and adds this mod from its Gi
 To update, open the launcher again: Open World gets an **UPDATE** button when a new version is out (everyone in a Multiplayer room
 needs the same version). To stop playing it, switch it off in the game's mod manager.
 
-If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.36.6` and
+If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.37.0` and
 `Open World map made from TokyoNeon`.
 
 ## Playing it
@@ -218,7 +225,7 @@ the same ground.
 | World | `TrafficPhysics` | 24 | At most how many traffic cars near you (within about 90 m) are real cars with physics (pushed, shot, wrecked); let go again past about 120 m. 0: none. More costs more frame time. |
 | Debug | `TrafficMap` | false | With `ShowCoords` on, every traffic car in the world on a map at the top right as the simulation has it: moving green, standing in a queue or held at a junction red, those simulated in detail round you white (pink standing), you a yellow cross. |
 | Debug | `Teleport` | false | The Teleport key (F7, rebind it in Settings > Controls) jumps the car to the next key place (the spawn, the towns, their market places, the circuit's grid and paddock, the rally stage's start and service area, the hill climb's start and finish, the highway's start, the retail park, the villages, a filling station and a workshop, the mountain pass), Shift+F7 to the one before; the place's name shows at the top of the screen. If another car stands on the place, the car lands a little along the road or beside it, and nothing can hurt it for 2 seconds. |
-| Debug | `ShowCoords` | false | Shows the world position (and the height above the sea), origin offset and tile count on screen, and the sky: the time, the rain, cloud and wetness at the car, the grip, the nearest storm; with the far view, its chunks drawn, the fog's reach and how far the camera draws; and the deer: how many are drawn, the nearest group's crossing place (how far and which way) how likely groups are to be out feeding at this hour, and how many deer have been killed (by this car, shot here) and how many groups near are reacting; the traffic: the hour, cars driving (and how many in detail round you) and parked, how many drawn, what the simulation and the drawing cost; the Follow traffic car key (F11, rebind it in Settings > Controls) picks the moving car nearest you (again: the next nearest; Shift+F11: none) and shows its day, what it is doing and how far off it is however far it goes; the Show truck key (Insert, rebindable) parks the tractor trailer that will drive the highway broadside ahead of you, to look at (pressed again, it moves); and where the frame time goes (Unity's slowest steps of the frame, the mod's own systems, draw calls and triangles, the GPU's time where the game gives it), also logged every 10 s as `Frame timings`. |
+| Debug | `ShowCoords` | false | Shows the world position (and the height above the sea), origin offset and tile count on screen, and the sky: the time, the rain, cloud and wetness at the car, the grip, the nearest storm; with the far view, its chunks drawn, the fog's reach and how far the camera draws; and the deer: how many are drawn, the nearest group's crossing place (how far and which way) how likely groups are to be out feeding at this hour, and how many deer have been killed (by this car, shot here) and how many groups near are reacting; the traffic: the hour, cars driving (and how many in detail round you) and parked, how many drawn, what the simulation and the drawing cost; the Follow traffic car key (F11, rebind it in Settings > Controls) picks the moving car nearest you (again: the next nearest; Shift+F11: none) and shows its day, what it is doing and how far off it is however far it goes; the Show truck key (Insert, rebindable) parks a tractor trailer broadside ahead of you, to look at (pressed again, it moves); the overlay's traffic line counts the physics trucks (`trucks n/4`); and where the frame time goes (Unity's slowest steps of the frame, the mod's own systems, draw calls and triangles, the GPU's time where the game gives it), also logged every 10 s as `Frame timings`. |
 | Debug | `WeatherSkip` | false | The Weather skip key (F5, rebind it in Settings > Controls) moves your own sky 5 minutes on (Shift with it back), and the Weather fast key (F2) turns a 10x speed for it on and off: the time of day and the storms (the traffic follows it forward, not back). Only your view; in a room you are out of step with the others until the next race. |
 | Debug | `VerboseLog` | false | Logs every origin shift and tile timings. |
 

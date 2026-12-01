@@ -4,9 +4,47 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (the tractor trailer's model).
+Last written 2026-12-01 (tractor trailers on the highway: simulation, drawing, physics).
 
 ## Where things stand
+
+- **Tractor trailers on the highway** (2026-12-01, `small-polish-branch`, 0.37.0, in-game test item 88). The owner: set the truck up to
+  drive the highway; "you will do full physics, i wanted to know how we would attach the truck and trailer"; masses "whatever is
+  realistic ... if you drive into a truck at 100mph, its going to absolutely destroy it"; the trailer may tear loose; jackknife and
+  rollover "something trucks can do". Built in three steps (rooms are the fourth, not done):
+  - **The simulation.** `Schedules`: each through car a truck by the race's seed at `TruckShare` 0.25 (18 to 28 of 100 a race), placed
+    clear of junctions by its length. `Traffic.TruckLength` 68.5 (the model nose to tail), `TruckWide` 8.5. `Meso`: `LengthOf`, `Extra`,
+    `Slots` (a truck 5 cars' room), `Used`/`Full` (an empty lane always takes one: the trunk has lanes shorter than a truck between close
+    junctions, and with a 5-slot truck never fitting they deadlocked; its tail then hangs back into the box, as a real one's would),
+    `ExitAt` (the stop line clear for the next only once its tail is over), its tail in conflict passes. `Micro`: every fixed car length
+    that meant another car's now that car's (`Len`, `Overlap` for alongside in lane changes and placing), a truck's extra length on its
+    areas' far ends (`Clear`, `Siblings`), `RoomPast` (its tail clear of the box; onto a lane shorter than it, it goes if a car would),
+    `MesoTail` by tails, trucks start in the outer lane and pass only much slower cars (`Pass`'s bias). `Trail`: a point back along a
+    car's way (lane, the connector it came by, the lane before; straight on back past a lane's start with none known). `Conflicts`: the
+    trunk's straight-on connectors swept at a truck's width (`HalfWidthOf`; a truck in the inner lane at node 10 met a car on the tight
+    right turn from the outer lane, which had no area for car widths). trafficsim's overlap check takes a truck's whole length (boxes
+    along `Trail`).
+  - **Drawn.** `TrafficTrucks` (part of `TrafficCars`): trucks never get the enemy car's copy (they are not in `drawn`, so no physics car
+    or contact car code ever takes one); a rig of `TruckMesh`'s tractor, trailer and 18 wheels hangs off the sim's pose point by
+    `TruckRig` (the tractrix: drive tandem trailing the pose point, trailer tandem trailing the kingpin), stood on the ground, front
+    wheels steered, wheels spun, a headlight; two kinematic boxes. The deer see both halves (`Mover.HalfLong`/`HalfWide`, Deer's
+    traffic hit box per mover). trafficsim's `TruckDay` (also `TRAFFICSIM_TRUCKS=only`): the player along the trunk's longest road, every
+    truck in the micro drawn by `TruckRig`: the trailer's tandem no more than 4 off its line past the steady off-tracking of the sharpest
+    bend under it. Seeds 1 to 8: at most 3.6 (node 524's straight-on connectors, where the trunk turns at the junction, and the drawn pose
+    a step behind cuts that corner too). Off-tracking is real: a trailer cuts about (11.7² + 42.9²) / 2R inside a bend.
+  - **Physics.** `TruckBody` (see its summary: the joint, ten raycast contacts, friction circle, real gravity `G` with the scene's
+    shortfall added since the game's gravity isn't known here, pure pursuit, bends at 0.2 g, damage by impulse, the enemy car's smoke and
+    fire copied on, a wreck explodes after 8 s and stays). Real masses (8,000 and 27,000 kg) in the game car's scale: the player's car's
+    rigidbody mass is taken as 1,400 kg (`CarKg`); the log's physics car line gives the real numbers to check against. Up to 4 at once
+    (`MostTrucks`), alone only (`room == null`): in a room trucks stay drawn walls. The game's own crash damage on the player's car uses
+    the reduced mass, so a heavy truck hurts it fully. Not seen in game: nothing of the physics has run anywhere yet (no Unity here).
+  - Checks: trafficsim seeds 1 to 5 (seed 1 with the game part and every junction micro) all pass; seed 5 run first fails `micro box` and
+    `micro overlap` once (car 1939 at node 30, cars only): the same on the commit before this work, so not the trucks'. meshcheck all
+    pass (11,560 conflict areas, was 11,543). `check.sh` compiles with no warnings. meshcheck and jview leave out `TrafficTrucks`,
+    `TruckBody`, `TruckShow` and `TruckMesh` (the model commit had broken both builds: `TruckShow` reads the mod's keys).
+  - To tune from the owner's tests: the masses (`TruckBody.TractorKg`, `TrailerKg`, `TrafficTrucks.CarKg`), damage (`HitFrom`, a full
+    hit at 18 m/s), the joint's break (`BreakG` 6), grip `Mu`, springs `Sag`/`Damping`, bend speed `BendG`. Wreck fire placement
+    (copied particle systems, scale 2) is a guess.
 
 - **The tractor trailer's model** (2026-12-01, `claude/wonderful-brown-8z68z4`, 0.36.6, in-game test item 87). The owner: "I'd like to
   add tractor trailers to the highway. just to start off, can you model the truck and trailer in the Half Grip style?", with a photo of a
@@ -176,7 +214,10 @@ Last written 2026-12-01 (the tractor trailer's model).
 
 ## Next
 
-- **Tractor trailers on the highway** (the owner, 2026-12-01): the model is done (above); agree how they drive, then build it.
+- **Tractor trailers**: the owner's in-game test of item 88 (the physics above all: nothing of it has run yet). Then rooms: a truck's
+  bodies as stand-ins on other machines (two states each, as `TrafficStandIns` does for cars), hits on a stand-in sent to its machine,
+  only the nearest player's machine taking a truck. Also offered: more liveries, a sleeper cab; trucks off the highway (deliveries)
+  would need turning radii and parking.
 
 0. **Player cars choppy to the other player in a room** (the owner, 2026-11-29, after the two-machine test; driving felt fine on each
    machine). Not settled whether it was our traffic's network load (estimated 50 to 70 KB/s each way with 60 physics cars a machine) or

@@ -336,3 +336,19 @@ owner has reported on it.
    - Drive into it: the tractor and the van are walls.
    - At night: lit by the headlights like the houses (the lamps aren't lit yet).
 
+
+88. Tractor trailers on the highway (`small-polish-branch`, 0.37.0, not released; everyone in a room needs 0.37.0: the traffic's plans change).
+   - On the highway: WARP trucks among the through traffic (18 to 28 of the 100 a race), mostly in the right lane, the van following the
+     cab, cutting a little inside the bends; the wheels turning, the front ones steered into a bend; headlights at night.
+   - Cars behind a truck keep their distance from its tail (not its cab); at the lights a queue behind a truck starts back a truck length;
+     no car drives into the trailer, none changes lanes into its side.
+   - Near you (within about 90 m, up to 4 at once, the overlay's `trucks n/4`): the truck becomes physics (log: `Traffic: truck N made a
+     physics truck`). It should not jump, drop or bounce as it changes; it drives on at the same speed and lane, slower in tight bends.
+   - Push it, shunt the trailer from the side at speed, cut in and brake: does it jackknife or roll over believably? Does the trailer stay
+     on the pin (no gap opening between van and cab, no shaking)? A hard enough hit at the hitch tears the van off.
+   - Hit it at 100 mph: your car is wrecked (the game's crash damage on a heavy body); the truck takes damage, smokes, and enough of it
+     wrecks it (flames, a blast after 8 s; log `Traffic: truck N wrecked`), and it lies in the road with the cars queuing behind it.
+   - Drive away: the truck goes back to being drawn where it is, no jump. A wreck stays until you are about 450 m off.
+   - `LogOutput.log`: the physics car bodies line (`mass ...`): tell me the game car's mass and the gravity printed, the trucks' masses
+     are scaled from it.
+   - In a room: the trucks drive the same for everyone and are solid walls (no truck physics in a room yet).

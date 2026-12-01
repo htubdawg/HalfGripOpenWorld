@@ -22,6 +22,9 @@
     <Compile Include="ParkingCount.cs" />
     <Compile Include="Rest.cs" />
     <Compile Include="DeerDay.cs" />
+    <Compile Include="TruckDay.cs" />
+    <Compile Include="../../OpenWorld/src/TruckRig.cs" />
+    <Compile Include="../../OpenWorld/src/TruckModel.cs" />
     <Compile Include="../../OpenWorld/src/TrafficRest.cs" />
     <Compile Include="../../OpenWorld/src/TrafficState.cs" />
     <Compile Include="../../OpenWorld/src/TrafficLive.cs" />

@@ -289,9 +289,9 @@ namespace HalfGripOpenWorld
 		/// Whether a car with its front at <paramref name="x"/> going <paramref name="v"/> may change into lane <paramref name="to"/> for the
 		/// bodies on it: none alongside it, none ahead it would have to brake harder than <see cref="Driver.SafeBrake"/> for; its acceleration
 		/// in the new lane (<paramref name="accNew"/>, MOBIL's) lowered for the nearest ahead, so a lane with a wreck in it isn't one worth
-		/// moving into (a through car moved right into a wreck's lane 120 short of it and couldn't stop).
+		/// moving into (a through car moved right into a wreck's lane 120 short of it and couldn't stop). <paramref name="len"/>: the car's length.
 		/// </summary>
-		private bool BodiesLetChange(int to, double x, double v, double limit, ref double accNew)
+		private bool BodiesLetChange(int to, double x, double v, double limit, double len, ref double accNew)
 		{
 			foreach ((int bl, int bc, double rear, double front, double bv) in blocks)
 			{
@@ -299,7 +299,7 @@ namespace HalfGripOpenWorld
 				{
 					continue;
 				}
-				if (front > x - Traffic.CarLength - Driver.Gap0 && rear < x + Driver.Gap0)
+				if (front > x - len - Driver.Gap0 && rear < x + Driver.Gap0)
 				{
 					return false;
 				}

@@ -167,7 +167,7 @@ namespace HalfGripOpenWorld
 			// The deer, drawn from the race's seed as the sky is (placed on a worker; seen once they are).
 			root.AddComponent<Deer>().Setup(tm, lit);
 			// The traffic, from the race's seed too (its plans made on a worker; simulated and drawn once they are).
-			root.AddComponent<TrafficCars>().Setup(tm);
+			root.AddComponent<TrafficCars>().Setup(tm, lit, assets);
 			// The traffic lights, each on its fixed-time plan from the race clock (laid out on a worker; built once they are).
 			root.AddComponent<SignalHeads>().Setup(tm, lit, assets);
 			// The highway's guard rail, laid out once the lights are (it keeps clear of their poles); breakable.

@@ -144,9 +144,11 @@ namespace HalfGripOpenWorld
 		private float chooseMs, drawMs;
 		private int following = -1;
 
-		internal void Setup(TrackManager track)
+		internal void Setup(TrackManager track, Shader lit, WorldAssets assets)
 		{
 			tm = track;
+			truckShader = lit;
+			truckAssets = assets;
 			layer = LayerMask.NameToLayer("Enemy");
 			if (layer < 0)
 			{
@@ -930,6 +932,12 @@ namespace HalfGripOpenWorld
 			bool lights = Sky.LightsOn;
 			foreach (int c in chosen)
 			{
+				if (live.Truck(c))
+				{
+					// A tractor trailer: its own rig (TrafficTrucks), never the enemy car's copy.
+					DrawTruck(c, now, cx, cz, lights, ref lit);
+					continue;
+				}
 				if (!drawn.TryGetValue(c, out View v))
 				{
 					v = Take(c);
@@ -997,6 +1005,7 @@ namespace HalfGripOpenWorld
 				Give(drawn[c]);
 				drawn.Remove(c);
 			}
+			TrucksGone();
 			drawMs = drawMs * 0.95f + 0.05f * (float)((System.Diagnostics.Stopwatch.GetTimestamp() - drew) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
 			if (Mod.ShowCoords.Value)
 			{
@@ -1402,6 +1411,7 @@ namespace HalfGripOpenWorld
 				Give(v);
 			}
 			drawn.Clear();
+			ClearTrucks();
 			chosen.Clear();
 			chosenMoving.Clear();
 		}
@@ -1550,6 +1560,8 @@ namespace HalfGripOpenWorld
 			public double X, Z, Hx, Hz, Vx, Vz;
 			/// <summary>A physics car's body (driven here), else null.</summary>
 			public Rigidbody Rb;
+			/// <summary>Half its length and width (units); 0: an everyday car's. A tractor trailer is two movers, its tractor and its trailer.</summary>
+			public double HalfLong, HalfWide;
 		}
 
 		/// <summary>
@@ -1598,6 +1610,7 @@ namespace HalfGripOpenWorld
 					into.Add(m);
 				}
 			}
+			TrucksNear(x, z, reach, into);
 		}
 	}
 }
