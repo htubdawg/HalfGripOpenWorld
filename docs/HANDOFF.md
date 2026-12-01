@@ -8,7 +8,7 @@ Last written 2026-12-01.
 
 ## Where things stand
 
-- **The highway's Signal Ahead signs** (2026-12-01, `claude/eloquent-euler-le3oej`, 0.34.0, in-game test item 79). The owner's spec: like
+- **The highway's Signal Ahead signs** (2026-12-01, `small-polish-branch`, 0.34.0, in-game test item 79). The owner's spec: like
   Pennsylvania's active Signal Ahead (photos in the session): a yellow SIGNAL AHEAD diamond on a mast arm, a yellow beacon each side
   flashing in turn **all the time**, a RED panel set into the diamond's top above SIGNAL (the owner corrected the first try, which had it over the diamond) lit (steady) **just before yellow** (we use 3 s, `SignalAhead.Lead`) through the
   amber and red, dark on green; **on the highway only**. `SignalAhead.cs` lays them out (each trunk way into a lit junction, 8 s at the limit

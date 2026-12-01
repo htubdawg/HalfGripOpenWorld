@@ -241,7 +241,7 @@ owner has reported on it.
    - With ShowCoords the overlay's `room:` part counts the stand-ins, the states come, cars handed in and out and hits sent and taken.
    - Send both machines' `LogOutput.log` (`Traffic: in a room, the host: ...` on the host, `run from the host's bundles` on the other; no
      `The traffic stopped` warning).
-79. The highway's Signal Ahead signs (`claude/eloquent-euler-le3oej`, 0.34.0, not released; nothing else changes, the world is the same).
+79. The highway's Signal Ahead signs (`small-polish-branch`, 0.34.0, not released; nothing else changes, the world is the same).
    - Drive the highway towards a junction with lights: about 160 to 210 m before it, a yellow SIGNAL AHEAD diamond hangs from a grey mast
      arm over the two through lanes (the pole on the right verge), a yellow beacon either side flashing in turn all the time, a small
      black panel set into the diamond's top above SIGNAL.
