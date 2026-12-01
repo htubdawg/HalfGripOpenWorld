@@ -29,6 +29,8 @@ namespace HalfGripOpenWorld
 			public TruckRig K;
 			public float Spin;
 			public int LampsOn = -1;
+			/// <summary>The livery it is painted in (<see cref="TruckMesh.LiveryOf"/>), -1 for none yet: a pooled rig is repainted for its next truck.</summary>
+			public int Livery = -1;
 		}
 
 		/// <summary>The front axle ahead of the drive tandem (the wheelbase to the tandem's middle).</summary>
@@ -43,6 +45,8 @@ namespace HalfGripOpenWorld
 		private Shader truckShader;
 		private WorldAssets truckAssets;
 		private Material truckMaterial;
+		/// <summary>Each livery's material, made the first time a truck wears it (<see cref="TruckMesh.Liveries"/>).</summary>
+		private readonly Material[] truckLiveries = new Material[TruckMesh.Liveries.Length];
 
 		/// <summary>Draws tractor trailer <paramref name="c"/> where the traffic has it; false if it is not to be seen.</summary>
 		private bool DrawTruck(int c, double now, double cx, double cz, bool lights, ref int lit)
@@ -57,6 +61,12 @@ namespace HalfGripOpenWorld
 				r.Car = c;
 				r.K.Set = false;
 				rigs[c] = r;
+				int livery = TruckMesh.LiveryOf(c);
+				if (r.Livery != livery)
+				{
+					Paint(r.Go, livery);
+					r.Livery = livery;
+				}
 			}
 			r.Seen = true;
 			if (truckBodies.TryGetValue(c, out TruckBody body) || (remoteTrucks.TryGetValue(c, out body) && body != null))
@@ -274,6 +284,45 @@ namespace HalfGripOpenWorld
 			go.AddComponent<MeshFilter>().sharedMesh = mesh;
 			go.AddComponent<MeshRenderer>().sharedMaterial = truckMaterial;
 			return go.transform;
+		}
+
+		/// <summary>Livery <paramref name="livery"/>'s material, made the first time it is worn (null with no shader yet).</summary>
+		private Material TruckLivery(int livery)
+		{
+			if (truckLiveries[livery] == null && truckShader != null)
+			{
+				truckLiveries[livery] = livery == 0 && truckMaterial != null ? truckMaterial : TruckMesh.Material(truckShader, livery);
+				if (truckLiveries[livery] != truckMaterial)
+				{
+					truckAssets?.Add(truckLiveries[livery]);
+				}
+			}
+			return truckLiveries[livery];
+		}
+
+		/// <summary>Every mesh of a truck's object (a rig, a physics truck's tractor or trailer) in livery <paramref name="livery"/>.</summary>
+		private void Paint(GameObject go, int livery)
+		{
+			Material m = TruckLivery(livery);
+			if (go == null || m == null)
+			{
+				return;
+			}
+			foreach (MeshRenderer r in go.GetComponentsInChildren<MeshRenderer>(true))
+			{
+				r.sharedMaterial = m;
+			}
+		}
+
+		/// <summary>A physics truck or stand-in painted in its car's livery.</summary>
+		private void Paint(TruckBody b, int car)
+		{
+			if (b != null && b.Tractor != null && b.Trailer != null)
+			{
+				int livery = TruckMesh.LiveryOf(car);
+				Paint(b.Tractor.gameObject, livery);
+				Paint(b.Trailer.gameObject, livery);
+			}
 		}
 
 		/// <summary>A kinematic box (a wall to hit, as a drawn car's).</summary>
@@ -548,6 +597,7 @@ namespace HalfGripOpenWorld
 				// Put down where the rig is drawn (each body on its springs at rest: its origin on the ground, as the model has it).
 				b.Place(rig.Tractor.position, rig.Tractor.rotation, rig.Trailer.position, rig.Trailer.rotation, (float)a.V);
 				b.Car = c;
+				Paint(b, c);
 				int n = live.Mi.WayAhead(c, 6.0, b.WayX, b.WayZ, out bool _);
 				b.Ways = n;
 				b.Want = (float)a.A;
@@ -729,6 +779,7 @@ namespace HalfGripOpenWorld
 					return;
 				}
 				b.BeginRemote(c, from);
+				Paint(b, c);
 				// The trailer hung on the tractor's kingpin, straight behind, until its own state comes.
 				Vector3 at = Origin.Local(s.X, s.Y, s.Z);
 				Quaternion q = new Quaternion(s.Qx, s.Qy, s.Qz, s.Qw);
@@ -859,6 +910,7 @@ namespace HalfGripOpenWorld
 				{
 					b.Place(rig.Tractor.position, rig.Tractor.rotation, rig.Trailer.position, rig.Trailer.rotation, (float)a.V);
 					b.Car = c;
+					Paint(b, c);
 					b.Ways = live.Mi.WayAhead(c, 6.0, b.WayX, b.WayZ, out bool _);
 					b.Want = (float)a.A;
 					rig.Go.SetActive(false);

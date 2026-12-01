@@ -4,9 +4,22 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (tractor trailers: gun damage).
+Last written 2026-12-01 (truck liveries).
 
 ## Where things stand
+
+- **Truck liveries** (2026-12-01, `small-polish-branch`, 0.38.0, in-game test item 91). The owner: three new liveries for the tractor
+  trailers, parodies: Shoopz's own trucks (after Sheetz's: an artist's mural on the van, the banner at the front, a crew member and a
+  deal or recruitment line on the rear doors; the owner rejected a first mural that copied a real one's lettering, keep the art
+  original), Flowers By Irene (black, white lettering) and New Dominion Freight Line (after Old Dominion's). WARP Trucking stays: four.
+  - `tools/truck/truck.py`: a livery is a dict of paint (body, upper over a beltline for two-tone, van, rails) and painters (door,
+    fairing, van side, rear doors); every livery paints the same skins at the same places, one atlas each (`LIVERIES`:
+    `textures/truck.png`, `truck_shoopz.png`, `truck_fbi.png`, `truck_ndfl.png`). The layout gained solid skins (`body`, `b_dark`,
+    `upper`, `u_dark`), so `TruckModel.cs` was regenerated (UVs only). `render.py` takes `TRUCK_LIVERY=`.
+  - Game: `TruckMesh.Liveries`, `LiveryOf(car)` (an integer hash of the car's number: the same on every machine, so no message);
+    `TrafficTrucks` makes each livery's material when first worn and repaints a pooled rig for its next truck, physics trucks and
+    stand-ins painted as made (`Paint`); `TruckShow` steps through the liveries each press.
+  - check.sh compiles with no warnings. Not seen in game.
 
 - **Trucks take the game's weapons; shootable tyres** (2026-12-01, `small-polish-branch`, 0.37.2, in-game test item 90). The owner:
   "obviously we need gun damage. The trailer will take no damage, the cab will have double HP as a regular car. Include the engine smoking

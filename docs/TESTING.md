@@ -378,3 +378,11 @@ owner has reported on it.
    - No kill counted for a truck (no heal, ammo, combo or "WRECKED"), as with the traffic's cars.
    - In a room: the other player shoots the truck you drive: it smokes and wrecks on both screens; a tyre they shoot out is gone on both,
      and your truck sags on it. The same for a traffic car near you both: a tyre either of you shoots out is gone on both screens.
+
+91. Truck liveries (`small-polish-branch`, 0.38.0, not released). With ShowCoords on, press Show truck (Insert) four times: WARP
+   Trucking, Shoopz (red cab, the trailer a mural: the SHOOPZ banner on gold rays at the front, a sunset over hills, a road and pines, a soda-cup balloon;
+   the rear doors a crew member's photo, GET THE APP / SNACKZ / REWARDZ and HIRING!), Flowers By Irene (black, white lettering and
+   flowers) and New Dominion Freight Line (white over green cab, the ND badge, silver van with the divisions' band). Each reads right
+   way round on both sides, nothing grey or smeared.
+   - On the highway all four turn up among the trucks (about a quarter each); a truck keeps its livery as it turns physics (drive within
+     90 m), when wrecked, and in a room the other player sees the same livery on the same truck (and on its stand-in).

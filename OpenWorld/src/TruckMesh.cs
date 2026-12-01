@@ -5,8 +5,9 @@ namespace HalfGripOpenWorld
 {
 	/// <summary>
 	/// The tractor trailer's meshes in Unity's frame and game units, from <see cref="TruckModel"/> (x mirrored, so the triangles' winding
-	/// is reversed), and its material: the pixel-art atlas <c>textures\truck.png</c>, point filtered like the world's own textures. The
-	/// meshes are made once and kept (they are the same every race); the material is the race's (freed with the world).
+	/// is reversed), and its materials: a pixel-art atlas for each livery (<see cref="Liveries"/>), point filtered like the world's own
+	/// textures. Every livery paints the same skins at the same places, so the one mesh wears any of them. The meshes are made once and kept
+	/// (they are the same every race); the materials are the race's (freed with the world).
 	/// </summary>
 	internal static class TruckMesh
 	{
@@ -14,6 +15,25 @@ namespace HalfGripOpenWorld
 		internal const float Scale = 3.3f;
 
 		private static Mesh tractor, trailer, wheel;
+
+		/// <summary>
+		/// The liveries' atlases in <c>textures\</c>, in <c>tools/truck/truck.py</c>'s order (<c>LIVERIES</c>): WARP Trucking, Shoopz, Flowers
+		/// By Irene, New Dominion Freight Line.
+		/// </summary>
+		internal static readonly string[] Liveries = { "truck.png", "truck_shoopz.png", "truck_fbi.png", "truck_ndfl.png" };
+
+		/// <summary>
+		/// The livery truck <paramref name="car"/> wears: from its car's number alone (an integer hash), so it is the same every race and on every
+		/// machine in a room, and the same drawn, as a physics truck and as a stand-in.
+		/// </summary>
+		internal static int LiveryOf(int car)
+		{
+			uint h = unchecked((uint)car * 2654435761u);
+			h ^= h >> 15;
+			h = unchecked(h * 2246822519u);
+			h ^= h >> 13;
+			return (int)(h % (uint)Liveries.Length);
+		}
 
 		internal static Mesh Tractor => tractor ??= Make("OpenWorld Tractor", TruckModel.TractorPos, TruckModel.TractorNrm, TruckModel.TractorUv, TruckModel.TractorIdx);
 
@@ -63,13 +83,14 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>
-		/// The truck's material on the race's lit shader: the atlas, or plain grey with a warning if it is missing. The caller frees it
-		/// with the world (<see cref="WorldAssets"/>), and its texture with it.
+		/// Livery <paramref name="livery"/>'s material on the race's lit shader: its atlas, or plain grey with a warning if it is missing. The
+		/// caller frees it with the world (<see cref="WorldAssets"/>), and its texture with it.
 		/// </summary>
-		internal static Material Material(Shader lit)
+		internal static Material Material(Shader lit, int livery = 0)
 		{
-			Texture2D tex = Load();
-			Material m = new Material(lit) { name = "OpenWorld Truck", hideFlags = HideFlags.HideAndDontSave };
+			livery = livery >= 0 && livery < Liveries.Length ? livery : 0;
+			Texture2D tex = Load(Liveries[livery]);
+			Material m = new Material(lit) { name = "OpenWorld Truck " + livery, hideFlags = HideFlags.HideAndDontSave };
 			if (tex != null)
 			{
 				if (m.HasProperty("_BaseMap"))
@@ -101,21 +122,21 @@ namespace HalfGripOpenWorld
 			return m;
 		}
 
-		private static Texture2D Load()
+		private static Texture2D Load(string file)
 		{
 			try
 			{
-				string path = System.IO.Path.Combine(Mod.Ctx.Folder, "textures", "truck.png");
+				string path = System.IO.Path.Combine(Mod.Ctx.Folder, "textures", file);
 				if (!System.IO.File.Exists(path))
 				{
-					Mod.Log.LogWarning("The truck's texture " + path + " is missing: trucks are drawn plain grey");
+					Mod.Log.LogWarning("The truck's texture " + path + " is missing: trucks in that livery are drawn plain grey");
 					return null;
 				}
-				Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "OpenWorld truck.png", hideFlags = HideFlags.HideAndDontSave };
+				Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "OpenWorld " + file, hideFlags = HideFlags.HideAndDontSave };
 				if (!ImageConversion.LoadImage(tex, System.IO.File.ReadAllBytes(path), false))
 				{
 					UnityEngine.Object.Destroy(tex);
-					Mod.Log.LogWarning("The truck's texture " + path + " could not be read: trucks are drawn plain grey");
+					Mod.Log.LogWarning("The truck's texture " + path + " could not be read: trucks in that livery are drawn plain grey");
 					return null;
 				}
 				// Pixel art: point filtered like the roads' and buildings' textures; the atlas pads each skin so mipmaps keep to it.
@@ -126,7 +147,7 @@ namespace HalfGripOpenWorld
 			}
 			catch (Exception e)
 			{
-				Mod.Log.LogWarning("The truck's texture could not be loaded (trucks are drawn plain grey): " + e.Message);
+				Mod.Log.LogWarning("The truck's texture could not be loaded (trucks in that livery are drawn plain grey): " + e.Message);
 				return null;
 			}
 		}

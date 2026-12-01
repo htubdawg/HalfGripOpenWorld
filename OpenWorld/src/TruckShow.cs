@@ -6,7 +6,8 @@ namespace HalfGripOpenWorld
 	/// <summary>
 	/// A look at the tractor trailer before it drives (the owner: "just to start off, model the truck and trailer"): with ShowCoords on,
 	/// the Show truck key (Settings > Controls, Insert unless rebound) parks one broadside 35 units ahead of the car, on the ground, a
-	/// wall to drive into; again moves it. Drawn from <see cref="TruckMesh"/>, the front wheels steered a little so they read.
+	/// wall to drive into; again moves it and puts it in the next livery (<see cref="TruckMesh.Liveries"/>). Drawn from <see cref="TruckMesh"/>,
+	/// the front wheels steered a little so they read.
 	/// </summary>
 	internal sealed class TruckShow : MonoBehaviour
 	{
@@ -14,6 +15,8 @@ namespace HalfGripOpenWorld
 		private Shader lit;
 		private WorldAssets assets;
 		private Material material;
+		private readonly Material[] liveries = new Material[TruckMesh.Liveries.Length];
+		private int shown = -1;
 		private GameObject truck;
 		private int groundMask;
 
@@ -49,14 +52,20 @@ namespace HalfGripOpenWorld
 			{
 				return;
 			}
-			if (material == null)
+			shown = (shown + 1) % liveries.Length;
+			if (liveries[shown] == null)
 			{
-				material = TruckMesh.Material(lit);
-				assets?.Add(material);
+				liveries[shown] = TruckMesh.Material(lit, shown);
+				assets?.Add(liveries[shown]);
 			}
+			material = liveries[shown];
 			if (truck == null)
 			{
 				truck = Build();
+			}
+			foreach (MeshRenderer r in truck.GetComponentsInChildren<MeshRenderer>(true))
+			{
+				r.sharedMaterial = material;
 			}
 			// Out of the way of its own ground rays while it moves.
 			truck.SetActive(false);
@@ -72,7 +81,7 @@ namespace HalfGripOpenWorld
 			}
 			truck.transform.SetPositionAndRotation(new Vector3(at.x, y, at.z), Quaternion.LookRotation(side, Vector3.up));
 			truck.SetActive(true);
-			Mod.Info("Truck shown at scene " + truck.transform.position.ToString("0.0") + ", world " + (truck.transform.position.x + Origin.X).ToString("0") + ", " + (truck.transform.position.z + Origin.Z).ToString("0"));
+			Mod.Info("Truck shown in " + TruckMesh.Liveries[shown] + " at scene " + truck.transform.position.ToString("0.0") + ", world " + (truck.transform.position.x + Origin.X).ToString("0") + ", " + (truck.transform.position.z + Origin.Z).ToString("0"));
 		}
 
 		private GameObject Build()

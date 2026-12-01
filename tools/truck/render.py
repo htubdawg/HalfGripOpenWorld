@@ -1,6 +1,6 @@
 """Renders the truck as the game would draw it (the atlas nearest-texel, as point filtering does), from truck.json and the atlas.
 
-python3 render.py out.png [views]     views: a comma list of three_quarter, side, front, rear, top, right, turn (default: all of the
+[TRUCK_LIVERY=truck_fbi.png] python3 render.py out.png [views]     views: a comma list of three_quarter, side, front, rear, top, right, turn (default: all of the
                                       first four in a grid)"""
 import json, math, os, sys
 import numpy as np
@@ -8,7 +8,8 @@ from PIL import Image
 import kit
 
 D = json.load(open(os.path.join(kit.HERE, 'truck.json')))
-TEX = np.array(Image.open(os.path.join(kit.REPO, 'OpenWorld', 'textures', 'truck.png')).convert('RGB'))
+# The livery's atlas: TRUCK_LIVERY=truck_shoopz.png (any of OpenWorld/textures' truck*.png) to draw another.
+TEX = np.array(Image.open(os.path.join(kit.REPO, 'OpenWorld', 'textures', os.environ.get('TRUCK_LIVERY', 'truck.png'))).convert('RGB'))
 
 
 def arr(m):
