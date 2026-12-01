@@ -52,8 +52,8 @@ generated from a fixed seed (the same for every player) the way real country com
   race (a wreck is not a kill: no heal, ammo or combo). A truck near you (up to 4) is a real tractor and trailer, coupled at the kingpin:
   real masses (an 8 t tractor, a 27 t loaded van), a fifth wheel that rocks over crests and holds the trailer's roll, and nothing scripted,
   so a hard hit or hard braking can jackknife it, too much sideways tips the van over and takes the cab with it, a big enough hit tears
-  the trailer off, and enough damage burns and blows it up. Hitting one at speed wrecks your car. (In a room the trucks are drawn the
-  same for everyone but are not physics yet: they are solid walls.) Any other car you are about to touch, parked ones too, turns into a real car
+  the trailer off, and enough damage burns and blows it up. Hitting one at speed wrecks your car. In a room a truck is physics on the
+  machine of the player nearest it and is seen knocked about, jackknifed, burning or torn apart the same by everyone else. Any other car you are about to touch, parked ones too, turns into a real car
   just before you hit it, and carries on with its day if you leave it whole. In a room everybody sees the same traffic. Where two busy roads meet (the
   towns' links at the highway, the main roads in the towns) there are traffic lights, American style: a steel mast arm for each way
   in, across the junction so you see it from the stop line, with a yellow three-light head for each lane and one more on the pole,
@@ -74,7 +74,7 @@ generated from a fixed seed (the same for every player) the way real country com
 ![The same map with the garages (cyan discs) and the events' start boxes (chequered discs) marked as on the in-game map, and the towns, villages, race courses (the highway along the trunk road) and the start named](docs/world-labels.png)
 
 It streams in tiles 250 units (about 75 m) square around the car, and a floating origin keeps the physics as precise at the world's edge as at the spawn. It is a source
-mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.37.0**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
+mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.37.1**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
 
 **Work in progress.** Street lamps come next (see [docs/DESIGN.md](docs/DESIGN.md)).
 
@@ -95,7 +95,7 @@ everything: it installs BepInEx and HalfGripTools, and adds this mod from its Gi
 To update, open the launcher again: Open World gets an **UPDATE** button when a new version is out (everyone in a Multiplayer room
 needs the same version). To stop playing it, switch it off in the game's mod manager.
 
-If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.37.0` and
+If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.37.1` and
 `Open World map made from TokyoNeon`.
 
 ## Playing it

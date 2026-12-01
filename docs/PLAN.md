@@ -101,7 +101,8 @@ when one is done, delete it here.
 - Tractor trailers on the highway (the owner, 2026-12-01): the model (`tools/truck`, WARP Trucking); a quarter of the through traffic;
   driven by the simulation as one long car; full physics near the player (the owner: "you will do full physics"): two rigidbodies joined
   at the kingpin by a joint, realistic masses ("make it whatever is realistic ... if you drive into a truck at 100mph, its going to
-  absolutely destroy it"), jackknife, rollover and the trailer tearing loose all allowed ("that is something trucks can do"). Rooms next.
+  absolutely destroy it"), jackknife, rollover and the trailer tearing loose all allowed ("that is something trucks can do"). In a room
+  as the cars: physics on the nearest player's machine, stand-ins elsewhere (0.37.1).
 
 **Traffic**
 - Turn lanes on the towns' roads (agreed 2026-11-24, not started).

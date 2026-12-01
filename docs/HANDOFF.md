@@ -4,9 +4,27 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (tractor trailers on the highway: simulation, drawing, physics).
+Last written 2026-12-01 (tractor trailers in a room).
 
 ## Where things stand
+
+- **Tractor trailers in a room** (2026-12-01, `small-polish-branch`, 0.37.1, in-game test item 89). The owner: "finish hooking the new
+  tractor trailers up to multiplayer". Done as the car stand-ins are (`TrafficStandIns`), in `TrafficTrucks`' room part and `TruckBody`:
+  - Physics trucks in a room: only the machine whose player is nearest takes one (`NearestHere`, as before); the driver hands it to a
+    player clearly nearer (`HandTo`/`HandBody`, the cars' rule). Its body turns into a stand-in in place there (`TruckBody.ToRemote`), and
+    the stand-in on the new driver's machine drives on from where it is (`FromRemote`), or, with none, bodies are made where its rig is drawn
+    (`AdoptTruck`). A take lost to another machine's in the same step turns into a stand-in too.
+  - States: two per truck, the tractor's and the trailer's (`TrafficRoom.FlagTrailer`; `Version` 4), with the cars' states (15 a second,
+    unreliable, only near another player), loose trucks too (out of their day: `TruckBody.Loosen` keeps its car now, sent while
+    `LooseBy` is this machine).
+  - Stand-ins (`TruckCame`, `TruckStandIns`): a `TruckBody` made from the first tractor state (at most 6, within 500), both bodies kinematic
+    (speculative contacts, the joint unbreakable), each played back from its own states (`Play`, `PlayTrailer`; the trailer hung on the
+    kingpin until its states come), smoke and wreck from the flags, wheels turned by its speed; the rig hidden meanwhile. Dropped stale or
+    far (back to the rig from where it was), a wreck or a torn-apart one left lying until the player is past sight. Hits on a stand-in go to
+    the machine with the bodies (`TruckBody.Damage` → `RemoteHit`; the `Damaged` call-back finds the truck by `OwnTruck`). The deer see a
+    stand-in's halves with the states' velocities. The overlay: `trucks ... n stand-ins` and the room part's `and n trucks`.
+  - Checks: `check.sh` compiles with no warnings; trafficsim `TRAFFICSIM_ROOM=only` seeds 1 and 2 (see Checks). The stand-ins are Unity code
+    (nothing headless drives them): not seen in game. Nothing of the trucks' physics has run anywhere yet either (item 88).
 
 - **Tractor trailers on the highway** (2026-12-01, `small-polish-branch`, 0.37.0, in-game test item 88). The owner: set the truck up to
   drive the highway; "you will do full physics, i wanted to know how we would attach the truck and trailer"; masses "whatever is
@@ -224,10 +242,8 @@ Last written 2026-12-01 (tractor trailers on the highway: simulation, drawing, p
 
 ## Next
 
-- **Tractor trailers**: the owner's in-game test of item 88 (the physics above all: nothing of it has run yet). Then rooms: a truck's
-  bodies as stand-ins on other machines (two states each, as `TrafficStandIns` does for cars), hits on a stand-in sent to its machine,
-  only the nearest player's machine taking a truck. Also offered: more liveries, a sleeper cab; trucks off the highway (deliveries)
-  would need turning radii and parking.
+- **Tractor trailers**: the owner's in-game tests of items 88 and 89 (the physics above all: nothing of it has run yet; then two machines
+  by one truck). Also offered: more liveries, a sleeper cab; trucks off the highway (deliveries) would need turning radii and parking.
 
 0. **Player cars choppy to the other player in a room** (the owner, 2026-11-29, after the two-machine test; driving felt fine on each
    machine). Not settled whether it was our traffic's network load (estimated 50 to 70 KB/s each way with 60 physics cars a machine) or
@@ -264,6 +280,7 @@ Last written 2026-12-01 (tractor trailers on the highway: simulation, drawing, p
 
 ## Checks
 
+- Trucks in a room (this session): see the bullet in Where things stand; the room run's result is below.
 - `tools/check.sh` (HalfGripRefs' game, the stub HalfGripTools built from `tools/halfgriptools-stub`): compiles with no warnings.
 - The stub HalfGripTools: `dotnet build tools/halfgriptools-stub/HalfGripTools.csproj -c Release -p:GameDir=<game> -o <dir>`.
 - Tools look for `../halfgriprefs/game`; with the repo cloned as `HalfGripRefs`, a symlink `halfgriprefs -> HalfGripRefs` does it.

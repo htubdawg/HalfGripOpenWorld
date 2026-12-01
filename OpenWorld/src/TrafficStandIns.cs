@@ -19,6 +19,7 @@ namespace HalfGripOpenWorld
 	///   (too many stand-ins, or they stopped coming) the car is drawn from the simulation as any car, on its line.</para>
 	/// <para>- A hit on a stand-in goes to the machine with the body (<see cref="TrafficRoom.Damage"/>), whose smoke or wreck comes back in its
 	///   states.</para>
+	/// The tractor trailers the same way (<see cref="TrafficTrucks"/>' room part): two states each, the tractor's and the trailer's.
 	/// Alone none of this runs: there is no room, every car is nearest here and nothing is handed on.
 	/// </summary>
 	internal sealed partial class TrafficCars
@@ -71,6 +72,13 @@ namespace HalfGripOpenWorld
 				{
 					hitsIn++;
 					b.Damage(amount);
+					return;
+				}
+				TruckBody t = OwnTruck(car);
+				if (t != null)
+				{
+					hitsIn++;
+					t.Damage(amount);
 				}
 			};
 		}
@@ -143,6 +151,7 @@ namespace HalfGripOpenWorld
 					AddState(b.Car, b, true, false);
 				}
 			}
+			TruckStates();
 			room.SendStates(now, outStates);
 		}
 
@@ -184,6 +193,11 @@ namespace HalfGripOpenWorld
 		/// </summary>
 		private void BodyCame(ulong from, TrafficRoom.State s)
 		{
+			if (live != null && s.Car >= 0 && s.Car < live.Count && live.Truck(s.Car))
+			{
+				TruckCame(from, s);
+				return;
+			}
 			if (live == null || s.Car < 0 || s.Car >= live.Count || !live.HasBodyOf(s.Car, from) || OwnBody(s.Car) != null)
 			{
 				return;
@@ -315,6 +329,7 @@ namespace HalfGripOpenWorld
 			{
 				remote.Remove(c);
 			}
+			TruckStandIns(real, cx, cz, show);
 			if (!show)
 			{
 				return;
@@ -326,6 +341,14 @@ namespace HalfGripOpenWorld
 				if (a == null || !a.Driven || live.DriverOf(c) != live.Local || bodies.ContainsKey(c) || waying.ContainsKey(c) || standing.ContainsKey(c)
 					|| live.Taking(c) || live.Giving(c) || live.Losing(c) || remote.ContainsKey(c))
 				{
+					continue;
+				}
+				if (live.Truck(c))
+				{
+					if (!truckBodies.ContainsKey(c) && !remoteTrucks.ContainsKey(c))
+					{
+						AdoptTruck(now, c, a);
+					}
 					continue;
 				}
 				Adopt(now, c, a);
@@ -428,6 +451,7 @@ namespace HalfGripOpenWorld
 				}
 			}
 			remoteWrecks.Clear();
+			ClearTruckStandIns();
 			burntOut.Clear();
 		}
 
@@ -439,7 +463,7 @@ namespace HalfGripOpenWorld
 				return "";
 			}
 			return "; room: " + (room.IsHost ? "host" : "behind " + drawBehind.ToString("0.00") + " s, " + room.BundlesWaiting + " bundles waiting") + ", stand-ins " + remote.Count
-				+ " (made " + standInsMade + ", states in " + room.BodiesIn + "), handed in " + handedIn + " and out " + handedOut + ", hits sent " + hitsOut + " and taken " + hitsIn;
+				+ " and " + remoteTrucks.Count + " trucks (made " + standInsMade + ", states in " + room.BodiesIn + "), handed in " + handedIn + " and out " + handedOut + ", hits sent " + hitsOut + " and taken " + hitsIn;
 		}
 	}
 }

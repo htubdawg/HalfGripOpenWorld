@@ -79,6 +79,18 @@ namespace HalfGripOpenWorld
 		internal bool Astray;
 		internal double Off;
 		private Micro.Rejoin rejoin;
+		/// <summary>Seconds since it was made or last changed hands (a stand-in with no states past a while is dropped).</summary>
+		internal float Age;
+
+		/// <summary>
+		/// A stand-in (in a room): another machine (<see cref="RemoteFrom"/>) has this truck's bodies; here both are kinematic, moved to its
+		/// tractor's and trailer's states played back (<see cref="Play"/>, <see cref="PlayTrailer"/>), a wall to hit whose hits go there.
+		/// </summary>
+		internal bool Remote;
+		internal ulong RemoteFrom;
+		internal readonly TrafficRoom.Playback Play = new TrafficRoom.Playback(), PlayTrailer = new TrafficRoom.Playback();
+		private Vector3 coastTractor, coastTrailer;
+		private float coastLeft;
 
 		/// <summary>Its way ahead (world x, z) and how many points; the driver's acceleration (units a second²).</summary>
 		internal readonly double[] WayX = new double[16], WayZ = new double[16];
@@ -93,6 +105,9 @@ namespace HalfGripOpenWorld
 
 		private float steer, spin;
 		private bool smoking;
+
+		/// <summary>Smoking (hurt): sent in its states, so its stand-ins smoke too.</summary>
+		internal bool Smoking => smoking;
 
 		/// <summary>One tyre contact: where it hangs in its body's frame (the wheel's middle at rest), its wheels drawn there, whether it steers or drives.</summary>
 		private struct Wheel
@@ -255,14 +270,187 @@ namespace HalfGripOpenWorld
 		/// <summary>Out of the day: no driver, on its brakes (a wreck rolls free).</summary>
 		internal void Loosen()
 		{
+			// Its car kept: in a room its states go out under it while it lies loose (TrafficLive.LooseBy).
 			Loose = true;
-			Car = -1;
 			Ways = 0;
 			Want = 0f;
 			if (Headlight != null && !Alive)
 			{
 				Headlight.enabled = false;
 			}
+		}
+
+		/// <summary>
+		/// Starts as a stand-in for truck <paramref name="car"/>, whose bodies machine <paramref name="from"/> has: both bodies kinematic, the
+		/// joint never breaking here (the machine with the bodies breaks it; its trailer's states show it), put where the states say by the
+		/// caller (<see cref="Place"/>).
+		/// </summary>
+		internal void BeginRemote(int car, ulong from)
+		{
+			Car = car;
+			Kinematic(true);
+			Remote = true;
+			RemoteFrom = from;
+			Age = 0f;
+			coastLeft = 0f;
+			Play.Clear();
+			PlayTrailer.Clear();
+		}
+
+		/// <summary>
+		/// This machine's truck handed on (or its take lost to machine <paramref name="from"/>'s in the same step): a stand-in from here,
+		/// carrying on as it was going until the new driver's states come.
+		/// </summary>
+		internal void ToRemote(ulong from)
+		{
+			coastTractor = Tractor.linearVelocity;
+			coastTrailer = Trailer.linearVelocity;
+			coastLeft = (float)TrafficRoom.Playback.Coast;
+			Kinematic(true);
+			Remote = true;
+			RemoteFrom = from;
+			Age = 0f;
+			Astray = false;
+			rejoin = default;
+			Ways = 0;
+			Want = 0f;
+			Play.Clear();
+			PlayTrailer.Clear();
+		}
+
+		/// <summary>
+		/// The truck handed to this machine: its stand-in drives from here, both bodies at their newest states' velocities (or still coasting as
+		/// it was handed off), its health and smoke kept.
+		/// </summary>
+		internal void FromRemote()
+		{
+			Vector3 vt = coastLeft > 0f ? coastTractor : Vector3.zero, vr = coastLeft > 0f ? coastTrailer : Vector3.zero;
+			if (Play.Count > 0)
+			{
+				TrafficRoom.State s = Play.Newest;
+				vt = new Vector3(s.Vx, s.Vy, s.Vz);
+				Health = Mathf.Max(1f, Mathf.Min(Health, s.Health));
+			}
+			if (PlayTrailer.Count > 0)
+			{
+				TrafficRoom.State s = PlayTrailer.Newest;
+				vr = new Vector3(s.Vx, s.Vy, s.Vz);
+			}
+			else if (Play.Count > 0)
+			{
+				vr = vt;
+			}
+			Remote = false;
+			RemoteFrom = 0UL;
+			Play.Clear();
+			PlayTrailer.Clear();
+			coastLeft = 0f;
+			Age = 0f;
+			Loose = false;
+			Kinematic(false);
+			Tractor.linearVelocity = vt;
+			Trailer.linearVelocity = vr;
+			Tractor.angularVelocity = Vector3.zero;
+			Trailer.angularVelocity = Vector3.zero;
+		}
+
+		/// <summary>
+		/// Both bodies kinematic (a stand-in: speculative contacts, the only kind a kinematic body takes; the joint unbreakable) or dynamic
+		/// again (continuous contacts, the joint breaking at <see cref="BreakG"/>).
+		/// </summary>
+		private void Kinematic(bool on)
+		{
+			foreach (Rigidbody rb in new[] { Tractor, Trailer })
+			{
+				if (on)
+				{
+					rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+					rb.isKinematic = true;
+				}
+				else
+				{
+					rb.isKinematic = false;
+					rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+				}
+			}
+			if (Joint != null)
+			{
+				float g = G;
+				Joint.breakForce = on ? Mathf.Infinity : BreakG * (Tractor.mass + Trailer.mass) * g;
+				Joint.breakTorque = on ? Mathf.Infinity : BreakG * (Tractor.mass + Trailer.mass) * g * 3f * TruckMesh.Scale;
+			}
+		}
+
+		/// <summary>
+		/// A stand-in's physics step: each body moved to its states played back (a body with no states yet coasting, then the trailer hung
+		/// on the tractor's kingpin as it is); the smoke and the wreck as the machine with the bodies has them; the wheels turned by its speed.
+		/// </summary>
+		private void StandIn(float dt)
+		{
+			double clock = Owner != null ? Owner.FixedClock : Time.realtimeSinceStartupAsDouble;
+			bool hasT = Play.Count > 0 && Play.Sample(clock, out TrafficRoom.State st) ? MoveTo(Tractor, st) : false;
+			bool hasR = PlayTrailer.Count > 0 && PlayTrailer.Sample(clock, out TrafficRoom.State sr) ? MoveTo(Trailer, sr) : false;
+			if (coastLeft > 0f)
+			{
+				coastLeft -= dt;
+				if (!hasT)
+				{
+					Tractor.MovePosition(Tractor.position + coastTractor * dt);
+				}
+				if (!hasR)
+				{
+					Trailer.MovePosition(Trailer.position + coastTrailer * dt);
+				}
+			}
+			else if (hasT && !hasR && !Parted)
+			{
+				Trailer.MovePosition(Tractor.position + Tractor.rotation * TruckMesh.Kingpin);
+			}
+			if (Play.Count == 0)
+			{
+				return;
+			}
+			TrafficRoom.State s = Play.Newest;
+			Health = s.Health;
+			if (s.Hurt && !smoking && Alive && Smoke != null)
+			{
+				smoking = true;
+				ParticleSystem.EmissionModule e = Smoke.emission;
+				e.enabled = true;
+			}
+			if (!s.Alive && Alive)
+			{
+				Wreck();
+			}
+			float v = Vector3.Dot(new Vector3(s.Vx, s.Vy, s.Vz), Tractor.transform.forward);
+			spin = Mathf.Repeat(spin + v * dt / (TruckModel.TyreRadius * TruckMesh.Scale) * Mathf.Rad2Deg, 360f);
+			foreach (Transform w in TractorWheels)
+			{
+				w.localRotation = Quaternion.Euler(spin, 0f, 0f);
+			}
+			foreach (Transform w in TrailerWheels)
+			{
+				w.localRotation = Quaternion.Euler(spin, 0f, 0f);
+			}
+		}
+
+		/// <summary>A stand-in's body to its state: kinematic moves (it pushes and is a wall), a jump if the states skipped far.</summary>
+		private static bool MoveTo(Rigidbody rb, TrafficRoom.State s)
+		{
+			Vector3 to = Origin.Local(s.X, s.Y, s.Z);
+			Quaternion q = new Quaternion(s.Qx, s.Qy, s.Qz, s.Qw);
+			if ((to - rb.position).sqrMagnitude > 15f * 15f)
+			{
+				rb.transform.SetPositionAndRotation(to, q);
+				rb.position = to;
+				rb.rotation = q;
+			}
+			else
+			{
+				rb.MovePosition(to);
+				rb.MoveRotation(q);
+			}
+			return true;
 		}
 
 		private void FixedUpdate()
@@ -272,6 +460,12 @@ namespace HalfGripOpenWorld
 				return;
 			}
 			float dt = Time.fixedDeltaTime;
+			Age += dt;
+			if (Remote)
+			{
+				StandIn(dt);
+				return;
+			}
 			if (Joint != null && !Parted)
 			{
 				// No stretching at the pin (see the summary).
@@ -543,6 +737,12 @@ namespace HalfGripOpenWorld
 		{
 			if (!Alive || amount <= 0f)
 			{
+				return;
+			}
+			if (Remote)
+			{
+				// Another machine has its bodies: the hit goes there, and the smoke or the wreck comes back in its states.
+				Owner?.RemoteHit(Car, RemoteFrom, amount);
 				return;
 			}
 			Health -= amount;

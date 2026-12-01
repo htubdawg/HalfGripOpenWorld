@@ -353,4 +353,16 @@ owner has reported on it.
    - Drive away: the truck goes back to being drawn where it is, no jump. A wreck stays until you are about 450 m off.
    - `LogOutput.log`: the physics car bodies line (`mass ...`): tell me the game car's mass and the gravity printed, the trucks' masses
      are scaled from it.
-   - In a room: the trucks drive the same for everyone and are solid walls (no truck physics in a room yet).
+   - In a room: the trucks drive the same for everyone (physics in a room: item 89).
+
+89. Tractor trailers in a room (`small-polish-branch`, 0.37.1, not released; everyone in a room needs 0.37.1: the traffic's messages change).
+   Two machines, both on the highway near the same truck.
+   - The truck near you is physics on your machine (`trucks n/4` on your overlay, log `Traffic: truck N made a physics truck`); the other
+     player sees it as a stand-in (their overlay's `room:` part `stand-ins a and b trucks`, log `Traffic: truck N's bodies are <you>'s: a
+     stand-in here`), moving smoothly, the van following the cab, no jump when it changes.
+   - Knock it about, jackknife it, tear the van off, wreck it: the other player sees the same (the van at its angle, smoke, flames, a blast),
+     and the wreck lies in the road for both, the cars queuing behind it on both machines.
+   - The other player hits the truck you drive: the hit counts on your machine (it smokes, enough of it wrecks it; their overlay's `hits
+     sent`, yours `taken`).
+   - Drive off and let the other player stay by it: it is handed to them (log `Traffic: truck N handed to ...` on yours, `handed here by`
+     on theirs) and drives on from where it was, no jump or drop on either screen.
