@@ -4,9 +4,14 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (the Show truck key taken out).
+Last written 2026-12-01 (README tidied, the checklist gone over with the owner).
 
 ## Where things stand
+
+- **README and checklist** (2026-12-01, `claude/elegant-lamport-1pckup`, docs only). The README's features split into sections, the
+  version-history notes taken out, the settings table brought in line with `Mod.cs`. The owner passed checklist items 42-47, 58-62,
+  69, 77, 79-84 and 88-91 (archived with 73-76, 78 and 87); only 85 (the traffic and the deer) and 86 (broken guard rail in a room)
+  are still open.
 
 - **The Show truck key is gone** (2026-12-01, 0.38.1). The owner didn't want a debug key parking a truck in front of the car: `TruckShow.cs`
   and its key (Insert, "Show truck (Open World)") are removed, with their lines in the README, the ShowCoords description and the
