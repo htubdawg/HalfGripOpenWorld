@@ -77,8 +77,12 @@ namespace HalfGripOpenWorld
 		private readonly List<Mesh> meshes = new List<Mesh>();
 		private bool built, failed;
 
+		/// <summary>True once this race's masts and Signal Ahead signs are laid out (or never will be): the guard rail (<see cref="GuardRailView"/>) keeps clear of their poles.</summary>
+		internal static volatile bool LaidOut;
+
 		internal void Setup(TrackManager track, Shader lit, WorldAssets assets)
 		{
+			LaidOut = false;
 			shader = lit;
 			tm = track;
 			try
@@ -110,6 +114,7 @@ namespace HalfGripOpenWorld
 			{
 				Mod.Log.LogWarning("The traffic lights' materials could not be made (no lights drawn): " + e);
 				failed = true;
+				LaidOut = true;
 			}
 		}
 
@@ -256,6 +261,7 @@ namespace HalfGripOpenWorld
 			{
 				Mod.Log.LogWarning("The traffic lights stopped: " + e);
 				failed = true;
+				LaidOut = true;
 				foreach (View v in views)
 				{
 					if (v.Go != null)
@@ -288,6 +294,7 @@ namespace HalfGripOpenWorld
 			{
 				aheads.Add(MakeAhead(w));
 			}
+			LaidOut = true;
 			Mod.Log.LogInfo("Traffic lights: " + TrafficSignals.Nodes.Count + " junctions, " + SignalPoles.All.Count + " mast arms with " + heads + " heads, " + SignalPoles.Skipped + " ways in with no clear corner, "
 				+ SignalAhead.All.Count + " Signal Ahead signs on the highway (" + SignalAhead.Skipped.Count + " ways in with no clear spot), built in "
 				+ ((Time.realtimeSinceStartup - started) * 1000f).ToString("0") + " ms");

@@ -13,7 +13,8 @@ namespace HalfGripOpenWorld
 	///     (at a junction with a light, for the green arrow: <see cref="TrafficSignals"/>; else for a gap in the oncoming traffic);
 	///   - no deceleration or acceleration lanes on the shoulder and no median lanes to merge from: a car turning right slows in the outer
 	///     lane, one coming out of a side road waits at its line for a gap and crosses in one go (never standing in the median);
-	///   - K-rails (a concrete barrier down the middle) on a few stretches well away from any junction (<see cref="Rails"/>).
+	///   - K-rails on a few stretches well away from any junction (<see cref="Rails"/>): a concrete barrier along each carriageway's median
+	///     edge (<see cref="RoadMesh.KRailMid"/>; the owner, 2026-12-01: not down the middle of the median).
 	/// Each direction's bay is on its own side of the centre line, so a crossroads' two bays sit back to back. The lanes are paint over the
 	/// trunk's drawn median: <see cref="RoadMesh"/> draws them (and the rails), the traffic will drive them (<see cref="Lanes"/>).
 	/// </summary>

@@ -144,6 +144,7 @@ internal static class Program
 			("bays", BayChecks),
 			("lights", SignalChecks),
 			("ahead", AheadChecks),
+			("guardrails", GuardRailChecks),
 			("lanes", LaneChecks),
 		};
 		// Some checks' lines don't say FAIL themselves: the failing ones are named at the end.
@@ -974,6 +975,135 @@ internal static class Program
 		Console.WriteLine("lights: " + SignalPoles.All.Count + " masts (" + far + " far side, " + shared + " sharing a pole) with " + heads + " heads; ways in with no mast " + SignalPoles.Skipped
 			+ ", ways in whose lights can't be seen from the stop line " + unseen + " of " + ways + ", poles on paving or in water " + onPaving + ", poles in each other " + together + ", ways in with no stop line " + noLine + ", spans " + spans + ", green boards " + boards + ", lit junctions with a fingerpost " + litNoSign + ", without lights or fingerpost " + signNoLight + ", heads past 180 ft " + tooFar + " (reported)" + (ok ? "  ok" : "  FAIL"));
 		return ok && SignalPoles.All.Count > 0;
+	}
+
+	/// <summary>
+	/// The highway's guard rail (<see cref="GuardRails"/>; the owner, 2026-12-01: breakable, on the highway only) and its K-rail (along the
+	/// median's edges, not down its middle): some rail laid; each panel's posts off every other road's paving, out of the water, standing
+	/// on the drawn ground (it no higher than the beam's foot, no lower than the posts reach), clear of the lights' and signs' poles; none
+	/// on a bridge's deck or in a side road's mouth on its side; each run carried on past a bridge it leads to; the K-rail on the grass.
+	/// </summary>
+	private static bool GuardRailChecks()
+	{
+		if (SignalPoles.All.Count == 0)
+		{
+			SignalPoles.Build();
+			SignalAhead.Build();
+		}
+		System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+		GuardRails.Build();
+		double ms = watch.Elapsed.TotalMilliseconds;
+		int paved = 0, wet = 0, floating = 0, buried = 0, poles = 0, onDeck = 0, inMouth = 0;
+		double worstUp = double.MinValue, worstDown = double.MaxValue;
+		foreach (GuardRails.Piece p in GuardRails.Pieces)
+		{
+			GuardRails.Run run = GuardRails.Runs[p.Run];
+			foreach (double f in new[] { 0.0, 0.5 })
+			{
+				double x = p.Ax + (p.Bx - p.Ax) * f - p.Nx * 0.52, z = p.Az + (p.Bz - p.Az) * f - p.Nz * 0.52;
+				double baseY = p.Ay + (p.By - p.Ay) * f + Network.Lift;
+				if (Network.OnOtherPaving(x, z, run.Road))
+				{
+					paved++;
+				}
+				if (Rivers.Water(x, z, out double level) && WorldGen.Height(x, z) - Network.Lift < level + 0.3)
+				{
+					wet++;
+				}
+				double ground = Mesh(x, z) - baseY;
+				worstUp = Math.Max(worstUp, ground);
+				worstDown = Math.Min(worstDown, ground);
+				if (ground > 1.0)
+				{
+					buried++;
+					Console.WriteLine("  guardrails: the ground " + ground.ToString("0.0") + " over the rail's foot at (" + x.ToString("0") + ", " + z.ToString("0") + ")");
+				}
+				if (ground < -2.8)
+				{
+					floating++;
+					Console.WriteLine("  guardrails: a post " + (-ground).ToString("0.0") + " over the ground at (" + x.ToString("0") + ", " + z.ToString("0") + ")");
+				}
+				foreach (SignalPoles.Mast m in SignalPoles.All)
+				{
+					if (Math.Sqrt((m.X - x) * (m.X - x) + (m.Z - z) * (m.Z - z)) < 1.0 || (m.Span > 0.0 && Math.Sqrt((m.X2 - x) * (m.X2 - x) + (m.Z2 - z) * (m.Z2 - z)) < 1.0))
+					{
+						poles++;
+					}
+				}
+				foreach (SignalAhead.Warn w in SignalAhead.All)
+				{
+					if (Math.Sqrt((w.X - x) * (w.X - x) + (w.Z - z) * (w.Z - z)) < 1.0)
+					{
+						poles++;
+					}
+				}
+				if (Signs.Near(x, z, 2.5))
+				{
+					poles++;
+				}
+			}
+		}
+		foreach (GuardRails.Run run in GuardRails.Runs)
+		{
+			Network.Road road = Network.Roads[run.Road];
+			for (double s = run.S0 + 1.0; s < run.S1 - 1.0; s += 4.0)
+			{
+				Network.Locate(road, s, out int i, out double _);
+				if (road.Bridge[i] && road.Bridge[i + 1])
+				{
+					onDeck++;
+					break;
+				}
+			}
+			foreach (TrunkLanes.Junction j in TrunkLanes.Junctions)
+			{
+				if (j.Road == run.Road && (j.Side == 0 || j.Side == run.Side) && j.S > run.S0 - TrunkLanes.Mouth && j.S < run.S1 + TrunkLanes.Mouth)
+				{
+					inMouth++;
+					Console.WriteLine("  guardrails: a run " + run.S0.ToString("0") + " to " + run.S1.ToString("0") + " in the mouth of the side road at " + j.S.ToString("0"));
+				}
+			}
+		}
+		// Each trunk bridge's approaches railed on each edge, where the edge is free to be.
+		int bridges = 0, approached = 0;
+		foreach (Network.Road road in Network.Roads)
+		{
+			if (road.Kind != RoadKind.Trunk || road.Count < 2)
+			{
+				continue;
+			}
+			int t = Network.Roads.IndexOf(road);
+			for (int i = 1; i < road.Count; i++)
+			{
+				if (!road.Bridge[i] || road.Bridge[i - 1])
+				{
+					continue;
+				}
+				for (int side = -1; side <= 1; side += 2)
+				{
+					double s = road.S[i - 1] - 8.0;
+					if (GuardRails.Blocked(t, side, s, road.S[road.Count - 1]))
+					{
+						continue;
+					}
+					bridges++;
+					foreach (GuardRails.Run run in GuardRails.Runs)
+					{
+						if (run.Road == t && run.Side == side && s >= run.S0 - 1.0 && s <= run.S1 + 1.0)
+						{
+							approached++;
+							break;
+						}
+					}
+				}
+			}
+		}
+		bool grass = RoadMesh.KRailMid > 0.0 && RoadMesh.KRailMid + 1.0 < TrunkLanes.MedianHalf;
+		bool ok = GuardRails.Pieces.Count > 0 && paved == 0 && wet == 0 && floating == 0 && buried == 0 && poles == 0 && onDeck == 0 && inMouth == 0 && approached == bridges && grass;
+		Console.WriteLine("guardrails: " + GuardRails.Runs.Count + " runs, " + (GuardRails.Length() / 3.3).ToString("0") + " m real, " + GuardRails.Pieces.Count + " panels in " + ms.ToString("0") + " ms; posts on paving " + paved + ", in water " + wet
+			+ ", over the ground " + floating + ", buried " + buried + " (ground " + worstDown.ToString("0.0") + " to " + worstUp.ToString("0.0") + " from the foot), by a pole " + poles + "; runs on a deck " + onDeck + ", in a mouth " + inMouth
+			+ "; bridge approaches railed " + approached + " of " + bridges + "; K-rail on the median's grass " + (grass ? "yes" : "NO") + "  " + (ok ? "ok" : "FAIL"));
+		return ok;
 	}
 
 	/// <summary>

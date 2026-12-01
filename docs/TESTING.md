@@ -260,3 +260,14 @@ owner has reported on it.
    - The coast there: the road no longer dips into a cutting below the sea between the stretches on embankment; say if water shows
      over the road or at the foot of a bank, or the ground pokes through the road's edge anywhere along the highway.
    - Side roads meeting the highway should still meet it flush (no step at a mouth), the lights and signs standing right.
+
+81. The highway's guard rail and the K-rail moved (`small-polish-branch`, 0.35.0, not released; the ground and roads are the same, only
+   the rail is new).
+   - The K-rail now stands along both edges of the median (one each side, facing its traffic) on its stretches, not down the middle.
+   - Galvanized W-beam guard rail on posts along the highway's outer edges by the woods, over the higher banks and in front of the Signal
+     Ahead poles, ends turned down into the ground; none in a side road's mouth, on a drive, in the water or through a sign.
+   - Scrape along it and hit it at a shallow angle at speed: it should hold and send you back along the road, the panel dented back a
+     little. Hit it square at about 65 km/h or more (or knock the same panel hard a few times): the panel tears loose and flies, and you
+     carry on through with most of your speed. Say if it is too weak or too strong, and if the car bounces off oddly or snags on it.
+   - Broken panels stay gone for the race; the pieces vanish after a minute. Traffic cars that run off the road can break it too.
+   - The log says `Guard rail: N runs on the highway, ... km, N panels`. Say if the frame rate drops along railed stretches.

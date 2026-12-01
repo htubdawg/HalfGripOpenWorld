@@ -720,8 +720,14 @@ namespace HalfGripOpenWorld
 		private const double RailFoot = 1.0, RailBreak = 0.75, RailTop = 0.3, RailBreakY = 0.9, RailTopY = 2.7;
 
 		/// <summary>
-		/// The trunk's K-rails (<see cref="TrunkLanes.Rails"/>) down the middle of the median over piece i where it is drawn: concrete,
-		/// Jersey profile, solid (in the road mesh, so in its collider), its ends closed off.
+		/// How far from the centre line each K-rail's middle stands: on the median's grass at its edge, its traffic face just short of the
+		/// inner shoulder, as a permanent median barrier lines its carriageway (the owner, 2026-12-01: not down the middle of the median).
+		/// </summary>
+		internal const double KRailMid = TrunkLanes.MedianHalf - RailFoot - 0.3;
+
+		/// <summary>
+		/// The trunk's K-rails (<see cref="TrunkLanes.Rails"/>) over piece i where it is drawn: one along each carriageway's median edge
+		/// (<see cref="KRailMid"/>), concrete, Jersey profile, solid (in the road mesh, so in its collider), its ends closed off.
 		/// </summary>
 		private static void KRail(Mesher m, int r, Network.Road road, int i, List<(double t0, double t1)> spans)
 		{
@@ -747,30 +753,39 @@ namespace HalfGripOpenWorld
 					{
 						continue;
 					}
-					int steps = Math.Max(1, (int)Math.Ceiling((b - a) * (sb - sa) / 20.0));
-					for (int k = 0; k < steps; k++)
+					for (int run = -1; run <= 1; run += 2)
 					{
-						double ta = a + (b - a) * k / steps, tb = a + (b - a) * (k + 1) / steps;
-						// Outward: across the road at this step (from the rail's middle to each foot), and up for the top.
-						Vector3 across = RailPoint(m, road, i, ta, 1.0, 0.0) - RailPoint(m, road, i, ta, -1.0, 0.0);
-						for (int side = -1; side <= 1; side += 2)
-						{
-							Vector3 outward = across * side;
-							m.Face(Concrete, RailPoint(m, road, i, ta, side * RailFoot, 0.0), RailPoint(m, road, i, tb, side * RailFoot, 0.0), RailPoint(m, road, i, ta, side * RailBreak, RailBreakY), RailPoint(m, road, i, tb, side * RailBreak, RailBreakY), outward);
-							m.Face(Concrete, RailPoint(m, road, i, ta, side * RailBreak, RailBreakY), RailPoint(m, road, i, tb, side * RailBreak, RailBreakY), RailPoint(m, road, i, ta, side * RailTop, RailTopY), RailPoint(m, road, i, tb, side * RailTop, RailTopY), outward);
-						}
-						m.Face(Concrete, RailPoint(m, road, i, ta, -RailTop, RailTopY), RailPoint(m, road, i, tb, -RailTop, RailTopY), RailPoint(m, road, i, ta, RailTop, RailTopY), RailPoint(m, road, i, tb, RailTop, RailTopY), Vector3.up);
+						KRailRun(m, road, i, a, b, run * KRailMid, sa, sb, rail);
 					}
-					// The ends closed off where the rail starts or stops on this piece, facing away along the road.
-					Vector3 along = RailPoint(m, road, i, b, 0.0, 0.0) - RailPoint(m, road, i, a, 0.0, 0.0);
-					foreach (double t in new[] { a, b })
-					{
-						double st = sa + (sb - sa) * t;
-						if (Math.Abs(st - rail.S0) < 0.01 || Math.Abs(st - rail.S1) < 0.01)
-						{
-							m.Face(Concrete, RailPoint(m, road, i, t, -RailFoot, 0.0), RailPoint(m, road, i, t, RailFoot, 0.0), RailPoint(m, road, i, t, -RailTop, RailTopY), RailPoint(m, road, i, t, RailTop, RailTopY), t == a ? -along : along);
-						}
-					}
+				}
+			}
+		}
+
+		/// <summary>One K-rail over fractions a to b of piece i, its middle <paramref name="c"/> left of the centre line.</summary>
+		private static void KRailRun(Mesher m, Network.Road road, int i, double a, double b, double c, double sa, double sb, TrunkLanes.Rail rail)
+		{
+			int steps = Math.Max(1, (int)Math.Ceiling((b - a) * (sb - sa) / 20.0));
+			for (int k = 0; k < steps; k++)
+			{
+				double ta = a + (b - a) * k / steps, tb = a + (b - a) * (k + 1) / steps;
+				// Outward: across the road at this step (from the rail's middle to each foot), and up for the top.
+				Vector3 across = RailPoint(m, road, i, ta, c + 1.0, 0.0) - RailPoint(m, road, i, ta, c - 1.0, 0.0);
+				for (int side = -1; side <= 1; side += 2)
+				{
+					Vector3 outward = across * side;
+					m.Face(Concrete, RailPoint(m, road, i, ta, c + side * RailFoot, 0.0), RailPoint(m, road, i, tb, c + side * RailFoot, 0.0), RailPoint(m, road, i, ta, c + side * RailBreak, RailBreakY), RailPoint(m, road, i, tb, c + side * RailBreak, RailBreakY), outward);
+					m.Face(Concrete, RailPoint(m, road, i, ta, c + side * RailBreak, RailBreakY), RailPoint(m, road, i, tb, c + side * RailBreak, RailBreakY), RailPoint(m, road, i, ta, c + side * RailTop, RailTopY), RailPoint(m, road, i, tb, c + side * RailTop, RailTopY), outward);
+				}
+				m.Face(Concrete, RailPoint(m, road, i, ta, c - RailTop, RailTopY), RailPoint(m, road, i, tb, c - RailTop, RailTopY), RailPoint(m, road, i, ta, c + RailTop, RailTopY), RailPoint(m, road, i, tb, c + RailTop, RailTopY), Vector3.up);
+			}
+			// The ends closed off where the rail starts or stops on this piece, facing away along the road.
+			Vector3 along = RailPoint(m, road, i, b, c, 0.0) - RailPoint(m, road, i, a, c, 0.0);
+			foreach (double t in new[] { a, b })
+			{
+				double st = sa + (sb - sa) * t;
+				if (Math.Abs(st - rail.S0) < 0.01 || Math.Abs(st - rail.S1) < 0.01)
+				{
+					m.Face(Concrete, RailPoint(m, road, i, t, c - RailFoot, 0.0), RailPoint(m, road, i, t, c + RailFoot, 0.0), RailPoint(m, road, i, t, c - RailTop, RailTopY), RailPoint(m, road, i, t, c + RailTop, RailTopY), t == a ? -along : along);
 				}
 			}
 		}

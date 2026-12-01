@@ -169,6 +169,8 @@ namespace HalfGripOpenWorld
 			root.AddComponent<TrafficCars>().Setup(tm);
 			// The traffic lights, each on its fixed-time plan from the race clock (laid out on a worker; built once they are).
 			root.AddComponent<SignalHeads>().Setup(tm, lit, assets);
+			// The highway's guard rail, laid out once the lights are (it keeps clear of their poles); breakable.
+			root.AddComponent<GuardRailView>().Setup(tm, lit, assets);
 
 			PlaceGrid(tm, env, out Vector3 forward);
 			assets.Add(Tunnels(lit, roads[RoadMesh.Concrete]));

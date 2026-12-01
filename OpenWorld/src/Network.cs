@@ -6055,6 +6055,33 @@ namespace HalfGripOpenWorld
 			return true;
 		}
 
+		/// <summary>Whether a road other than <paramref name="own"/> (paved or not; bridges' decks aside) has its edge within <paramref name="margin"/> of (x, z): the highway's guard rail stops short of it.</summary>
+		internal static bool NearOther(double x, double z, int own, double margin)
+		{
+			if (cellStart == null)
+			{
+				return false;
+			}
+			int c = CellOf(z) * Cells + CellOf(x);
+			for (int k = cellStart[c]; k < cellStart[c + 1]; k++)
+			{
+				long item = cellItems[k];
+				int r = (int)(item >> 32);
+				Road road = Roads[r];
+				int i = (int)(uint)item;
+				if (r == own || Deck(road, i))
+				{
+					continue;
+				}
+				Lines.Project(road.X, road.Z, i, x, z, out double _, out double d);
+				if (d - road.Half < margin)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
 		/// <summary>
 		/// The nearest point on a road (not on a bridge) to (x, z), looked for in the tiles round it, and the road's direction there. For
 		/// putting a car back on dry land.

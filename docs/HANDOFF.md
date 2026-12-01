@@ -8,6 +8,19 @@ Last written 2026-12-01.
 
 ## Where things stand
 
+- **The highway's guard rail, and the K-rail moved** (2026-12-01, `small-polish-branch`, 0.35.0, in-game test item 81). The owner: breakable
+  guard rails on the highway only, "try not to make them too fragile"; the K-rail was in the middle of the median, not along the road side
+  (keep the K-rail). The K-rail now runs along both median edges on its stretches (`RoadMesh.KRailMid`, 10.7 off the centre; layout
+  unchanged). `GuardRails` (pure) lays W-beam on the trunk's outer edges by real warrants: a fill over 5.5 units 16 past the edge (the
+  trunk's fills are low: about 0.8 km from that alone), woods 8 past the edge (most of it: the trunk runs through forest), a Signal
+  Ahead pole in the clear zone (the rail now runs in front of it), water within 30, a bridge's approaches (the trunk has no bridges
+  now); 60 carried on upstream, 20 down, ends turned down. 69 runs, 9.5 km real (about half the edges), 2,487 panels. `GuardRailView`
+  draws panels within 700 of the car, each its own box collider; `GuardRailPiece` breaks them: speed square into the rail past 20 units/s
+  (6 m/s) adds (v - 20)² times the body's mass over the player car's, the beam dents back up to 0.6, at 1,600 it tears loose (one hit at
+  18 m/s square on: 65 km/h straight in or 30° at 130 km/h; a 100 km/h 25° hit only dents it, four or five break it), the car keeping
+  75% of its way; a quarter of the blow to the panels either side; debris gone after 60 s. Breaks are local, not sent to a room.
+  meshcheck `guardrails` checks it. To tune from the owner's play: `GuardRailPiece.Free`/`Breaks`, `GuardRails.WoodsNear` (how much rail),
+  whether the car snags on a panel's end or the collider (2.6 deep behind the face) feels right, the frame rate along railed stretches.
 - **The highway's crests and dips rounded** (2026-12-01, `small-polish-branch`, 0.34.1, in-game test item 80). The owner: numerous spots
   sharply drop or rise like a ramp; the grades themselves are fine, it is the lack of a transition. Measured: every height step on the
   trunk (`Hold`, `Dry`'s embankments over water, the ways into the tunnels, the trunk spawn's level stretch) left a plain corner, the
