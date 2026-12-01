@@ -263,6 +263,7 @@ owner has reported on it.
 
 81. The highway's guard rail and the K-rail moved (`small-polish-branch`, 0.35.0, not released; the ground and roads are the same, only
    the rail is new).
+   - The rail should be dull galvanized grey, never glowing white (the first build's did).
    - The K-rail now stands along both edges of the median (one each side, facing its traffic) on its stretches, not down the middle.
    - Galvanized W-beam guard rail on posts along the highway's outer edges by the woods, over the higher banks and in front of the Signal
      Ahead poles, ends turned down into the ground; none in a side road's mouth, on a drive, in the water or through a sign.

@@ -1098,11 +1098,24 @@ internal static class Program
 				}
 			}
 		}
+		// Every panel's meshes as the game builds them: each face's normal a unit vector, wound its way (a zero normal glowed white).
+		int badFaces = 0, faces = 0;
+		foreach (GuardRails.Piece p in GuardRails.Pieces)
+		{
+			double fx = p.Bx - p.Ax, fz = p.Bz - p.Az;
+			float len = (float)Math.Sqrt(fx * fx + fz * fz);
+			foreach (float toward in new[] { 1f, -1f })
+			{
+				GuardRailMesh.Build(p, len, (float)(p.By - p.Ay), toward, out GuardRailMesh.Part beam, out GuardRailMesh.Part posts);
+				badFaces += GuardRailMesh.Broken(beam) + GuardRailMesh.Broken(posts);
+				faces += (beam.T.Count + posts.T.Count) / 3;
+			}
+		}
 		bool grass = RoadMesh.KRailMid > 0.0 && RoadMesh.KRailMid + 1.0 < TrunkLanes.MedianHalf;
-		bool ok = GuardRails.Pieces.Count > 0 && paved == 0 && wet == 0 && floating == 0 && buried == 0 && poles == 0 && onDeck == 0 && inMouth == 0 && approached == bridges && grass;
+		bool ok = GuardRails.Pieces.Count > 0 && paved == 0 && wet == 0 && floating == 0 && buried == 0 && poles == 0 && onDeck == 0 && inMouth == 0 && approached == bridges && grass && badFaces == 0 && faces > 0;
 		Console.WriteLine("guardrails: " + GuardRails.Runs.Count + " runs, " + (GuardRails.Length() / 3.3).ToString("0") + " m real, " + GuardRails.Pieces.Count + " panels in " + ms.ToString("0") + " ms; posts on paving " + paved + ", in water " + wet
 			+ ", over the ground " + floating + ", buried " + buried + " (ground " + worstDown.ToString("0.0") + " to " + worstUp.ToString("0.0") + " from the foot), by a pole " + poles + "; runs on a deck " + onDeck + ", in a mouth " + inMouth
-			+ "; bridge approaches railed " + approached + " of " + bridges + "; K-rail on the median's grass " + (grass ? "yes" : "NO") + "  " + (ok ? "ok" : "FAIL"));
+			+ "; bridge approaches railed " + approached + " of " + bridges + "; K-rail on the median's grass " + (grass ? "yes" : "NO") + "; " + badFaces + " of " + faces + " mesh faces with a broken normal  " + (ok ? "ok" : "FAIL"));
 		return ok;
 	}
 

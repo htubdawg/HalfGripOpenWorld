@@ -148,18 +148,6 @@ namespace HalfGripOpenWorld
 			}
 		}
 
-		// ---- the W-beam's cross-section: heights over the ground and depths toward the road from the rail's face ----
-
-		/// <summary>The W-beam's profile from its top flange down: two peaks facing the traffic and a valley between (12 in deep, its top at 31 in, about 0.8 m).</summary>
-		private static readonly Vector2[] Profile =
-		{
-			new Vector2(2.63f, -0.10f), new Vector2(2.50f, 0.0f), new Vector2(2.12f, -0.27f), new Vector2(1.74f, 0.0f), new Vector2(1.60f, -0.10f),
-		};
-		/// <summary>The posts (W6x9, 6 in square): their middle's depth behind the face, half their size, how far into the ground they are drawn.</summary>
-		private const float PostDepth = -0.52f, PostHalf = 0.25f, PostBelow = 3f, PostTop = 2.55f;
-		/// <summary>How far a turned-down end flares away from the road at its tip.</summary>
-		private const float Flare = 1.5f;
-
 		/// <summary>Piece <paramref name="index"/>'s object: posts in its own mesh, the beam a child (dented on its own), a box collider, the breaking.</summary>
 		private GameObject Make(int index)
 		{
@@ -176,64 +164,21 @@ namespace HalfGripOpenWorld
 			go.transform.SetParent(transform, false);
 			go.transform.SetPositionAndRotation(Origin.Local(p.Ax, (float)(p.Ay + Network.Lift), p.Az), rot);
 
-			// How high the beam is at a fraction along (1 at full height; a turned-down end sinks to 0 at its tip) and how far it flares.
-			float Height(float f) => p.EndA ? Mathf.Clamp01(f * 1.25f) : p.EndB ? Mathf.Clamp01((1f - f) * 1.25f) : 1f;
-			float Out(float f) => p.EndA ? Flare * (1f - f) * (1f - f) : p.EndB ? Flare * f * f : 0f;
-
-			List<Vector3> v = new List<Vector3>();
-			List<int> tri = new List<int>();
-			int steps = p.EndA || p.EndB ? 6 : 1;
-			for (int k = 0; k <= steps; k++)
-			{
-				float f = k / (float)steps, h = Height(f), z = f * len, y0 = rise * f;
-				foreach (Vector2 q in Profile)
-				{
-					// A turned-down end's beam keeps its shape as it sinks: the whole profile lowered toward the ground.
-					v.Add(new Vector3(toward * (q.y - Out(f)), y0 + q.x - (1f - h) * Profile[0].x, z));
-				}
-			}
-			int per = Profile.Length;
-			for (int k = 0; k < steps; k++)
-			{
-				for (int j = 0; j + 1 < per; j++)
-				{
-					int a = k * per + j, b = a + 1, c = a + per, d = c + 1;
-					// Both faces, so it reads from the field too.
-					tri.AddRange(new[] { a, c, b, b, c, d, a, b, c, b, d, c });
-				}
-			}
-			Mesh beam = Built(v, tri, "OpenWorld Guard Rail Beam");
+			GuardRailMesh.Build(p, len, rise, toward, out GuardRailMesh.Part beamPart, out GuardRailMesh.Part postPart);
 			GameObject beamGo = new GameObject("Beam");
 			beamGo.transform.SetParent(go.transform, false);
-			beamGo.AddComponent<MeshFilter>().sharedMesh = beam;
+			beamGo.AddComponent<MeshFilter>().sharedMesh = Built(beamPart, "OpenWorld Guard Rail Beam");
 			beamGo.AddComponent<MeshRenderer>().sharedMaterial = steel;
-
-			v.Clear();
-			tri.Clear();
-			List<float> posts = new List<float> { 0f, 0.5f };
-			if (p.EndB)
+			if (postPart.V.Count > 0)
 			{
-				posts.Add(1f);
-			}
-			foreach (float f in posts)
-			{
-				float top = PostTop * Height(f) - (1f - Height(f)) * 0.3f;
-				if (top < 0.5f)
-				{
-					continue;
-				}
-				Box(v, tri, new Vector3(toward * (PostDepth - Out(f)), rise * f, Mathf.Clamp(f * len, PostHalf, len - PostHalf)), PostHalf, -PostBelow, top);
-			}
-			if (v.Count > 0)
-			{
-				go.AddComponent<MeshFilter>().sharedMesh = Built(v, tri, "OpenWorld Guard Rail Posts");
+				go.AddComponent<MeshFilter>().sharedMesh = Built(postPart, "OpenWorld Guard Rail Posts");
 				go.AddComponent<MeshRenderer>().sharedMaterial = steel;
 			}
 
 			// Solid from the face back a car's width of a step (so a fast car doesn't pass through it between physics steps), the
 			// beam's height (an end's lower).
 			BoxCollider box = go.AddComponent<BoxCollider>();
-			float tall = p.EndA || p.EndB ? 1.5f : Profile[0].x;
+			float tall = p.EndA || p.EndB ? 1.5f : GuardRailMesh.Profile[0].x;
 			box.center = new Vector3(toward * -1.25f, rise * 0.5f + tall * 0.5f, len * 0.5f);
 			box.size = new Vector3(2.6f, tall + Mathf.Abs(rise), len);
 			GuardRailPiece piece = go.AddComponent<GuardRailPiece>();
@@ -245,37 +190,16 @@ namespace HalfGripOpenWorld
 			return go;
 		}
 
-		private Mesh Built(List<Vector3> v, List<int> tri, string name)
+		/// <summary>A Unity mesh of <paramref name="part"/>, its normals as built (never Unity's RecalculateNormals: see <see cref="GuardRailMesh"/>).</summary>
+		private Mesh Built(GuardRailMesh.Part part, string name)
 		{
 			Mesh m = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave };
-			m.SetVertices(v);
-			m.SetTriangles(tri, 0);
-			m.RecalculateNormals();
+			m.SetVertices(part.V);
+			m.SetNormals(part.N);
+			m.SetTriangles(part.T, 0);
 			m.RecalculateBounds();
 			meshes.Add(m);
 			return m;
-		}
-
-		/// <summary>A square post about <paramref name="c"/> (its foot's middle), from <paramref name="y0"/> to <paramref name="y1"/> over it: four sides and a top.</summary>
-		private static void Box(List<Vector3> v, List<int> tri, Vector3 c, float half, float y0, float y1)
-		{
-			Vector3[] corner = { new Vector3(-half, 0f, -half), new Vector3(half, 0f, -half), new Vector3(half, 0f, half), new Vector3(-half, 0f, half) };
-			for (int k = 0; k < 4; k++)
-			{
-				Vector3 a = c + corner[k], b = c + corner[(k + 1) % 4];
-				int i = v.Count;
-				v.Add(a + Vector3.up * y0);
-				v.Add(b + Vector3.up * y0);
-				v.Add(a + Vector3.up * y1);
-				v.Add(b + Vector3.up * y1);
-				tri.AddRange(new[] { i, i + 2, i + 1, i + 1, i + 2, i + 3 });
-			}
-			int t = v.Count;
-			for (int k = 0; k < 4; k++)
-			{
-				v.Add(c + corner[k] + Vector3.up * y1);
-			}
-			tri.AddRange(new[] { t, t + 2, t + 1, t, t + 3, t + 2 });
 		}
 
 		/// <summary>Piece <paramref name="index"/> broken loose: kept off the list for the race, its object now debris.</summary>

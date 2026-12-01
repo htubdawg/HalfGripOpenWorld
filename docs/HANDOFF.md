@@ -19,7 +19,9 @@ Last written 2026-12-01.
   (6 m/s) adds (v - 20)² times the body's mass over the player car's, the beam dents back up to 0.6, at 1,600 it tears loose (one hit at
   18 m/s square on: 65 km/h straight in or 30° at 130 km/h; a 100 km/h 25° hit only dents it, four or five break it), the car keeping
   75% of its way; a quarter of the blow to the panels either side; debris gone after 60 s. Breaks are local, not sent to a room.
-  meshcheck `guardrails` checks it. To tune from the owner's play: `GuardRailPiece.Free`/`Breaks`, `GuardRails.WoodsNear` (how much rail),
+  First in-game look: the whole rail glowed white (the double-sided beam's back-to-back faces shared vertices, `RecalculateNormals` gave
+  zero normals, NaN through the bloom, as the median once did): `GuardRailMesh` now builds every face with its own vertices and normals.
+  meshcheck `guardrails` checks it (and every panel's faces). To tune from the owner's play: `GuardRailPiece.Free`/`Breaks`, `GuardRails.WoodsNear` (how much rail),
   whether the car snags on a panel's end or the collider (2.6 deep behind the face) feels right, the frame rate along railed stretches.
 - **The highway's crests and dips rounded** (2026-12-01, `small-polish-branch`, 0.34.1, in-game test item 80). The owner: numerous spots
   sharply drop or rise like a ramp; the grades themselves are fine, it is the lack of a transition. Measured: every height step on the
