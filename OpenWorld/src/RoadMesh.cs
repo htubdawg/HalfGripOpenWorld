@@ -280,7 +280,7 @@ namespace HalfGripOpenWorld
 			float lo, hi;
 			switch (hub.Kind)
 			{
-				case RoadKind.Trunk: lo = 12.5f / 80f; hi = 21.5f / 80f; break;
+				case RoadKind.Trunk: lo = (12.5f + TrunkLanes.Shift) / TrunkLanes.Width; hi = (21.5f + TrunkLanes.Shift) / TrunkLanes.Width; break;
 				case RoadKind.Primary: lo = 3.5f / 28f; hi = 12.5f / 28f; break;
 				case RoadKind.Secondary: lo = 2.5f / 24f; hi = 10.5f / 24f; break;
 				case RoadKind.Street: lo = 0.5f / 20f; hi = 8.5f / 20f; break;
@@ -552,7 +552,7 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>Columns of the trunk's texture the junction paint samples: the solid white edge line, the yellow line by the median.</summary>
-		private const float TrunkSolid = 3.5f / 80f, TrunkYellow = 26.5f / 80f;
+		private const float TrunkSolid = (3.5f + TrunkLanes.Shift) / TrunkLanes.Width, TrunkYellow = (26.5f + TrunkLanes.Shift) / TrunkLanes.Width;
 		/// <summary>The paint stands this far over the surface, so it is drawn over it.</summary>
 		private const float PaintLift = 0.03f;
 		/// <summary>How far out from the centre line the asphalt laid over the median reaches: over the yellow line by the median, to the inner lane.</summary>
@@ -644,16 +644,16 @@ namespace HalfGripOpenWorld
 			}
 		}
 
-		/// <summary>The trunk's white edge line, from the centre line (texture column 3's middle, 80 across).</summary>
-		private const double EdgeOff = 40.0 - 3.5;
+		/// <summary>The trunk's white edge line, from the centre line (its texture column's middle).</summary>
+		private const double EdgeOff = TrunkLanes.Half - TrunkLanes.Shift - 3.5;
 		/// <summary>The edge line is broken this far past the side road's paving each way (its flared mouth).</summary>
 		private const double EdgeGapFlare = 8.0;
 		/// <summary>A bay's white line is dotted for this far past its taper (the rest solid to the junction).</summary>
 		private const double EntryDotted = 60.0;
 		/// <summary>The dotted line's dashes and gaps along the road (MUTCD's dotted lane line, 3 ft on and 9 ft off, at the game's scale).</summary>
 		private const double DotOn = 3.0, DotOff = 9.0;
-		/// <summary>The plain asphalt columns of the trunk's texture (4 to 13, between the edge line and the lane line), one unit each.</summary>
-		private const double AsphaltCol0 = 4.0, AsphaltCols = 9.5;
+		/// <summary>The plain asphalt columns of the trunk's texture (between the edge line and the lane line), one unit each.</summary>
+		private const double AsphaltCol0 = 4.0 + TrunkLanes.Shift, AsphaltCols = 9.5;
 
 		/// <summary>The white line a unit wide at offset <paramref name="off"/>, from <paramref name="s0"/> to <paramref name="s1"/> along the road, clipped to fractions a to b of piece i.</summary>
 		private static void WhiteLine(Mesher m, Network.Road road, int i, double a, double b, double s0, double s1, double off)
@@ -699,8 +699,8 @@ namespace HalfGripOpenWorld
 				double a0 = loA + wa * k / n, a1 = loA + wa * (k + 1) / n, b0 = loB + wb * k / n, b1 = loB + wb * (k + 1) / n;
 				Vector3 la = PaintAt(m, road, i, ta, a1, lift), lb = PaintAt(m, road, i, tb, b1, lift);
 				Vector3 ra = PaintAt(m, road, i, ta, a0, lift), rb = PaintAt(m, road, i, tb, b0, lift);
-				float u0 = (float)(AsphaltCol0 / 80.0);
-				m.Quad(Paving(RoadKind.Trunk), la, lb, ra, rb, new Vector2(u0 + (float)((a1 - a0) / 80.0), va), new Vector2(u0 + (float)((b1 - b0) / 80.0), vb), new Vector2(u0, va), new Vector2(u0, vb));
+				float u0 = (float)(AsphaltCol0 / TrunkLanes.Width);
+				m.Quad(Paving(RoadKind.Trunk), la, lb, ra, rb, new Vector2(u0 + (float)((a1 - a0) / TrunkLanes.Width), va), new Vector2(u0 + (float)((b1 - b0) / TrunkLanes.Width), vb), new Vector2(u0, va), new Vector2(u0, vb));
 			}
 		}
 
@@ -903,7 +903,7 @@ namespace HalfGripOpenWorld
 		{
 			switch (kind)
 			{
-				case RoadKind.Trunk: return 80;
+				case RoadKind.Trunk: return TrunkLanes.Width;
 				case RoadKind.Primary: return 28;
 				case RoadKind.Secondary: return 24;
 				case RoadKind.Street: return 20;
@@ -1627,7 +1627,7 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>
-		/// One pixel per unit across (80) and along (40), as <see cref="TrunkLanes"/>' cross-section: a paved shoulder of 4, two lanes of
+		/// One pixel per unit across (<see cref="TrunkLanes.Width"/>) and along (40), as <see cref="TrunkLanes"/>' cross-section: a paved shoulder of <see cref="TrunkLanes.OuterShoulder"/> (room to park), two lanes of
 		/// 11 (white edge line, dashed lane line), a shoulder of 2 by the median with a yellow line, and a grass median 24 wide, flush
 		/// with the road (a player may drive across it). The junctions' openings and bays are painted over it (<see cref="TrunkPaint"/>),
 		/// sampling its columns: <see cref="TrunkSolid"/>, <see cref="TrunkYellow"/>.
@@ -1637,23 +1637,24 @@ namespace HalfGripOpenWorld
 			Color asphalt = new Color(0.27f, 0.27f, 0.29f);
 			Color white = new Color(0.86f, 0.86f, 0.82f);
 			Color yellow = new Color(0.85f, 0.70f, 0.20f);
-			Texture2D t = Blank(80, (int)TextureLength, asphalt, false);
-			// The median's grass (offsets within 12 of the centre: columns 28 to 51), tufts lighter and darker.
+			int o = TrunkLanes.Shift;
+			Texture2D t = Blank(TrunkLanes.Width, (int)TextureLength, asphalt, false);
+			// The median's grass (offsets within 12 of the centre), tufts lighter and darker.
 			Color grass = new Color(0.36f, 0.47f, 0.24f);
 			for (int y = 0; y < t.height; y++)
 			{
-				for (int x = 28; x < 52; x++)
+				for (int x = 28 + o; x < 52 + o; x++)
 				{
-					float g = ((int)(Noise.Mix((ulong)(y * 80 + x) * 2654435761UL + 11UL) >> 61) - 3.5f) * 0.025f;
+					float g = ((int)(Noise.Mix((ulong)(y * 80 + x - o) * 2654435761UL + 11UL) >> 61) - 3.5f) * 0.025f;
 					t.SetPixel(x, y, new Color(grass.r + g, grass.g + g * 1.3f, grass.b + g * 0.6f));
 				}
 			}
-			Line(t, 3, white, 40);
-			Line(t, 14, white, 15);
-			Line(t, 26, yellow, 40);
-			Line(t, 53, yellow, 40);
-			Line(t, 65, white, 15);
-			Line(t, 76, white, 40);
+			Line(t, 3 + o, white, 40);
+			Line(t, 14 + o, white, 15);
+			Line(t, 26 + o, yellow, 40);
+			Line(t, 53 + o, yellow, 40);
+			Line(t, 65 + o, white, 15);
+			Line(t, 76 + o, white, 40);
 			t.Apply();
 			return t;
 		}

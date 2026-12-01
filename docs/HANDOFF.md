@@ -8,6 +8,10 @@ Last written 2026-12-01.
 
 ## Where things stand
 
+- **The highway's outer shoulder widened** (0.35.1, item 81): `TrunkLanes.OuterShoulder` 10 (was 4), the trunk 92 across (`TrunkLanes.Half`,
+  `Width`, `Shift`: the texture's columns moved by `Shift`). Streets, tracks, paths and drives walked by `Network.Walk` stop short of
+  running alongside the trunk (one village street, Carrow's, ran on to its new edge and took its height in steps). Not run since:
+  trafficsim (the lanes are unchanged, the road geometry wider), preview.
 - **The highway's guard rail, and the K-rail moved** (2026-12-01, `small-polish-branch`, 0.35.0, in-game test item 81). The owner: breakable
   guard rails on the highway only, "try not to make them too fragile"; the K-rail was in the middle of the median, not along the road side
   (keep the K-rail). The K-rail now runs along both median edges on its stretches (`RoadMesh.KRailMid`, 10.7 off the centre; layout

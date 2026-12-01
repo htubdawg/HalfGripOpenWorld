@@ -128,7 +128,7 @@ namespace HalfGripOpenWorld
 			// Half widths: a lane is 11 units (a car is about 5.4 wide). Trunk: two carriageways of two lanes either side of a grass
 			// median 24 wide (left-turn bays cut into it at the junctions), a paved shoulder of 4 outside each (TrunkLanes). 66 across
 			// until 0.34.0; then a median of 10 and shoulders a lane wide for the junctions' deceleration and acceleration lanes.
-			new Class { Half = 40.0, Grade = 0.05, Window = 40, Keep = 6, Rounds = 4, Soft = 0.035, Steep = 8.0, Bank = 160.0 },
+			new Class { Half = TrunkLanes.Half, Grade = 0.05, Window = 40, Keep = 6, Rounds = 4, Soft = 0.035, Steep = 8.0, Bank = 160.0 },
 			new Class { Half = 14.0, Grade = 0.07, Window = 22, Keep = 4, Rounds = 3, Soft = 0.05, Steep = 5.0, Bank = 120.0 },
 			new Class { Half = 12.0, Grade = 0.09, Window = 14, Keep = 3, Rounds = 3, Soft = 0.07, Steep = 3.0, Bank = 90.0 },
 			new Class { Half = 10.0, Grade = 0.11, Window = 3, Keep = 1, Rounds = 2, Soft = 0.09, Steep = 2.0, Bank = 30.0 },
@@ -5424,6 +5424,12 @@ namespace HalfGripOpenWorld
 						endRoad = segments.Hit;
 						break;
 					}
+				}
+				// A street, track, path or drive (none joins the trunk) stops short of running alongside it on its paving or verge, with room for a bank between (the trunk takes no streets, and its outer
+				// shoulder is wide: a village street once ran on to its edge and took its height in steps).
+				if ((kind == RoadKind.Street || Unpaved(kind)) && segments.Snap(nx, nz, TrunkLanes.Half + Classes[(int)kind].Half + Verge * 2.0 + 12.0, -1, out double _, out double _, out double _, RoadKind.Trunk))
+				{
+					break;
 				}
 				// Near a road (not the one it left, at first): join it.
 				if (!first && segments.Snap(nx, nz, 40.0, steered ? from : -1, out double sx, out double sz, out double sy, stops))

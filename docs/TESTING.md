@@ -263,6 +263,8 @@ owner has reported on it.
 
 81. The highway's guard rail and the K-rail moved (`small-polish-branch`, 0.35.0, not released; the ground and roads are the same, only
    the rail is new).
+   - 0.35.1: the highway's outer shoulder is now about 3 m wide (was 1.2 m): park on it clear of the outer lane. The world changed (the
+     trunk is wider; a village street and footpath by it near x -12,100 stop short of it), so everyone in a room needs this build.
    - The rail should be dull galvanized grey, never glowing white (the first build's did).
    - The K-rail now stands along both edges of the median (one each side, facing its traffic) on its stretches, not down the middle.
    - Galvanized W-beam guard rail on posts along the highway's outer edges by the woods, over the higher banks and in front of the Signal

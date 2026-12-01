@@ -397,6 +397,10 @@ internal static class Program
 				if (g > (r.Gaps.Count > 0 ? Network.Leeway(r, i) : Grade[(int)r.Kind]) + 0.01)
 				{
 					bad++;
+					if (bad <= 10)
+					{
+						Console.WriteLine("  grades: " + r.Kind + " '" + r.Name + "' piece " + i + " of " + r.Count + " at (" + r.X[i].ToString("0") + ", " + r.Z[i].ToString("0") + "): " + (g * 100.0).ToString("0.0") + "%, " + Network.Nearest(r.X[i], r.Z[i], 200.0, RoadKind.Trunk, RoadKind.Trunk).ToString("0") + " from the trunk; Y " + string.Join(" ", Enumerable.Range(Math.Max(0, i - 3), Math.Min(r.Count, i + 4) - Math.Max(0, i - 3)).Select(q => r.Y[q].ToString("0.0"))));
+					}
 				}
 			}
 		}
@@ -838,7 +842,7 @@ internal static class Program
 		}
 		// The bay between the centre line and the inner lane, on its own side; the lanes clear of the median and inside the road.
 		bool section = TrunkLanes.BayOut > 0.0 && TrunkLanes.BayIn <= TrunkLanes.MedianHalf + TrunkLanes.InnerShoulder && TrunkLanes.InnerMid - TrunkLanes.LaneWidth * 0.5 >= TrunkLanes.MedianHalf + TrunkLanes.InnerShoulder
-			&& TrunkLanes.EdgeLine <= 40.0 && Math.Abs(Traffic.LaneOffset(Network.Roads.First(r => r.Kind == RoadKind.Trunk)) - TrunkLanes.OuterMid) < 1e-9;
+			&& TrunkLanes.EdgeLine <= TrunkLanes.Half && Math.Abs(Traffic.LaneOffset(Network.Roads.First(r => r.Kind == RoadKind.Trunk)) - TrunkLanes.OuterMid) < 1e-9;
 		double share = trunkLength > 0.0 ? railed / trunkLength : 1.0;
 		bool ok = notBay == 0 && through == 0 && loose == 0 && shortBays == 0 && railNear == 0 && railOnBay == 0 && section && TrunkLanes.Rails.Count > 0 && share < 0.3 && TrunkLanes.Zones.Count > 0;
 		Console.WriteLine("median: " + TrunkLanes.Junctions.Count + " junctions on the trunk, " + TrunkLanes.Zones.Count + " left-turn bays (" + notBay + " not bays, " + through + " through a junction, " + loose + " leading nowhere, " + shortBays + " too short); "
