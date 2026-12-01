@@ -350,6 +350,7 @@ internal static partial class Program
 			return;
 		}
 		BlockDay(seed);
+		DeerDay(seed);
 		ContactDay(seed);
 		PhysicsDay(seed, 10.0);
 	}

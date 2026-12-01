@@ -120,6 +120,40 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>
+		/// A physics car's way ahead moved by the swerve round any deer in the road (<see cref="Dodge"/>), point by point along its own heading,
+		/// so pure pursuit steers it round the deer and back. The micro reads its middle back onto its line (3 off is well inside astray's 14).
+		/// </summary>
+		private static void DodgeWay(double[] wx, double[] wz, int n)
+		{
+			if (Deer.RoadDeer.Count == 0 || n < 2)
+			{
+				return;
+			}
+			if (dodgeX.Length < n)
+			{
+				dodgeX = new double[n];
+				dodgeZ = new double[n];
+			}
+			// Each point's heading from the way as it was.
+			Array.Copy(wx, dodgeX, n);
+			Array.Copy(wz, dodgeZ, n);
+			for (int k = 0; k < n; k++)
+			{
+				int a = Math.Max(0, k - 1), b = Math.Min(n - 1, k + 1);
+				double hx = dodgeX[b] - dodgeX[a], hz = dodgeZ[b] - dodgeZ[a], len = Math.Sqrt(hx * hx + hz * hz);
+				if (len < 1e-6)
+				{
+					continue;
+				}
+				Dodge(dodgeX[k], dodgeZ[k], hx / len, hz / len, out double ox, out double oz, out double _);
+				wx[k] = dodgeX[k] + ox;
+				wz[k] = dodgeZ[k] + oz;
+			}
+		}
+
+		private static double[] dodgeX = new double[0], dodgeZ = new double[0];
+
+		/// <summary>
 		/// Every physics car's body read into its micro agent, before the simulation steps (the reading stands for the time the other cars are
 		/// drawn at); every loose car near the player given to the micro's drivers as a body in the road, as the player's car is (they queue
 		/// behind a wreck in their lane rather than drive through it).
@@ -158,6 +192,9 @@ namespace HalfGripOpenWorld
 					live.OtherBodies.Add(new Micro.Body { X = r.X, Z = r.Z, Hx = r.Hx, Hz = r.Hz, Vx = r.Vx, Vz = r.Vz, HalfLong = Traffic.CarLength * 0.5, HalfWide = TrafficParking.CarWide * 0.5 });
 				}
 			}
+			// The deer on the roads near this player (and about to step onto them): the drivers stop for them as for a car standing in
+			// the road. Through this machine's inputs, so every machine's micro sees the same (Deer.RoadBodies).
+			Deer.Active?.RoadBodies(live.OtherBodies);
 			foreach (KeyValuePair<int, TrafficBody> kv in bodies)
 			{
 				if (kv.Value != null)
@@ -241,6 +278,7 @@ namespace HalfGripOpenWorld
 					b.Drive();
 				}
 				int n = live.Mi.WayAhead(c, 4.0, b.WayX, b.WayZ, out bool jump);
+				DodgeWay(b.WayX, b.WayZ, n);
 				bool away = b.Contact ? dx * dx + dz * dz > LooseLeave * LooseLeave || MostLoose == 0 : dx * dx + dz * dz > (double)PhysicsFar * PhysicsFar;
 				if (!show || jump || away)
 				{

@@ -82,6 +82,8 @@ when one is done, delete it here.
   legs and cross only at their crossing place.
 - Deer cross the highway too (the owner, 2026-12-01: "we should absolutely have deer on the highway"), bounding over the guard rail
   and K-rail where they are in the way; dead deer stop against a rail.
+- The traffic interacts with deer near players (the owner, 2026-12-01): it brakes and stops for them, swerves round them, and may
+  hit one now and then ("it's cool if the traffic hits deer sometimes"); deer on the road bolt from a car coming at them.
 - A hit damages the car; deer can be shot. Ask if the damage feels like too much.
 - `tools/deer/deer.json` is frozen: the owner's painted coat (`OpenWorld/textures/deer.png`) is on its UVs. Don't reshape it.
 - One set of antlers for every buck (a classic eight-pointer, not procedural). A fawn is the doe shrunk, and rare (no model of its

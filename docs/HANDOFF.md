@@ -4,10 +4,27 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (deer on the highway).
+Last written 2026-12-01 (the traffic and the deer).
 
 ## Where things stand
 
+- **The traffic and the deer** (2026-12-01, `small-polish-branch`, 0.36.4, in-game test item 85). The owner: "the traffic has to
+  interact with deer when players are nearby"; "it's cool if the traffic hits deer sometimes"; "can have the traffic swerve too".
+  - Drivers stop for deer: `Deer.RoadBodies` (called from `TrafficPhysics.ReadBodies`) gives every live deer within 1,100 of this
+    player that is on its road at its crossing, now or at 0.8 to 4 s ahead (`Micro.DeerAhead`), to `TrafficLive.OtherBodies` as
+    `Micro.DeerBody` (half 3.3 long, 2.5 wide; the future ones standing). They go to the host in this machine's inputs, so the lockstep
+    holds whatever deer reactions a machine has heard of. With 2.4 s ahead cars at highway speed couldn't stop (trafficsim hit); 4 s is
+    enough on the trunk.
+  - Deer bolt from traffic: `Deer.TrafficReact`, a deer at its crossing with a moving car (`TrafficCars.MovingNear`: drawn poses, a
+    physics car's body) under 2.2 s from it and within 9 of its way, or within 18: a flee claimed as for the player's car.
+  - Traffic hits deer: `Deer.TrafficHits`, an everyday car's box at its pose and a frame back against the drawn deer's shapes; killed
+    and thrown (claimed of the host), a physics car driven here slowed by an impulse. No damage to the traffic car.
+  - Swerve: `TrafficCars.Dodge` (drawing only): a moving car within 35 short of a deer on the road (and 12 past), the deer within 7 of
+    its way, moved up to 3 sideways behind the deer and turned with the curve; drawn cars' poses (`Place`, and `MovingNear` so a swerve
+    can miss), physics cars' way ahead (`TrafficPhysics.DodgeWay`, pure pursuit steers round). The simulation's cars stay on their lines.
+  - trafficsim `DeerDay` (in the game part, `TRAFFICSIM_DEER=only`): a deer trotting over the trunk's longest stretch 8 times beside the
+    player: seeds 1 to 3, 4 to 6 cars slowed to half speed or less, no car in the deer. Fails on a car in it not braking. The swerve and
+    the hits are only in game. Not seen in game.
 - **Deer on the highway** (2026-12-01, `small-polish-branch`, 0.36.3, in-game test item 84). The owner asked whether deer can jump the
   new guard rails and K-rails; they never came near (sites were lanes and secondary roads only, every leg kept off every other road),
   and the owner: "we should absolutely have deer on the highway". Now:

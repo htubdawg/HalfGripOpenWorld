@@ -307,3 +307,14 @@ owner has reported on it.
    - Startle a group by the highway: some flee over it in front of the car, as on the lanes.
    - Hit one on the highway: the body flies and slides, and stops against a guard rail or K-rail rather than through it.
    - (Groups on secondary roads now cross them too: they never could before, their crossing's verge was kept off the road.)
+
+85. The traffic and the deer (`small-polish-branch`, 0.36.4, not released; the traffic's simulation is the same, the deer near each
+   player go to it as bodies in the road through the room's inputs).
+   - By a deer crossing on the highway or a lane, with traffic: cars slow and stop for deer stepping into the road (they see a deer up
+     to about 4 s before it is in their lane), queue behind them and go on once they are over.
+   - A car passing a deer in or at the edge of its way swerves round it (about a metre over, behind the deer) and back into line.
+   - Now and then a car hits a deer that steps out too close: the deer is thrown and lies dead, the rest of the group bolts. The
+     overlay's deer line counts them (`by the traffic here`).
+   - Deer standing in the road bolt (over the road or back) when a traffic car comes at them; at night some freeze in the lights and
+     the cars stop for them.
+   - In a room: every player sees the same cars stop at the same places.
