@@ -35,6 +35,9 @@ namespace HalfGripOpenWorld
 		private static float TruckBase => TruckModel.TractorWheels[1] * TruckMesh.Scale;
 
 		private readonly Dictionary<int, Rig> rigs = new Dictionary<int, Rig>();
+		/// <summary>The trucks drawn this frame (for the overlay), whether the first has been logged, whether drawing them failed.</summary>
+		private int trucksDrawn;
+		private bool truckLogged, trucksFailed;
 		private readonly Stack<Rig> rigSpare = new Stack<Rig>();
 		private readonly List<int> rigsGone = new List<int>();
 		private Shader truckShader;
@@ -63,6 +66,7 @@ namespace HalfGripOpenWorld
 				{
 					r.Go.SetActive(false);
 				}
+				trucksDrawn++;
 				bool beam = lights && lit < MostLit && body != null && body.Alive && body.Headlight != null;
 				lit += beam ? 1 : 0;
 				if (body != null && body.Headlight != null && body.Headlight.enabled != beam)
@@ -133,6 +137,12 @@ namespace HalfGripOpenWorld
 			{
 				r.Go.SetActive(true);
 			}
+			trucksDrawn++;
+			if (!truckLogged)
+			{
+				truckLogged = true;
+				Mod.Log.LogInfo("Traffic: the first truck drawn (car " + c + ") at " + x.ToString("0") + ", " + z.ToString("0"));
+			}
 			bool on = lights && r.Light != null && lit < MostLit;
 			lit += on ? 1 : 0;
 			if (r.Light != null && r.Light.enabled != on)
@@ -198,8 +208,10 @@ namespace HalfGripOpenWorld
 			go.SetActive(false);
 			go.transform.SetParent(transform, false);
 			float s = TruckMesh.Scale;
-			Transform tractor = Part(go.transform, "Tractor", TruckMesh.Tractor);
-			Transform trailer = Part(go.transform, "Trailer", TruckMesh.Trailer);
+			Transform tractor = Holder(go.transform, "Tractor");
+			Transform trailer = Holder(go.transform, "Trailer");
+			Part(tractor, "Body", TruckMesh.Tractor);
+			Part(trailer, "Body", TruckMesh.Trailer);
 			Box(tractor.gameObject, new Vector3(0f, 2.15f, (TruckModel.TractorEnds[0] + TruckModel.TractorEnds[1]) / 2f) * s,
 				new Vector3(2f * TruckModel.HalfWidth, 3.5f, TruckModel.TractorEnds[1] - TruckModel.TractorEnds[0]) * s);
 			Box(trailer.gameObject, new Vector3(0f, 2.55f, (TruckModel.TrailerEnds[0] + TruckModel.TrailerEnds[1]) / 2f) * s,
@@ -227,7 +239,7 @@ namespace HalfGripOpenWorld
 			{
 				return null;
 			}
-			GameObject lamp = new GameObject("Headlight") { layer = layer };
+			GameObject lamp = new GameObject("Headlight");
 			lamp.transform.SetParent(tractor, false);
 			lamp.transform.localPosition = new Vector3(0f, 1.0f, TruckModel.TractorEnds[1] + 0.1f) * TruckMesh.Scale;
 			lamp.transform.localRotation = Quaternion.Euler(8f, 0f, 0f);
@@ -243,9 +255,21 @@ namespace HalfGripOpenWorld
 			return light;
 		}
 
-		private Transform Part(Transform parent, string name, Mesh mesh)
+		/// <summary>An object on the Enemy layer for a part's box (the game's cars keep only their colliders there).</summary>
+		private Transform Holder(Transform parent, string name)
 		{
 			GameObject go = new GameObject(name) { layer = layer };
+			go.transform.SetParent(parent, false);
+			return go.transform;
+		}
+
+		/// <summary>
+		/// A mesh on the Default layer, as the enemy car's meshes are: the cameras don't draw the Enemy layer (on it, the first build's trucks
+		/// drove the highway unseen, their boxes invisible walls).
+		/// </summary>
+		private Transform Part(Transform parent, string name, Mesh mesh)
+		{
+			GameObject go = new GameObject(name) { layer = 0 };
 			go.transform.SetParent(parent, false);
 			go.AddComponent<MeshFilter>().sharedMesh = mesh;
 			go.AddComponent<MeshRenderer>().sharedMaterial = truckMaterial;

@@ -338,6 +338,8 @@ owner has reported on it.
 
 
 88. Tractor trailers on the highway (`small-polish-branch`, 0.37.0, not released; everyone in a room needs 0.37.0: the traffic's plans change).
+   - Seen at all (the first build drew them on a layer the cameras skip): the overlay's traffic line `drawn N moving (M trucks)`, and
+     `Traffic: the first truck drawn` in the log.
    - On the highway: WARP trucks among the through traffic (18 to 28 of the 100 a race), mostly in the right lane, the van following the
      cab, cutting a little inside the bends; the wheels turning, the front ones steered into a bend; headlights at night.
    - Cars behind a truck keep their distance from its tail (not its cab); at the lights a queue behind a truck starts back a truck length;

@@ -24,6 +24,12 @@ Last written 2026-12-01 (tractor trailers on the highway: simulation, drawing, p
     trunk's straight-on connectors swept at a truck's width (`HalfWidthOf`; a truck in the inner lane at node 10 met a car on the tight
     right turn from the outer lane, which had no area for car widths). trafficsim's overlap check takes a truck's whole length (boxes
     along `Trail`).
+  - **Fixed after the owner's first drive: no trucks to be seen.** Every truck mesh was on the Enemy layer, which the cameras don't
+    draw (the drawn rigs were invisible walls). The car traffic had solved this already: its copies keep the meshes on Default and
+    only the collider root on Enemy (the owner: "we already solved this exact same problem with our car traffic"). Now the same (`Holder`
+    for the boxes, `Part` meshes on Default). **Before building anything drawn, copy how the car traffic does it.** Also: a fault drawing
+    trucks is logged and leaves the rest of the traffic running; the overlay's traffic line counts the trucks drawn; the log notes the
+    first truck drawn.
   - **Drawn.** `TrafficTrucks` (part of `TrafficCars`): trucks never get the enemy car's copy (they are not in `drawn`, so no physics car
     or contact car code ever takes one); a rig of `TruckMesh`'s tractor, trailer and 18 wheels hangs off the sim's pose point by
     `TruckRig` (the tractrix: drive tandem trailing the pose point, trailer tandem trailing the kingpin), stood on the ground, front

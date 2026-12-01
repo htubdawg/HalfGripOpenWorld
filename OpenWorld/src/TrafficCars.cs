@@ -927,15 +927,27 @@ namespace HalfGripOpenWorld
 			{
 				v.Seen = false;
 			}
-			drawnMoving = drawnParked = lit = 0;
+			drawnMoving = drawnParked = lit = trucksDrawn = 0;
 			float dt = Time.deltaTime;
 			bool lights = Sky.LightsOn;
 			foreach (int c in chosen)
 			{
 				if (live.Truck(c))
 				{
-					// A tractor trailer: its own rig (TrafficTrucks), never the enemy car's copy.
-					DrawTruck(c, now, cx, cz, lights, ref lit);
+					// A tractor trailer: its own rig (TrafficTrucks), never the enemy car's copy. A fault there is logged and the trucks
+					// left undrawn, the rest of the traffic going on.
+					if (!trucksFailed)
+					{
+						try
+						{
+							DrawTruck(c, now, cx, cz, lights, ref lit);
+						}
+						catch (Exception e)
+						{
+							trucksFailed = true;
+							Mod.Log.LogWarning("Traffic: the trucks could not be drawn (no trucks this race): " + e);
+						}
+					}
 					continue;
 				}
 				if (!drawn.TryGetValue(c, out View v))
@@ -1011,7 +1023,7 @@ namespace HalfGripOpenWorld
 			{
 				Schedules p = live.Today;
 				Status = "traffic: " + TrafficLive.Clock(live.M.Now) + " on a " + (p.Weekend ? "weekend day" : "weekday") + (live.DayIndex > 0 ? " (day " + (live.DayIndex + 1) + ")" : "") + ", " + live.DrivingNow + " driving (" + live.MicroNow + " near), "
-					+ live.ParkedNow + " parked; drawn " + drawnMoving + " moving, " + drawnParked + " parked, " + lit + " lit; simulation " + live.StepMs.ToString("0.00")
+					+ live.ParkedNow + " parked; drawn " + drawnMoving + " moving (" + trucksDrawn + " trucks), " + drawnParked + " parked, " + lit + " lit; simulation " + live.StepMs.ToString("0.00")
 					+ " ms a second, choosing " + chooseMs.ToString("0.0") + " ms, drawing " + drawMs.ToString("0.00") + " ms a frame" + PhysicsStatus() + (followText != null ? "\n" + followText : "");
 			}
 			else
