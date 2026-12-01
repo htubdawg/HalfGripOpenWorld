@@ -2279,7 +2279,7 @@ namespace HalfGripOpenWorld
 
 	/// <summary>
 	/// Every hit on an enemy car reaches it through <see cref="EnemyController.TakeDamage(float, bool)"/> (the guns, rockets, rams, spikes,
-	/// blasts, the player's crashes). A traffic car takes it as its own (<see cref="TrafficBody.Damage"/>): it wrecks without counting as a
+	/// blasts, the player's crashes). A traffic car, or a truck's cab (<see cref="TruckDamage"/>), takes it as its own (<see cref="TrafficBody.Damage"/>): it wrecks without counting as a
 	/// kill (no <c>EnemyKilled</c> signal, so no heal, ammo, kill stats or feats; no lifesteal, combo or "WRECKED").
 	/// </summary>
 	[HarmonyPatch(typeof(EnemyController), nameof(EnemyController.TakeDamage), new[] { typeof(float), typeof(bool) })]
@@ -2287,12 +2287,22 @@ namespace HalfGripOpenWorld
 	{
 		private static bool Prefix(EnemyController __instance, float amount)
 		{
-			if (__instance == null || !__instance.TryGetComponent(out TrafficBody body))
+			if (__instance == null)
 			{
 				return true;
 			}
-			body.Damage(amount);
-			return false;
+			if (__instance.TryGetComponent(out TrafficBody body))
+			{
+				body.Damage(amount);
+				return false;
+			}
+			if (__instance.TryGetComponent(out TruckPart part))
+			{
+				// A truck's cab (TruckDamage: the component is there so the weapons find it).
+				part.Truck?.Damage(amount);
+				return false;
+			}
+			return true;
 		}
 	}
 }

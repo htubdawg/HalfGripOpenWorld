@@ -65,6 +65,7 @@ namespace HalfGripOpenWorld
 		private void WireBodies(TrafficRoom r)
 		{
 			r.BodyCame = BodyCame;
+			r.TyreCame = TyreCame;
 			r.Damaged = (car, amount) =>
 			{
 				TrafficBody b = OwnBody(car);

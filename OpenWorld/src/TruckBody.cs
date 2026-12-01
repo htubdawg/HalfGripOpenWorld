@@ -113,6 +113,29 @@ namespace HalfGripOpenWorld
 		private float steer, spin;
 		private bool smoking;
 
+		/// <summary>The enemy car's component on the cab, so the game's weapons find it (<see cref="TruckDamage"/>): not alive once wrecked.</summary>
+		internal EnemyController Enemy;
+		/// <summary>The enemy car's effects (its tyre burst's puff and sound).</summary>
+		internal EnemyCarEffectController TyreFx;
+
+		/// <summary>Every truck's bodies in the scene, physics or stand-in (the guns test their tyres).</summary>
+		internal static readonly System.Collections.Generic.List<TruckBody> Live = new System.Collections.Generic.List<TruckBody>();
+
+		/// <summary>A burst tyre comes back after this (seconds), as the enemy car's does.</summary>
+		internal const float TyreDead = 6f;
+		/// <summary>Each drawn wheel's time left burst (seconds): the tractor's, then the trailer's.</summary>
+		private float[] tractorDead, trailerDead;
+
+		private void OnEnable()
+		{
+			Live.Add(this);
+		}
+
+		private void OnDisable()
+		{
+			Live.Remove(this);
+		}
+
 		/// <summary>Smoking (hurt): sent in its states, so its stand-ins smoke too.</summary>
 		internal bool Smoking => smoking;
 
@@ -468,6 +491,7 @@ namespace HalfGripOpenWorld
 			}
 			float dt = Time.fixedDeltaTime;
 			Age += dt;
+			Tyres(dt);
 			if (Remote)
 			{
 				StandIn(dt);
@@ -545,7 +569,9 @@ namespace HalfGripOpenWorld
 					d = Mathf.Max(-Travel, hit.distance - Travel - r);
 					float closing = (ws[i].Last - d) / dt;
 					ws[i].Last = d;
-					float normal = Mathf.Max(0f, k * (Sag - d) + c * closing);
+					// A pair of duals with one burst holds half; a single burst tyre, nothing.
+					float held = Held(rb == Tractor ? tractorDead : trailerDead, w.Drawn);
+					float normal = held * Mathf.Max(0f, k * (Sag - d) + c * closing);
 					rb.AddForceAtPosition(up * normal, hit.point, ForceMode.Force);
 					// The tyre's ways at the ground.
 					Vector3 fwd = t.forward;
@@ -718,6 +744,152 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		/// <summary>
+		/// Wheel <paramref name="wheel"/>'s number (the tractor's drawn wheels from 0, the trailer's from <see cref="TrailerTyres"/>): whether a
+		/// shot along <paramref name="shot"/> passes through it nearer than <paramref name="reach"/>, and how far along. Each tyre an ellipsoid
+		/// its radius round and half its width across, as the enemy car's are tested; a burst one isn't there.
+		/// </summary>
+		internal bool TyreAlong(Ray shot, float reach, out int wheel, out float distance)
+		{
+			wheel = -1;
+			distance = reach;
+			if (!Alive || Tractor == null || Trailer == null || TractorWheels == null || TrailerWheels == null)
+			{
+				return false;
+			}
+			Along(shot, Tractor.transform, TractorWheels, tractorDead, 0, ref wheel, ref distance);
+			Along(shot, Trailer.transform, TrailerWheels, trailerDead, TrailerTyres, ref wheel, ref distance);
+			return wheel >= 0;
+		}
+
+		/// <summary>The trailer's wheels are numbered from this.</summary>
+		internal const int TrailerTyres = 100;
+
+		private static void Along(Ray shot, Transform body, Transform[] wheels, float[] dead, int first, ref int wheel, ref float distance)
+		{
+			float r = TruckModel.TyreRadius * TruckMesh.Scale, w = TruckModel.TyreWidth * 0.5f * TruckMesh.Scale;
+			Quaternion inv = Quaternion.Inverse(body.rotation);
+			Vector3 scale = new Vector3(1f / w, 1f / r, 1f / r);
+			Vector3 dir = Vector3.Scale(inv * shot.direction, scale);
+			for (int i = 0; i < wheels.Length; i++)
+			{
+				if (wheels[i] == null || (dead != null && dead[i] > 0f))
+				{
+					continue;
+				}
+				Vector3 o = Vector3.Scale(inv * (shot.origin - wheels[i].position), scale);
+				// The ray against the unit sphere in the tyre's scaled frame (its parameter stays the world distance: dir is the world unit
+				// direction scaled alike).
+				float a = dir.sqrMagnitude, bq = Vector3.Dot(o, dir), disc = bq * bq - a * (o.sqrMagnitude - 1f);
+				if (a <= 0f || disc < 0f)
+				{
+					continue;
+				}
+				float sq = Mathf.Sqrt(disc);
+				float t = (-bq - sq) / a;
+				if (t < 0f)
+				{
+					t = (-bq + sq) / a;
+				}
+				if (t >= 0f && t < distance)
+				{
+					distance = t;
+					wheel = first + i;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Tyre <paramref name="wheel"/> shot out at <paramref name="at"/>: burst here (the puff and the bang, the wheel gone, its contact losing
+		/// its hold for <see cref="TyreDead"/> s) and, if this machine shot it (<paramref name="tell"/>), told to the room, so every machine
+		/// bursts it on its body or stand-in (the one with the bodies feels it).
+		/// </summary>
+		internal void ShootTyre(int wheel, Vector3 at, bool tell)
+		{
+			if (!Burst(wheel))
+			{
+				return;
+			}
+			if (TyreFx != null)
+			{
+				TyreFx.PlayTireHit(at);
+			}
+			if (tell)
+			{
+				Owner?.TyreShot(Car, wheel);
+			}
+		}
+
+		/// <summary>Tyre <paramref name="wheel"/> burst (hidden, its time set); false if there is no such wheel or it is burst already.</summary>
+		internal bool Burst(int wheel)
+		{
+			bool trailer = wheel >= TrailerTyres;
+			int i = trailer ? wheel - TrailerTyres : wheel;
+			Transform[] wheels = trailer ? TrailerWheels : TractorWheels;
+			if (wheels == null || i < 0 || i >= wheels.Length || wheels[i] == null)
+			{
+				return false;
+			}
+			float[] dead = trailer ? (trailerDead ??= new float[wheels.Length]) : (tractorDead ??= new float[wheels.Length]);
+			if (dead[i] > 0f)
+			{
+				return false;
+			}
+			dead[i] = TyreDead;
+			Renderer rd = wheels[i].GetComponent<Renderer>();
+			if (rd != null)
+			{
+				rd.enabled = false;
+			}
+			return true;
+		}
+
+		/// <summary>The burst tyres' time run down, each shown again when it comes back.</summary>
+		private void Tyres(float dt)
+		{
+			Back(tractorDead, TractorWheels, dt);
+			Back(trailerDead, TrailerWheels, dt);
+		}
+
+		private static void Back(float[] dead, Transform[] wheels, float dt)
+		{
+			if (dead == null)
+			{
+				return;
+			}
+			for (int i = 0; i < dead.Length; i++)
+			{
+				if (dead[i] <= 0f)
+				{
+					continue;
+				}
+				dead[i] -= dt;
+				if (dead[i] <= 0f && wheels[i] != null)
+				{
+					Renderer rd = wheels[i].GetComponent<Renderer>();
+					if (rd != null)
+					{
+						rd.enabled = true;
+					}
+				}
+			}
+		}
+
+		/// <summary>The share of a contact's drawn wheels not burst.</summary>
+		private static float Held(float[] dead, int[] drawn)
+		{
+			if (dead == null)
+			{
+				return 1f;
+			}
+			int up = 0;
+			foreach (int j in drawn)
+			{
+				up += dead[j] > 0f ? 0 : 1;
+			}
+			return up / (float)drawn.Length;
+		}
+
 		/// <summary>The cab's health: <see cref="CabHealths"/> times the enemy car's <paramref name="carHealth"/>.</summary>
 		internal void SetHealth(float carHealth)
 		{
@@ -806,6 +978,10 @@ namespace HalfGripOpenWorld
 		private void Wreck()
 		{
 			Alive = false;
+			if (Enemy != null)
+			{
+				Enemy.alive = false;
+			}
 			if (Fire != null)
 			{
 				ParticleSystem.EmissionModule e = Fire.emission;

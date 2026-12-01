@@ -103,7 +103,8 @@ when one is done, delete it here.
   at the kingpin by a joint, realistic masses ("make it whatever is realistic ... if you drive into a truck at 100mph, its going to
   absolutely destroy it"), jackknife, rollover and the trailer tearing loose all allowed ("that is something trucks can do"). In a room
   as the cars: physics on the nearest player's machine, stand-ins elsewhere (0.37.1). Damage (the owner): the trailer takes none, the cab
-  twice a car's health, every weapon of the player's as on a car, the engine smoking from damage (0.37.2).
+  twice a car's health, every weapon as on a car (the cab carries the enemy car's component, so the one damage path takes it), the engine smoking from
+  damage, shootable tyres (0.37.2).
 
 **Traffic**
 - Turn lanes on the towns' roads (agreed 2026-11-24, not started).

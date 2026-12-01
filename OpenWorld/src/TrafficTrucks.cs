@@ -874,6 +874,26 @@ namespace HalfGripOpenWorld
 			Mod.Info("Traffic: truck " + c + " driven here with no bodies to spare: let go to the micro");
 		}
 
+		/// <summary>A truck's tyre shot out here: told to the room, every machine bursting it on its own body or stand-in of that truck.</summary>
+		internal void TyreShot(int car, int wheel)
+		{
+			if (room != null && car >= 0 && EventLink.InRoom)
+			{
+				room.Tyre(car, wheel);
+			}
+		}
+
+		/// <summary>A truck's tyre shot out on another machine: burst on this machine's body or stand-in of it, if any.</summary>
+		private void TyreCame(int car, int wheel)
+		{
+			TruckBody b = OwnTruck(car);
+			if (b == null)
+			{
+				remoteTrucks.TryGetValue(car, out b);
+			}
+			b?.Burst(wheel);
+		}
+
 		/// <summary>Every truck stand-in and remote wreck gone (the traffic let go, a state loaded, the race over).</summary>
 		private void ClearTruckStandIns()
 		{
@@ -928,6 +948,11 @@ namespace HalfGripOpenWorld
 				TruckPart cab = tgo.AddComponent<TruckPart>();
 				cab.Truck = b;
 				cab.Tractor = true;
+				// The enemy car's component on the cab (after its TruckPart: its setup is skipped for a truck, TruckDamage), off, so the game's
+				// weapons find the cab and their hits come to the truck.
+				b.Enemy = tgo.AddComponent<EnemyController>();
+				b.Enemy.enabled = false;
+				b.Enemy.alive = true;
 				rgo.AddComponent<TruckPart>().Truck = b;
 				int n = TruckModel.TractorWheels.Length / 3, m = TruckModel.TrailerWheels.Length / 3;
 				b.TractorWheels = new Transform[n];
@@ -987,6 +1012,7 @@ namespace HalfGripOpenWorld
 				}
 				b.Fire = Copy(fx.fireEffect, b.Tractor.transform, at);
 				b.SmallBang = fx.smallExplosionEffect;
+				b.TyreFx = fx;
 				b.BigBang = fx.bigExplosionEffect;
 			}
 			b.DestroySound = ec.destroySound;

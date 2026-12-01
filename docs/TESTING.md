@@ -371,7 +371,10 @@ owner has reported on it.
    - Shoot the cab: the engine smokes from the first hits (over the hood, ahead of the windscreen), thicker as you keep on; enough shots
      wreck it (flames, a blast after 8 s, log `Traffic: truck N wrecked`). It should take about twice what a traffic car takes.
    - Shoot the trailer: nothing happens to the truck.
-   - Rockets or a barrel's blast near the cab, the ram into the cab, crashing into the cab: each hurts it as it would a car. Crashing into
-     the van: no damage to the truck.
+   - Rockets or a barrel's blast near the cab, the ram or the spike into the cab, crashing into the cab: each hurts it as it would a car.
+     Crashing into the van: no damage to the truck.
+   - Shoot a tyre (cab or trailer): a puff and a bang, the wheel gone, that corner sagging (one of a pair of duals: a little), back after
+     6 s; the shot does no damage. Shoot out the steer tyres at speed: it pulls and drags.
    - No kill counted for a truck (no heal, ammo, combo or "WRECKED"), as with the traffic's cars.
-   - In a room: the other player shoots the truck you drive: it smokes and wrecks on both screens.
+   - In a room: the other player shoots the truck you drive: it smokes and wrecks on both screens; a tyre they shoot out is gone on both,
+     and your truck sags on it.

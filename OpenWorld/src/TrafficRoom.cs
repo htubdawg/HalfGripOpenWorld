@@ -73,6 +73,8 @@ namespace HalfGripOpenWorld
 			States = 6,
 			/// <summary>A hit on a stand-in, to the machine with the car's body.</summary>
 			Damage = 7,
+			/// <summary>A truck's tyre shot out, to everybody (each bursts it on its body or stand-in; the one with the bodies feels it).</summary>
+			Tyre = 8,
 		}
 
 		/// <summary>How the room's messages go (the game's network, or a pretend one).</summary>
@@ -130,6 +132,9 @@ namespace HalfGripOpenWorld
 
 		/// <summary>A hit on a car whose body this machine has, from a stand-in on another (car, amount).</summary>
 		internal Action<int, float> Damaged;
+
+		/// <summary>A truck's tyre shot out on another machine: the car and the wheel (<see cref="TruckBody.Burst"/>'s numbering).</summary>
+		internal Action<int, int> TyreCame;
 
 		/// <summary>For the log and trafficsim: bundles closed (host) or run, states sent, times found out of step, pieces sent; bodies' states in and hits sent.</summary>
 		internal int Bundles, StatesSent, OutOfStep, PiecesSent, BundlesResent, BodiesIn, HitsSent;
@@ -463,6 +468,16 @@ namespace HalfGripOpenWorld
 							if (car >= 0 && amount > 0f && amount < 1e6f)
 							{
 								Damaged?.Invoke(car, amount);
+							}
+							return;
+						}
+						case Msg.Tyre:
+						{
+							int car = r.ReadInt32();
+							int wheel = r.ReadInt32();
+							if (car >= 0 && wheel >= 0 && wheel < 1000)
+							{
+								TyreCame?.Invoke(car, wheel);
 							}
 							return;
 						}
@@ -1006,6 +1021,24 @@ namespace HalfGripOpenWorld
 				link.ToOne(to, m.ToArray());
 			}
 			HitsSent++;
+		}
+
+		/// <summary>A truck's tyre shot out here, sent to everybody (reliably: a burst tyre must not be missed).</summary>
+		internal void Tyre(int car, int wheel)
+		{
+			if (car < 0 || wheel < 0)
+			{
+				return;
+			}
+			using (MemoryStream m = new MemoryStream(16))
+			using (BinaryWriter w = new BinaryWriter(m))
+			{
+				Head(w, Msg.Tyre);
+				w.Write(car);
+				w.Write(wheel);
+				w.Flush();
+				link.ToAll(m.ToArray());
+			}
 		}
 
 		private void ReadStates(ulong from, BinaryReader r)

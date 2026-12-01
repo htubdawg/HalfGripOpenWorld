@@ -8,17 +8,25 @@ Last written 2026-12-01 (tractor trailers: gun damage).
 
 ## Where things stand
 
-- **Trucks take the player's weapons** (2026-12-01, `small-polish-branch`, 0.37.2, in-game test item 90). The owner: "obviously we need
-  gun damage. The trailer will take no damage, the cab will have double HP as a regular car. Include the engine smoking from damage too."
-  The game's weapons each look up an `EnemyController` on what they hit (no shared path), so `TruckDamage` patches each: `Gun.HandleEnemyCollision`
-  (bullets), `AreaBlast.Apply` (rockets, barrels), `Ram.OnCollisionEnter` (counted when its `lastHitTime` moves), `CarControllerNew.OnCollisionEnter`
-  (the player's crash damage, `ComputeCrashDamage` by reflection, when its `lastCrashDamageTime` moves; `TruckBody.Hit` now skips the
-  player's car so it isn't counted twice). Only the cab's collider (`TruckPart.Tractor`); the trailer takes nothing, its impulse hits too.
-  Health: `CabHealths` 2 times the enemy car's `carStats.health` (`SetHealth`); other hits reckoned in a car's health. Engine smoke on the
-  hood top from the first hit, its rate from half to twice the copied one as health drops (`EngineSmoke`). In a room a stand-in's hits go
-  to the machine with the bodies as before; health goes in states as a share (states carry 0 to 100). Not the spike (it impales an enemy
-  car by its controller); drawn trucks far off are walls, as drawn cars are. check.sh compiles with no warnings; meshcheck and jview
-  leave `TruckDamage.cs` out (meshcheck builds). Not seen in game.
+- **Trucks take the game's weapons; shootable tyres** (2026-12-01, `small-polish-branch`, 0.37.2, in-game test item 90). The owner:
+  "obviously we need gun damage. The trailer will take no damage, the cab will have double HP as a regular car. Include the engine smoking
+  from damage too", then (rightly) why not the one damage path the traffic's cars use, and "dont forget the shootable wheels".
+  - Damage: every weapon calls `EnemyController.TakeDamage` on what it hits, which `TrafficDamagePatch` already takes over for the cars (they
+    are the enemy car). The cab now carries an `EnemyController` (added after its `TruckPart`, switched off; `TruckEnemyAwakePatch` skips its
+    `Awake`, which reads the enemy car's controller), so guns, rockets, blasts, ram, spike and the player's crashes all reach it and the same
+    patch hands them to `TruckBody.Damage`. The trailer has none: no damage. Checked in the decompile that nothing breaks on a bare one
+    (the debug tools listing enemies read its name, `alive`; `TimeRewinder` its `canMove`; `LapShield` finds it on no leaderboard; the race's
+    enemy lists never hold it). `alive` set false on a wreck (the spike lets go, the tyres stop being tested). A first try with a patch per
+    weapon was replaced by this.
+  - Health: `CabHealths` 2 times the enemy car's `carStats.health`; other hits (traffic cars, walls) by impulse reckoned in a car's health;
+    `TruckBody.Hit` skips the player's car (the game's crash damage comes through the component). Engine smoke on the hood top from the first
+    hit, thicker as health drops (`EngineSmoke`). Health in states as a share (they carry 0 to 100).
+  - Tyres: the game's guns test the enemy cars' tyres first (`CarTireDamage.Seen`); `TruckTyrePatch` tests the trucks' eighteen after it (the
+    enemy car's ellipsoid; up to 1.5 units past the hit, as the tyres sit inside the cab's box and under the trailer's), bursts the nearest
+    (`TruckBody.ShootTyre`: the enemy car's puff and sound, the wheel hidden, 6 s as the game's `deadTime`; its contact's spring and grip
+    scaled by the share of its wheels left, so duals keep half) and `TruckShotPatch` stops that shot damaging what is behind. In a room the
+    shooter sends it to everybody (`TrafficRoom.Tyre`, Msg 8, reliable) and each machine bursts it on its body or stand-in.
+  - check.sh compiles with no warnings; meshcheck and jview leave `TruckDamage.cs` out. Not seen in game.
 
 - **Tractor trailers in a room** (2026-12-01, `small-polish-branch`, 0.37.1, in-game test item 89). The owner: "finish hooking the new
   tractor trailers up to multiplayer". Done as the car stand-ins are (`TrafficStandIns`), in `TrafficTrucks`' room part and `TruckBody`:

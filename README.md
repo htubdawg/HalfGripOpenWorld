@@ -52,8 +52,8 @@ generated from a fixed seed (the same for every player) the way real country com
   race (a wreck is not a kill: no heal, ammo or combo). A truck near you (up to 4) is a real tractor and trailer, coupled at the kingpin:
   real masses (an 8 t tractor, a 27 t loaded van), a fifth wheel that rocks over crests and holds the trailer's roll, and nothing scripted,
   so a hard hit or hard braking can jackknife it, too much sideways tips the van over and takes the cab with it, a big enough hit tears
-  the trailer off. Only the cab takes damage (twice a car's health; the trailer none): your guns, rockets, ram and crashes hurt it as they
-  would a car, its engine smokes thicker the more it is hurt, and enough burns and blows it up. Hitting one at speed wrecks your car. In a room a truck is physics on the
+  the trailer off. Only the cab takes damage (twice a car's health; the trailer none): every weapon and your crashes hurt it as they would a
+  car, its tyres can be shot out (the trailer's too; back after 6 s, as a car's), its engine smokes thicker the more it is hurt, and enough burns and blows it up. Hitting one at speed wrecks your car. In a room a truck is physics on the
   machine of the player nearest it and is seen knocked about, jackknifed, burning or torn apart the same by everyone else. Any other car you are about to touch, parked ones too, turns into a real car
   just before you hit it, and carries on with its day if you leave it whole. In a room everybody sees the same traffic. Where two busy roads meet (the
   towns' links at the highway, the main roads in the towns) there are traffic lights, American style: a steel mast arm for each way
