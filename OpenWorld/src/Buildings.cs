@@ -104,7 +104,7 @@ namespace HalfGripOpenWorld
 			internal float FrontH;
 			/// <summary>Whether a flat roof on an atlas wall has a parapet round it.</summary>
 			internal bool Parapet;
-			internal bool Decorated;
+			internal HouseLights Lights;
 
 			internal static Look Of(int wall, int roof, float walls)
 			{
@@ -612,7 +612,6 @@ namespace HalfGripOpenWorld
 				{
 					// A terrace's door at one end of its front (they pair up along the row), a detached house's in its middle.
 					look.Door = terrace ? (Unit(h, 14) < 0.5 ? 0 : bays - 1) : bays / 2;
-					look.Decorated = b.Decorations != null && DecorateHome(h);
 				}
 				// The house's frame turned so its across axis points away from the road on this side.
 				if (House(b, data, r, setback, cx, cz, dx * side, dz * side, width, depth, look, out float floor, high ? null : h) &&
@@ -695,7 +694,6 @@ namespace HalfGripOpenWorld
 			look.Chimneys = 0;
 			look.Front = -1;
 			look.Door = -1;
-			look.Decorated = false;
 			// Turned so its ridge runs back from the house: along it is away from the road, its across along the road.
 			b.Building(wx, wz, (float)(lo - 0.6), nx, nz, (float)wd, (float)ww, look);
 			data.Footprints.Add((wx, wz, Math.Sqrt(ww * ww + wd * wd) * 0.5));
@@ -793,7 +791,6 @@ namespace HalfGripOpenWorld
 			house.Style = Casement;
 			house.Chimneys = 2;
 			house.Door = 1;
-			house.Decorated = b.Decorations != null && DecorateHome(h);
 			Look barn = Look.Of(Wood, Metal, 16f);
 			barn.EndOver = 0.6f;
 			Look shed = Look.Of(Wood, Metal, 9f);
@@ -824,7 +821,6 @@ namespace HalfGripOpenWorld
 			look.Style = Casement;
 			look.Chimneys = 1 + (int)(Unit(h, 5) * 2.0);
 			look.Door = 1;
-			look.Decorated = b.Decorations != null && DecorateHome(h);
 			House(b, data, -1, 0.0, home.X, home.Z, ax, az, Network.HomeWidth, Network.HomeDepth, look, out float _, h);
 			if (Unit(h, 6) < 0.5)
 			{
@@ -870,8 +866,13 @@ namespace HalfGripOpenWorld
 				return false;
 			}
 			data.Footprints.Add((cx, cz, Math.Sqrt(w * w + d * d) * 0.5));
-			if (b.SnowmanHomes != null && homeHash is ulong hash && Unit(hash, 21) < 0.2)
-				b.SnowmanHomes.Add((data.Boxes.Count, hash));
+			if (homeHash is ulong hash)
+			{
+				if (b.SnowmanHomes != null && Unit(hash, 21) < 0.2)
+					b.SnowmanHomes.Add((data.Boxes.Count, hash));
+				if (b.Decorations != null && Unit(hash, 18) < 0.8)
+					look.Lights = Unit(hash, 19) < 0.8 ? HouseLights.Multicolour : HouseLights.White;
+			}
 			data.Boxes.Add((cx, cz, dx, dz, w, d));
 			float y = (float)(lo - 0.6);
 			floor = (float)hi + 0.6f;
@@ -1127,10 +1128,12 @@ namespace HalfGripOpenWorld
 
 			// The price pylon by the road, at the right-hand front corner, its sign both ways.
 			double pu = half - 8.0, pv = 6.0;
-			Block(b, lot, pu, pv, 1.2, 1.2, 24f, Metal, Flat);
-			Block(b, lot, pu, pv, 14.0, 1.0, 5f, ShoopzRed, Flat, -1, 0f, -1, 19.5f);
-			Panel(b, lot, pu, pv - 0.55, 20.2f, 12.5, 3.6f, false);
-			Panel(b, lot, pu, pv + 0.55, 20.2f, 12.5, 3.6f, true);
+			// The housing must extend past the pole on both sides to cover it behind the lettering.
+			const double poleDepth = 1.2, signDepth = poleDepth * 1.02, faceOffset = signDepth * 0.5 + 0.05;
+			Block(b, lot, pu, pv, 1.2, poleDepth, 24f, Metal, Flat);
+			Block(b, lot, pu, pv, 14.0, signDepth, 5f, ShoopzRed, Flat, -1, 0f, -1, 19.5f);
+			Panel(b, lot, pu, pv - faceOffset, 20.2f, 12.5, 3.6f, false);
+			Panel(b, lot, pu, pv + faceOffset, 20.2f, 12.5, 3.6f, true);
 
 			Town.World(lot, 0.0, (sv0 + sv1) * 0.5, out double cx, out double cz);
 			data.Footprints.Add((cx, cz, Math.Sqrt(Town.ShoopzStoreW * Town.ShoopzStoreW + Town.ShoopzStoreD * Town.ShoopzStoreD) * 0.5));
@@ -1207,8 +1210,6 @@ namespace HalfGripOpenWorld
 		{
 			return (Noise.Mix(h + (ulong)k) >> 11) * (1.0 / 9007199254740992.0);
 		}
-
-		private static bool DecorateHome(ulong hash) => Unit(hash, 18) < 0.8;
 
 		// ---- the mesh ----------------------------------------------------------------------------------------------
 
@@ -1306,12 +1307,12 @@ namespace HalfGripOpenWorld
 				Vector3 eave = Vector3.up * top;
 				if (k.Roof == Flat)
 				{
-					if (k.Decorated)
+					if (k.Lights != HouseLights.None)
 					{
-						Decorations.Eaves(p0 + eave, p1 + eave, -across);
-						Decorations.Eaves(p1 + eave, p2 + eave, along);
-						Decorations.Eaves(p2 + eave, p3 + eave, across);
-						Decorations.Eaves(p3 + eave, p0 + eave, -along);
+						Decorations.Eaves(p0 + eave, p1 + eave, -across, k.Lights);
+						Decorations.Eaves(p1 + eave, p2 + eave, along, k.Lights);
+						Decorations.Eaves(p2 + eave, p3 + eave, across, k.Lights);
+						Decorations.Eaves(p3 + eave, p0 + eave, -along, k.Lights);
 					}
 					Quad(p0 + eave, p1 + eave, p3 + eave, p2 + eave, Vector3.up, RoofSlot(k.Roof), w / Bay, d / Bay);
 					Quad(p0 + eave, p1 + eave, p3 + eave, p2 + eave, Vector3.down, k.Roof, w / Bay, d / Bay);
@@ -1337,7 +1338,7 @@ namespace HalfGripOpenWorld
 				// Where the wall is cut along: at the door's bay if it has one, and every band of it cut there alike, so no edge of one quad
 				// ends part way along another's (a T-junction opens hairline cracks).
 				int door = front && k.Door >= 0 && k.Front < 0 ? Mathf.Min(k.Door, bays - 1) : -1;
-				if (door >= 0 && k.Decorated)
+				if (door >= 0 && k.Lights != HouseLights.None)
 				{
 					Vector3 centre = p + (q - p) * ((door + 0.5f) / bays);
 					Decorations.Wreath(centre + up * (k.Plinth + 4.8f), (q - p) / len, facing);
@@ -1453,14 +1454,14 @@ namespace HalfGripOpenWorld
 				Vector3 eave = Vector3.up * (top - drop), ridge = Vector3.up * (top + rise);
 				Vector3 e0 = c - a - b + eave, e1 = c + a - b + eave, e2 = c + a + b + eave, e3 = c - a + b + eave;
 				Vector3 r0 = c - along * ridgeHalf + ridge, r1 = c + along * ridgeHalf + ridge;
-				if (k.Decorated)
+				if (k.Lights != HouseLights.None)
 				{
-					Decorations.Eaves(e0, e1, -across);
-					Decorations.Eaves(e2, e3, across);
+					Decorations.Eaves(e0, e1, -across, k.Lights);
+					Decorations.Eaves(e2, e3, across, k.Lights);
 					if (hip)
 					{
-						Decorations.Eaves(e1, e2, along);
-						Decorations.Eaves(e3, e0, -along);
+						Decorations.Eaves(e1, e2, along, k.Lights);
+						Decorations.Eaves(e3, e0, -along, k.Lights);
 					}
 				}
 				// The walls carried on up into the slab: two faces that only meet on a line leave a crack of sky between them at a distance.

@@ -1384,7 +1384,7 @@ namespace HalfGripOpenWorld
 			if (data.Buildings?.HouseDecorations != null && HouseDecorationSeason != false)
 			{
 				GameObject trim = Part(go.transform, "Christmas house trim", data, data.Buildings.HouseDecorations,
-					Decorations.TrimMaterials(), false, 1f, 1f);
+					Decorations.HouseTrimMaterials(), false, 1f, 1f);
 				MeshRenderer trimRenderer = trim.GetComponent<MeshRenderer>();
 				trimRenderer.forceRenderingOff = !ShowHouseDecorations;
 				houseDecorations.Add(key, trimRenderer);

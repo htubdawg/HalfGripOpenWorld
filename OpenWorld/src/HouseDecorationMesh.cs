@@ -3,13 +3,22 @@ using UnityEngine;
 
 namespace HalfGripOpenWorld
 {
+	internal enum HouseLights { None, White, Multicolour }
+
 	/// <summary>One tile's eaves lights and door wreaths, drawn separately from its solid building faces.</summary>
 	internal sealed class HouseDecorationMesh
 	{
+		internal static readonly Color[] BulbPalette =
+		{
+			ChristmasMesh.Colours[ChristmasMesh.Lamps],
+			new Color32(255, 40, 55, 255), new Color32(45, 235, 75, 255),
+			new Color32(45, 115, 255, 255), new Color32(255, 170, 30, 255),
+		};
+
 		private readonly SignalMesh.Builder trim = new SignalMesh.Builder();
 		private readonly SignalMesh.Builder bulbs = new SignalMesh.Builder();
 
-		internal void Eaves(Vector3 start, Vector3 end, Vector3 outward)
+		internal void Eaves(Vector3 start, Vector3 end, Vector3 outward, HouseLights lights)
 		{
 			Vector3 edge = end - start;
 			float length = edge.magnitude;
@@ -27,9 +36,11 @@ namespace HalfGripOpenWorld
 				Vector3 half = along * 0.15f;
 				Vector3 bottom = top - up * 0.33f;
 				Vector3 face = bottom + outward * 0.18f;
+				int colour = lights == HouseLights.Multicolour ? 1 + i % (BulbPalette.Length - 1) : 0;
+				Vector2 uv = new Vector2((colour + 0.5f) / BulbPalette.Length, 0.5f);
 				bulbs.Quad(top - half, top + half, face + half, face - half,
-					(outward * 0.33f + up * 0.18f).normalized, Vector2.zero);
-				bulbs.Quad(bottom - half, face - half, face + half, bottom + half, Vector3.down, Vector2.zero);
+					(outward * 0.33f + up * 0.18f).normalized, uv);
+				bulbs.Quad(bottom - half, face - half, face + half, bottom + half, Vector3.down, uv);
 			}
 		}
 

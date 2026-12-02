@@ -513,8 +513,8 @@ namespace HalfGripOpenWorld
 	{
 		private Shader shader;
 		private WorldAssets assets;
-		private Material bulbs;
-		private Material[] trimMaterials;
+		private Material bulbs, houseBulbs, trimBody;
+		private Material[] trimMaterials, houseTrimMaterials;
 		private bool glowing, hidden, lampsBuilt, seasonKnown, treesBuilt, lampTrimBuilt;
 		private bool decorate;
 		private readonly List<Mesh> meshes = new List<Mesh>();
@@ -576,11 +576,18 @@ namespace HalfGripOpenWorld
 				foreach (MeshRenderer renderer in decorations) renderer.forceRenderingOff = hidden;
 			}
 			bool night = WeatherView.Active && (WeatherView.Hour < 7 || WeatherView.Hour >= 17);
-			if (bulbs != null && glowing != night && bulbs.HasProperty("_EmissionColor"))
+			if (glowing != night)
 			{
 				glowing = night;
-				bulbs.SetColor("_EmissionColor", night ? ChristmasMesh.Colours[ChristmasMesh.Lamps] * 3f : Color.black);
+				SetBulbGlow(bulbs, ChristmasMesh.Colours[ChristmasMesh.Lamps]);
+				SetBulbGlow(houseBulbs, Color.white);
 			}
+		}
+
+		private void SetBulbGlow(Material material, Color colour)
+		{
+			if (material != null && material.HasProperty("_EmissionColor"))
+				material.SetColor("_EmissionColor", glowing ? colour * 3f : Color.black);
 		}
 
 		private Material MakeMaterial(string name, Color colour)
@@ -598,33 +605,46 @@ namespace HalfGripOpenWorld
 			{
 				bulbs = MakeMaterial("OpenWorld warm bulbs", ChristmasMesh.Colours[ChristmasMesh.Lamps]);
 				bulbs.EnableKeyword("_EMISSION");
-				if (bulbs.HasProperty("_EmissionColor")) bulbs.SetColor("_EmissionColor", Color.black);
+				SetBulbGlow(bulbs, ChristmasMesh.Colours[ChristmasMesh.Lamps]);
 			}
 			return bulbs;
 		}
 
-		internal Material[] TrimMaterials()
+		private Material PaletteMaterial(string name, Color[] colours, bool emissive = false)
 		{
-			if (trimMaterials == null)
+			Material material = MakeMaterial(name, Color.white);
+			var palette = new Texture2D(colours.Length, 1, TextureFormat.RGBA32, false)
 			{
-				Material body = MakeMaterial("OpenWorld Christmas trim palette", Color.white);
-				var palette = new Texture2D(StreetLampMesh.Palette.Length, 1, TextureFormat.RGBA32, false)
-				{
-					filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave,
-				};
-				palette.SetPixels(StreetLampMesh.Palette);
-				palette.Apply(false, true);
-				if (body.HasProperty("_BaseMap")) body.SetTexture("_BaseMap", palette);
-				if (body.HasProperty("_MainTex")) body.SetTexture("_MainTex", palette);
-				trimMaterials = new[] { body, Bulbs() };
+				filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave,
+			};
+			palette.SetPixels(colours);
+			palette.Apply(false, true);
+			if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", palette);
+			if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", palette);
+			if (emissive)
+			{
+				material.EnableKeyword("_EMISSION");
+				if (material.HasProperty("_EmissionMap")) material.SetTexture("_EmissionMap", palette);
+				SetBulbGlow(material, Color.white);
 			}
-			return trimMaterials;
+			return material;
+		}
+
+		private Material TrimBody()
+		{
+			return trimBody ??= PaletteMaterial("OpenWorld Christmas trim palette", StreetLampMesh.Palette);
+		}
+
+		internal Material[] HouseTrimMaterials()
+		{
+			houseBulbs ??= PaletteMaterial("OpenWorld house bulbs", HouseDecorationMesh.BulbPalette, emissive: true);
+			return houseTrimMaterials ??= new[] { TrimBody(), houseBulbs };
 		}
 
 		private void BuildLamps(bool seasonal)
 		{
 			if (lampTiles.Count == 0) return;
-			Material[] materials = TrimMaterials();
+			Material[] materials = trimMaterials ??= new[] { TrimBody(), Bulbs() };
 			var (body, lamps) = StreetLampMesh.Build(seasonal);
 			string name = seasonal ? "Christmas lamp trim" : "Street lamps";
 			foreach (var tile in lampTiles)
