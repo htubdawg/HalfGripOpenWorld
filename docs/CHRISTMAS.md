@@ -94,6 +94,13 @@ whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the p
 - **Snowmen** appear when snow is lying. About one in five homes has one, each park has one to three on its lawns, and one stands beside the Shoopz store. They scatter snow chunks when hit by the local player. A broken snowman respawns when the player travels more than 160 game units away and comes back within 90 units.
 - **Parking-lot snow piles** sit behind row ends in public car parks and along unused edges at Shoopz, shops and retail. Three heights follow the existing street-cover sample. The pile footprints leave the bays, aisles and entrances usable.
 
+### Parking and snowman playtest follow-ups
+
+- **Snowman collisions.** Match the snow flurry from a car hitting a snow-covered pine when a snowman breaks. At least one placed snowman had no collision and could not be broken. Check placements at homes, in parks and at Shoopz for working collisions and breakage.
+- **Ploughed snow piles.** Replace the three small piles in a parking lot with one large pile, about 2.5 times a car's height and 2.5 times its length. Keep bays, drive aisles and entrances clear.
+- **Parking-lot tyre marks.** Vary the routes and spacing of the tracks and add occasional diagonal cuts across the lot to reflect drivers taking shortcuts.
+- **Shoopz road access.** Give the parking lot a proper entrance and exit connecting it to the road. The lot currently sits directly against the gravel shoulder.
+
 ## Decorations
 
 - **Light strings everywhere share one emissive material**, on at night by the hour `Sky` already has (maybe a twinkle by swapping
