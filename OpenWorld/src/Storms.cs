@@ -168,21 +168,74 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>Integrate snowfall since the race began on fixed 45-second intervals. A late join or a clock skip costs at most 21 samples.</summary>
-		internal RoadSnow CoverAt(double x, double z, double t, double height)
+		internal RoadSnow CoverAt(double x, double z, double t, double height) =>
+			TileSnowSamples.Integrate(this, x, z, t, height);
+
+		/// <summary>Full-interval rainfall at one tile centre, owned by the tile and used by one sampling worker at a time.</summary>
+		internal sealed class TileSnowSamples
 		{
-			RoadSnow result = new RoadSnow(SnowCover);
-			double share = SnowShare(height);
-			if (share <= 0 || t <= 0) return result;
-			const double step = 45;
-			double start = Math.Max(0, t - 900);
-			for (double bin = Math.Floor(start / step) * step; bin < t; bin += step)
+			private const int Step = 45;
+			private const int Window = 900;
+			private readonly double x, z, height;
+			private Storms race;
+			private double[] rain;
+			private long firstBin, endBin;
+
+			internal TileSnowSamples(double x, double z, double height)
 			{
-				double lo = Math.Max(start, bin), hi = Math.Min(t, bin + step);
-				double mid = (lo + hi) * 0.5;
-				At(x, z, mid, height, out double rain, out _);
-				result.Fall(rain * share * (hi - lo) / 95, t - mid);
+				this.x = x;
+				this.z = z;
+				this.height = height;
 			}
-			return result;
+
+			internal RoadSnow CoverAt(Storms storms, double t) => Integrate(storms, x, z, t, height, this);
+
+			internal static RoadSnow Integrate(Storms storms, double x, double z, double t, double height, TileSnowSamples cache = null)
+			{
+				long previousFirst = 0, previousEnd = 0;
+				if (cache != null)
+				{
+					if (cache.race == storms)
+					{
+						previousFirst = cache.firstBin;
+						previousEnd = cache.endBin;
+					}
+					cache.race = storms;
+					cache.firstBin = cache.endBin = 0;
+				}
+
+				RoadSnow result = new RoadSnow(storms.SnowCover);
+				double share = storms.SnowShare(height);
+				if (share <= 0 || t <= 0) return result;
+				long first = long.MaxValue, end = 0;
+				double start = Math.Max(0, t - Window);
+				for (double bin = Math.Floor(start / Step) * Step; bin < t; bin += Step)
+				{
+					double lo = Math.Max(start, bin), hi = Math.Min(t, bin + Step);
+					double mid = (lo + hi) * 0.5;
+					double amount;
+					if (cache != null && lo == bin && hi == bin + Step)
+					{
+						long index = (long)(bin / Step);
+						cache.rain ??= new double[Window / Step];
+						int slot = (int)(index % cache.rain.Length);
+						if (index < previousFirst || index >= previousEnd)
+							storms.At(x, z, mid, height, out cache.rain[slot], out _);
+						amount = cache.rain[slot];
+						first = Math.Min(first, index);
+						end = index + 1;
+					}
+					else storms.At(x, z, mid, height, out amount, out _);
+					result.Fall(amount * share * (hi - lo) / 95, t - mid);
+				}
+				// Only full bins in this window are valid. They have distinct ring slots even if the clock moved backward.
+				if (cache != null && end != 0)
+				{
+					cache.firstBin = first;
+					cache.endBin = end;
+				}
+				return result;
+			}
 		}
 
 		/// <summary>The wind's direction at the start (radians, 0 = towards +x, east) and speed (units a second).</summary>

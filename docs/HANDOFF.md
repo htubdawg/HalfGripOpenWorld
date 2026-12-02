@@ -12,8 +12,12 @@ up to 12 preparations on workers and uploads up to two prefetched materials per 
 tile can give new preparations one frame. Immediate builds and cache misses still use the exact stage on demand. The
 original-material diagnostic continues tracking snowy materials so they can be restored when it ends.
 
-Next, reuse completed snowfall samples for road accumulation. The same-scene winter driving comparison against `8b30468`
-and the 144 FPS target are still open.
+Road accumulation now reuses rainfall from full 45-second intervals at each active tile centre, including the first sample
+taken during tile preparation. The cache keeps at most 20 intervals from the current 900-second window. Clipped intervals
+and age weights are recalculated each time. Grip and `WeatherView` still use the car's exact position.
+
+Next, batch the decorated firs' opaque colours into a point-sampled palette mesh with a separate emissive submesh. The
+same-scene winter driving comparison against `8b30468` and the 144 FPS target are still open.
 
 ## Christmas plan items on `gpt-christmas-branch`
 

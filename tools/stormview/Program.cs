@@ -76,6 +76,57 @@ internal static class Program
 		return true;
 	}
 
+	private static bool CheckTileSnowSamples()
+	{
+		// Exact and clipped bins, rolling past the whole cache, a forward skip, and a rewind.
+		double[] times = { 0, 12.5, Math.BitDecrement(45), 45, Math.BitIncrement(45), 899.75, 900, 900.25, 904.5, 945, 990.5,
+			1350, 1800.25, 1810, 100000.5, 100010, 945.25, 900, 0, 1810 };
+		RoadKind[] roads = { RoadKind.Trunk, RoadKind.Primary, RoadKind.Secondary, RoadKind.Street, RoadKind.Lane };
+		bool sawAccumulation = false;
+		foreach (int seed in new[] { 7919, 12345, 39595 })
+		{
+			var date = new DateTime(2026, 1, 4);
+			var host = new Storms(seed, new RaceSeason(seed, SeasonMode.Auto, date));
+			var guestSeason = new RaceSeason(seed, SeasonMode.Auto, null);
+			var guest = new Storms(seed, guestSeason);
+			foreach ((double x, double z, double height) in new[] {
+				(-8000.0, 4000.0, 500.0), (125.0, -125.0, host.SnowLine), (5000.0, 7000.0, 0.0) })
+			{
+				var cache = new Storms.TileSnowSamples(x, z, height);
+				double settled = host.CoverAt(x, z, 0, height).At(RoadKind.Trunk);
+				foreach (double time in times)
+				{
+					Storms.RoadSnow expected = host.CoverAt(x, z, time, height);
+					Storms.RoadSnow actual = cache.CoverAt(host, time);
+					if (!SameCover(expected, actual))
+					{
+						Console.WriteLine($"FAIL: cached snow for seed {seed}, time {time} and tile ({x}, {z})");
+						return false;
+					}
+					sawAccumulation |= actual.At(RoadKind.Trunk) > settled;
+				}
+				// A cache reused with another Storms instance must also discard the previous race's rainfall.
+				var otherRace = DecemberStorms(seed + 1);
+				if (!SameCover(cache.CoverAt(otherRace, 1810), otherRace.CoverAt(x, z, 1810, height))) return false;
+			}
+
+			var joined = new Storms.TileSnowSamples(125, -125, host.SnowLine);
+			if (!SameCover(joined.CoverAt(guest, 1800.25), guest.CoverAt(125, -125, 1800.25, host.SnowLine)) ||
+				!guestSeason.Accept(new RaceSeason(seed, SeasonMode.Auto, date).Packet()) ||
+				!SameCover(joined.CoverAt(guest, 1800.25), host.CoverAt(125, -125, 1800.25, host.SnowLine))) return false;
+		}
+		if (!sawAccumulation) return false;
+		Console.WriteLine("Cached tile snow matches direct cover through clipped intervals, clock jumps, race changes and late joins");
+		return true;
+
+		bool SameCover(Storms.RoadSnow a, Storms.RoadSnow b)
+		{
+			foreach (RoadKind road in roads)
+				if (BitConverter.DoubleToInt64Bits(a.At(road)) != BitConverter.DoubleToInt64Bits(b.At(road))) return false;
+			return true;
+		}
+	}
+
 	/// <summary>The six weather frames and timing checks use a reproducible winter race.</summary>
 	private static Storms DecemberStorms(int seed)
 	{
@@ -87,7 +138,7 @@ internal static class Program
 		string output = args.Length > 0 ? args[0] : "storms.ppm";
 		int seed = args.Length > 1 ? int.Parse(args[1]) : 12345;
 		double apart = (args.Length > 2 ? double.Parse(args[2]) : 10.0) * 60.0;
-		bool ok = CheckSeason() && CheckSnow();
+		bool ok = CheckSeason() && CheckSnow() && CheckTileSnowSamples();
 
 		Console.WriteLine("seed   rainy  wet day  snow line  wind      raining: mean  min  max   overcast  wet");
 		double all = 0.0;

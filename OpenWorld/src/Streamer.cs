@@ -224,6 +224,7 @@ namespace HalfGripOpenWorld
 			internal byte[] SnowMask;
 			internal double Elevation;
 			internal Storms.RoadSnow? RoadCover;
+			internal Storms.TileSnowSamples RoadSamples;
 			internal int SnowPreparedFrame = -1;
 			internal TileSnow Surfaces;
 			/// <summary>The map picture, for <see cref="MapView"/>.</summary>
@@ -989,8 +990,12 @@ namespace HalfGripOpenWorld
 			RoadMeshData road = RoadMesh.Build(tx, tz, TileSize, new TerrainGrid(x0, z0, side, h), out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
 			// A tile entering view during a storm should start at the current cover instead of waiting for the next sweep.
 			Storms.RoadSnow? roadCover = null;
+			Storms.TileSnowSamples roadSamples = null;
 			if (roadSnow && snowTime > 0 && (road != null || tracks != null || circuit != null || buildings.ParkingTracks != null))
-				roadCover = storms.CoverAt((tx + 0.5) * TileSize, (tz + 0.5) * TileSize, snowTime, elevation);
+			{
+				roadSamples = new Storms.TileSnowSamples((tx + 0.5) * TileSize, (tz + 0.5) * TileSize, elevation);
+				roadCover = roadSamples.CoverAt(storms, snowTime);
+			}
 			return new Heights
 			{
 				Tx = tx,
@@ -1000,6 +1005,7 @@ namespace HalfGripOpenWorld
 				SnowMask = snowMask,
 				Elevation = elevation,
 				RoadCover = roadCover,
+				RoadSamples = roadSamples,
 				Map = map,
 				Buildings = buildings,
 				Trees = trees,
@@ -1345,7 +1351,7 @@ namespace HalfGripOpenWorld
 			long key = Key(data.Tx, data.Tz);
 			if (data.SnowMask != null || snow > 0 || snowLine < data.Elevation + 50)
 			{
-				data.Surfaces = new TileSnow(this, key, data.Tx, data.Tz, data.Elevation, texture, data.Ground, data.SnowMask);
+				data.Surfaces = new TileSnow(this, key, data.Tx, data.Tz, data.Elevation, texture, data.Ground, data.SnowMask, data.RoadSamples);
 				surfaceTiles[key] = data.Surfaces;
 			}
 			Part(go.transform, "Roads", data, data.Road, roadMaterials, true, 1f, 1f);
@@ -1916,6 +1922,7 @@ namespace HalfGripOpenWorld
 
 		private readonly Streamer owner;
 		private readonly double x, z, height;
+		private Storms.TileSnowSamples roadSamples;
 		private readonly List<Surface> surfaces = new List<Surface>();
 		private readonly List<Surface> renderSurfaces = new List<Surface>();
 		private bool tracksVisible;
@@ -1944,13 +1951,15 @@ namespace HalfGripOpenWorld
 			pileVertices = (Vector3[])data.Vertices.Clone();
 		}
 
-		internal TileSnow(Streamer streamer, long key, int tx, int tz, double elevation, Texture2D texture, Color32[] colours, byte[] snowMask)
+		internal TileSnow(Streamer streamer, long key, int tx, int tz, double elevation, Texture2D texture, Color32[] colours, byte[] snowMask,
+			Storms.TileSnowSamples samples)
 		{
 			owner = streamer;
 			Key = key;
 			x = (tx + 0.5) * Streamer.TileSize;
 			z = (tz + 0.5) * Streamer.TileSize;
 			height = elevation;
+			roadSamples = samples;
 			if (snowMask != null)
 			{
 				ground = texture;
@@ -2022,7 +2031,8 @@ namespace HalfGripOpenWorld
 		}
 
 		internal bool Samples(double snowLine) => (hasRoad || pileCollider != null) && snowLine < height + 50;
-		internal Storms.RoadSnow Sample(Storms storms, double time) => storms.CoverAt(x, z, time, height);
+		internal Storms.RoadSnow Sample(Storms storms, double time) =>
+			(roadSamples ??= new Storms.TileSnowSamples(x, z, height)).CoverAt(storms, time);
 		internal void ShowRoad(Storms.RoadSnow road) => Show(road, 0, false);
 
 		internal void Settle(double cover, Storms.RoadSnow? sampled = null)
