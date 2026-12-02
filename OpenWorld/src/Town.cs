@@ -902,9 +902,9 @@ namespace HalfGripOpenWorld
 
 		/// <summary>
 		/// Whether (x, z) is on a lot or within <paramref name="margin"/> of one (its levelled pad counts): nothing else is built there and
-		/// no trees or grass grow there.
+		/// no trees or grass grow there. <paramref name="except"/> allows a prop to use its own lot's pad.
 		/// </summary>
-		internal static bool Taken(double x, double z, double margin)
+		internal static bool Taken(double x, double z, double margin, Lot except = null)
 		{
 			List<Lot> near = Near(x, z);
 			if (near == null)
@@ -913,6 +913,7 @@ namespace HalfGripOpenWorld
 			}
 			foreach (Lot lot in near)
 			{
+				if (lot == except) continue;
 				Local(lot, x, z, out double u, out double v);
 				if (Math.Abs(u) <= lot.W * 0.5 + Pad + margin && v >= Foot(lot, u) - margin && v <= lot.D + Pad + margin)
 				{

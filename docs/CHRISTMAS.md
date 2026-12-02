@@ -87,12 +87,13 @@ whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the p
   change covers the near ground, the far view and the horizon. Set once a race from `SnowCover`.
 - **Roofs** white, **pines** tinted white on their upward faces, **grass tufts** not scattered with snow lying: in the per-race material
   and colour setup `Buildings` and `Foliage` already do.
-- **Later, not first**: frozen ponds; the traffic slower in snow (it touches the lockstep simulation and its checks).
+- **Park ponds** freeze in December through February and in ForceWinter. Their ice has a solid surface with low tyre grip. Other water uses its usual surface. An Auto guest uses the host's date as soon as it arrives.
+- **Later**: slower traffic in snow (it touches the lockstep simulation and its checks).
 
 ## Snowmen and ploughed snow
 
 - **Snowmen** appear when snow is lying. About one in five homes has one, each park has one to three on its lawns, and one stands beside the Shoopz store. They use a solid collider on the pine trunk layer and release the same flurry as snowy pines when struck by the local player. A broken snowman respawns when the player travels more than 160 game units away and comes back within 90 units.
-- **Parking-lot snow piles** stand along an unused edge, one on each public car park, shop lot, retail lot and at Shoopz. The footprint is about 2.5 car lengths long and the deepest stage reaches about 2.5 car heights. The three snow-cover stages leave the same footprint clear of bays, drive aisles and entrances.
+- **Parking-lot snow piles** stand along an unused edge, one on each public car park, shop lot, retail lot and at Shoopz. Their wider bases can extend onto clear grass beside the lot. Tight sites get a shorter, lower mound. The three snow-cover stages share the same footprint, clear of bays, drive aisles and entrances.
 - **Parking-lot tyre tracks** vary by lot and by bay. Some stalls have no tracks, and some routes cut diagonally across open pavement.
 - **Shoopz road access** has an entrance and an exit with paved slopes to the road, arrows and low concrete islands between the openings.
 

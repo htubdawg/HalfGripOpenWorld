@@ -120,6 +120,7 @@ internal static class Program
 			("sidewalks", Sidewalks),
 			("plants", Plants),
 			("parks", ParkChecks),
+			("pondice", PondIceChecks),
 			("christmas", ChristmasChecks),
 			("streetlamps", StreetLampChecks),
 			("snow", SnowChecks),
@@ -735,7 +736,7 @@ internal static class Program
 
 	private static bool ParkingSnowChecks()
 	{
-		int count = 0;
+		int count = 0, spilling = 0, compact = 0;
 		foreach (Town.Lot lot in Town.Lots)
 		{
 			var parking = new ParkingSnow(lot.X, lot.Z);
@@ -743,20 +744,33 @@ internal static class Program
 			RoadMeshData mesh = parking.Mesh();
 			bool marked = lot.Kind == LotKind.CarPark || lot.Kind == LotKind.Retail || lot.Kind == LotKind.Shop || lot.Kind == LotKind.Shoopz;
 			var piles = parking.Piles();
-			if (marked != (mesh != null) || marked != (piles != null)) return false;
+			if (marked != (mesh != null)) return false;
 			if (!marked) continue;
 			var sites = ParkingSnow.PileSites(lot).ToArray();
-			if (sites.Length != 1) return false;
+			if (sites.Length != 1 || piles == null) return false;
 			foreach (var site in sites)
 			{
-				if (Math.Abs(site.u) + site.along >= lot.W * 0.5 || site.v + site.across >= lot.D ||
-					Town.InBuilding(lot, site.u + site.along, site.v - site.across) ||
-					Town.InBuilding(lot, site.u - site.along, site.v - site.across) ||
-					Math.Abs(2 * Math.Max(site.along, site.across) - ParkingSnow.PileLength) > 0.01)
+				double pileWidth = 2 * Math.Min(site.along, site.across);
+				bool spills = Math.Abs(site.u) + site.along > lot.W * 0.5 || site.v + site.across > lot.D;
+				if (pileWidth < 5 || 2 * Math.Max(site.along, site.across) > 3 * pileWidth ||
+					(spills && !ParkingSnow.ClearSpill(lot, site.u, site.v, site.along, site.across)))
 					return false;
+				if (spills) spilling++;
+				if (pileWidth < 8) compact++;
+				Town.Building(lot.Kind, out double width, out double front, out double depth);
+				if (Math.Abs(site.u) - site.along < width * 0.5 && site.v - site.across < front + depth &&
+					site.v + site.across > front) return false;
 				if (lot.Kind == LotKind.CarPark && site.v - site.across <= lot.D - Town.CarParkBack) return false;
-				if (lot.Kind == LotKind.Shoopz && site.v - site.across <= Town.ShoopzStoreV + Town.ShoopzStoreD) return false;
-				if (Math.Abs(piles.Vertices.Select((p, i) => p.y - piles.Ground[i]).Max() - ParkingSnow.PileHeight) > 0.01) return false;
+				if (lot.Kind == LotKind.Shoopz)
+				{
+					var tree = ChristmasMesh.Sites().Single(tree => tree.name == "Shoopz");
+					Town.Local(lot, tree.x, tree.z, out double treeU, out double treeV);
+					if (Math.Abs(treeU - site.u) < site.along + 13 && Math.Abs(treeV - site.v) < site.across + 13)
+						return false;
+				}
+				double peak = piles.Vertices.Select((p, i) => p.y - piles.Ground[i]).Max();
+				if (peak > ParkingSnow.PileHeight + 0.01 || peak > pileWidth || peak < 3) return false;
+				count++;
 				foreach (Vector3 edge in mesh.Vertices)
 				{
 					Town.Local(lot, lot.X + edge.x, lot.Z + edge.z, out double u, out double v);
@@ -768,7 +782,6 @@ internal static class Program
 				Vector3 a = piles.Vertices[piles.Faces[i]], b = piles.Vertices[piles.Faces[i + 1]], c = piles.Vertices[piles.Faces[i + 2]];
 				if (Vector3.Cross(b - a, c - a).y <= 0.0001f) return false;
 			}
-			count++;
 			var edges = mesh.Vertices;
 			foreach (Vector3 edge in edges)
 			{
@@ -791,7 +804,8 @@ internal static class Program
 				}
 			}
 		}
-		return count > 0;
+		Console.WriteLine($"snow: {count} parking piles, {spilling} on adjacent grass, {compact} compact piles on tight lots");
+		return spilling > 0 && count > spilling;
 	}
 
 	private static bool SnowPropChecks()
@@ -2182,6 +2196,54 @@ internal static class Program
 		return false;
 	}
 
+	private static bool PondIceChecks()
+	{
+		const float tile = WorldGen.TileSize;
+		var ponds = Parks.All.Where(park => park.HasPond).GroupBy(park =>
+			((int)Math.Floor(park.PondX / tile), (int)Math.Floor(park.PondZ / tile)));
+		int count = 0;
+		foreach (var group in ponds)
+		{
+			var (tx, tz) = group.Key;
+			RoadMeshData mesh = WaterMesh.BuildPonds(tx, tz, tile);
+			if (mesh == null || mesh.Vertices.Length != group.Count() * 33 || mesh.Triangles[0].Length != group.Count() * 96)
+				return false;
+			int n = 0;
+			foreach (Parks.Park park in group)
+			{
+				Vector3 centre = mesh.Vertices[n];
+				if (Math.Abs(centre.x + tx * tile - park.PondX) > 0.005 ||
+					Math.Abs(centre.z + tz * tile - park.PondZ) > 0.005 ||
+					Math.Abs(centre.y - park.PondLevel - Network.Lift) > 0.005 ||
+					centre.y <= Terrain.At(park.PondX, park.PondZ))
+				{
+					Console.WriteLine($"pondice: invalid centre for {park.Name}");
+					return false;
+				}
+				for (int i = n; i < n + 33; i++)
+					if (mesh.Vertices[i].y != centre.y || mesh.Uv[i].x < 0 || mesh.Uv[i].x > 1 || mesh.Uv[i].y < 0 || mesh.Uv[i].y > 1)
+						return false;
+				n += 33;
+				count++;
+			}
+		}
+		foreach (SeasonMode mode in Enum.GetValues(typeof(SeasonMode)))
+		{
+			var season = new RaceSeason(18, mode, null);
+			if (season.FrozenPonds != (mode == SeasonMode.ForceWinter)) return false;
+			for (int month = 1; month <= 12; month++)
+			{
+				var host = new RaceSeason(18, SeasonMode.Auto, new DateTime(2026, month, 1));
+				season = new RaceSeason(18, mode, null);
+				if (!season.Accept(host.Packet())) return false;
+				bool frozen = mode == SeasonMode.ForceWinter || mode != SeasonMode.Off && (month <= 2 || month == 12);
+				if (season.FrozenPonds != frozen) return false;
+			}
+		}
+		Console.WriteLine($"pondice: {count} flat park pond surfaces, season modes and host date checked");
+		return count > 0;
+	}
+
 	private static bool SeaStrip()
 	{
 		const float tile = 250f;
@@ -2510,7 +2572,8 @@ internal static class Program
 			{
 				RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median, out RoadMeshData access);
 				RoadMeshData circuit = CircuitMesh.Build(tx, tz, 250f, out RoadMeshData gravel);
-				foreach (RoadMeshData d in new[] { road, median, access, verges, sidewalks, tracks, WaterMesh.Build(tx, tz, 250f), circuit, gravel })
+				foreach (RoadMeshData d in new[] { road, median, access, verges, sidewalks, tracks, WaterMesh.Build(tx, tz, 250f),
+					WaterMesh.BuildPonds(tx, tz, 250f), circuit, gravel })
 				{
 					if (d == null)
 					{

@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace HalfGripOpenWorld
 {
 	/// <summary>
 	/// One tile's water, worked out on a worker thread: the river channels that fall in the tile as ribbons, and the lake and sea
-	/// surfaces as flat squares on their 100-unit cells (and one cell round them, under the shore, so no edge shows), clipped to the tile;
-	/// and the parks' ponds.
+	/// surfaces as flat squares on their 100-unit cells (and one cell round them, under the shore, so no edge shows), clipped to the tile.
 	/// </summary>
 	internal static class WaterMesh
 	{
@@ -108,39 +108,94 @@ namespace HalfGripOpenWorld
 					Up(tris, v, b + 2, b + 1, b + 3);
 				}
 			}
-			// The parks' ponds, each whole by the tile its middle is in: a disc drawn a little past the water's edge, under the ground.
+			return SurfaceMesh(v, tris);
+		}
+
+		/// <summary>Each park pond belongs to the tile containing its centre, even where its shore crosses a tile edge.</summary>
+		internal static RoadMeshData BuildPonds(int tx, int tz, float tileSize)
+		{
+			Network.Ensure();
+			double ox = tx * (double)tileSize, oz = tz * (double)tileSize;
+			List<UnityEngine.Vector3> v = null;
+			List<int> tris = null;
+			List<Vector2> uv = null;
 			foreach (Parks.Park park in Parks.All)
 			{
 				if (!park.HasPond || Math.Floor(park.PondX / tileSize) != tx || Math.Floor(park.PondZ / tileSize) != tz)
 				{
 					continue;
 				}
-				float y = (float)park.PondLevel + lift;
+				v ??= new List<UnityEngine.Vector3>();
+				tris ??= new List<int>();
+				uv ??= new List<Vector2>();
+				float y = (float)park.PondLevel + (float)Network.Lift;
 				double r = park.PondR + Parks.PondDrawn;
 				int b = v.Count;
 				v.Add(new UnityEngine.Vector3((float)(park.PondX - ox), y, (float)(park.PondZ - oz)));
+				uv.Add(new Vector2(0.5f, 0.5f));
 				for (int k = 0; k < 32; k++)
 				{
 					double a = k * DetMath.Pi / 16.0;
-					v.Add(new UnityEngine.Vector3((float)(park.PondX + DetMath.Cos(a) * r - ox), y, (float)(park.PondZ + DetMath.Sin(a) * r - oz)));
+					double dx = DetMath.Cos(a), dz = DetMath.Sin(a);
+					v.Add(new UnityEngine.Vector3((float)(park.PondX + dx * r - ox), y, (float)(park.PondZ + dz * r - oz)));
+					uv.Add(new Vector2(Mathf.Clamp01((float)(0.5 + dx * 0.5)), Mathf.Clamp01((float)(0.5 + dz * 0.5))));
 				}
 				for (int k = 0; k < 32; k++)
 				{
 					Up(tris, v, b, b + 1 + k, b + 1 + (k + 1) % 32);
 				}
 			}
-			if (v.Count == 0)
+			return SurfaceMesh(v, tris, uv?.ToArray());
+		}
+
+		private static RoadMeshData SurfaceMesh(List<UnityEngine.Vector3> v, List<int> tris, Vector2[] uv = null)
+		{
+			if (v == null || v.Count == 0)
 			{
 				return null;
 			}
 			UnityEngine.Vector3[] normals = new UnityEngine.Vector3[v.Count];
-			UnityEngine.Vector2[] uv = new UnityEngine.Vector2[v.Count];
 			for (int k = 0; k < v.Count; k++)
-			{
 				normals[k] = UnityEngine.Vector3.up;
-				uv[k] = new UnityEngine.Vector2(v[k].x / 40f, v[k].z / 40f);
+			if (uv == null)
+			{
+				uv = new Vector2[v.Count];
+				for (int k = 0; k < v.Count; k++)
+					uv[k] = new Vector2(v[k].x / 40f, v[k].z / 40f);
 			}
 			return new RoadMeshData { Vertices = v.ToArray(), Normals = normals, Uv = uv, Triangles = new[] { tris.ToArray() } };
+		}
+
+		internal static Material IceMaterial(Shader shader)
+		{
+			const int size = 64;
+			var texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
+			{
+				name = "OpenWorld Pond Ice",
+				filterMode = FilterMode.Point,
+				wrapMode = TextureWrapMode.Clamp,
+				hideFlags = HideFlags.HideAndDontSave
+			};
+			var pixels = new Color32[size * size];
+			var clearIce = new Color32(126, 173, 196, 255);
+			var frost = new Color32(225, 237, 242, 255);
+			for (int z = 0; z < size; z++)
+			{
+				for (int x = 0; x < size; x++)
+				{
+					double u = (x + 0.5) / size - 0.5, v = (z + 0.5) / size - 0.5;
+					double shore = Noise.Step(0.22, 0.43, Math.Sqrt(u * u + v * v));
+					double cloud = Noise.Fbm(623UL, x, z, 22.0, 3, 0.5);
+					float amount = (float)Noise.Step(-0.42, 0.52, cloud + shore * 0.46);
+					pixels[z * size + x] = Color32.Lerp(clearIce, frost, amount);
+				}
+			}
+			texture.SetPixels32(pixels);
+			texture.Apply(true, true);
+			var material = new Material(shader) { name = texture.name, hideFlags = HideFlags.HideAndDontSave };
+			material.mainTexture = texture;
+			if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.66f);
+			return material;
 		}
 
 		/// <summary>

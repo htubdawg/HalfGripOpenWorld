@@ -6,6 +6,11 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Next work on `gpt-christmas-branch`
 
+All five park ponds now freeze in December through February or ForceWinter. The ice shares its visible surface with a low-grip
+collider, and Auto guests pick up the host's date. The lot checks found 74 ploughed piles, including 40 that extend onto clear
+grass and 32 compact mounds on tight lots. The mod compiles against the game assemblies and the pond, snow and water checks
+pass. Ice handling and the new pile shapes still need an in-game drive. See [items 101 and 102](TESTING.md).
+
 The [Christmas performance pass](CHRISTMAS.md#performance-pass) caches original pixels once per source texture and skips
 material lookups for unchanged stages. Ready streamed tiles request their exact missing stages, nearest first. The race queues
 up to 12 preparations on workers and uploads up to two prefetched materials per frame on the main thread. A regular streamed

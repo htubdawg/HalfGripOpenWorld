@@ -8,7 +8,14 @@ namespace HalfGripOpenWorld
 	internal sealed class ParkingSnow
 	{
 		internal const double PileLength = 2.5 * Traffic.CarLength;
+		internal const double PileWidth = 12;
 		internal const double PileHeight = 11.25; // 2.5 times the car's roughly 4.5-unit height.
+		private static readonly TerrainGrid Terrain = new TerrainGrid(0, 0, 0, null);
+		private static readonly double[] EdgeOffsets = { 0, -5, 5, -10, 10, -15, 15 };
+		private static readonly (double length, double width)[] PileSizes =
+		{
+			(PileLength, PileWidth), (24.5, PileWidth), (20, 10), (17, 8)
+		};
 		private readonly double ox, oz;
 		private readonly List<Vector3> vertices = new List<Vector3>();
 		private readonly List<Vector3> normals = new List<Vector3>();
@@ -128,22 +135,90 @@ namespace HalfGripOpenWorld
 
 		internal static IEnumerable<(double u, double v, double along, double across)> PileSites(Town.Lot lot)
 		{
-			const double halfLength = PileLength * 0.5;
-			switch (lot.Kind)
+			bool sideEdge = lot.Kind == LotKind.Shop;
+			double preferred = lot.Kind switch
 			{
-				case LotKind.CarPark:
-					yield return (0, lot.D - 2.4, halfLength, 1.9);
-					break;
-				case LotKind.Shop:
-					yield return (-lot.W * 0.5 + 2.9, 30.5, 2.1, halfLength);
-					break;
-				case LotKind.Retail:
-					yield return (-lot.W * 0.27, lot.D - 2.8, halfLength, 2.1);
-					break;
-				case LotKind.Shoopz:
-					yield return (0, lot.D - 3.7, halfLength, 2.7);
-					break;
+				LotKind.CarPark or LotKind.Shoopz => 0,
+				LotKind.Retail => -lot.W * 0.27,
+				LotKind.Shop => 30.5,
+				_ => double.NaN
+			};
+			if (double.IsNaN(preferred)) yield break;
+
+			// Hold the inner toe in the unused strip and put the extra width beyond the paving.
+			const double onPaving = 5.0;
+			double half = lot.W * 0.5;
+			foreach (var (length, width) in PileSizes)
+			{
+				foreach (double offset in EdgeOffsets)
+				{
+					double centre = preferred + offset, longRadius = length * 0.5, shortRadius = width * 0.5;
+					if (sideEdge)
+					{
+						if (centre - longRadius < 11 || centre + longRadius > lot.D) continue;
+						double sideU = half + shortRadius - onPaving;
+						foreach (int side in new[] { -1, 1 })
+						{
+							if (!ClearSpill(lot, side * sideU, centre, shortRadius, longRadius)) continue;
+							yield return (side * sideU, centre, shortRadius, longRadius);
+							yield break;
+						}
+					}
+					else
+					{
+						if (Math.Abs(centre) + longRadius > half - 0.5) continue;
+						double rearV = lot.D + shortRadius - onPaving;
+						if (!ClearSpill(lot, centre, rearV, longRadius, shortRadius)) continue;
+						yield return (centre, rearV, longRadius, shortRadius);
+						yield break;
+					}
+				}
 			}
+
+			// Larger lots have room beside the building past the parking. Tight lots get a proportionally smaller mound.
+			if (lot.Kind == LotKind.Retail || lot.Kind == LotKind.Shoopz)
+			{
+				Town.Building(lot.Kind, out double buildingWidth, out double front, out double depth);
+				double centre = front + depth * 0.5, length = PileLength;
+				if (lot.Kind == LotKind.Shoopz)
+				{
+					// The fir and snowman stand by the front corners of the store.
+					centre = front + depth * 0.75;
+					length = 24.5;
+				}
+				yield return ((half + buildingWidth * 0.5) * 0.5, centre, PileWidth * 0.5, length * 0.5);
+			}
+			else if (sideEdge)
+				yield return (-half + 2.8, 36.0, 2.5, 7.0);
+			else
+				yield return (0, lot.D - 2.8, 7.0, 2.5);
+		}
+
+		// Check the spill band across the whole footprint, including space between the mesh's outline vertices.
+		internal static bool ClearSpill(Town.Lot lot, double u, double v, double along, double across)
+		{
+			int nu = (int)Math.Ceiling(along), nv = (int)Math.Ceiling(across);
+			for (int i = 0; i <= nu; i++)
+			{
+				double a = u + along * (2.0 * i / nu - 1);
+				for (int j = 0; j <= nv; j++)
+				{
+					double b = v + across * (2.0 * j / nv - 1);
+					if (Math.Abs(a) <= lot.W * 0.5 && b <= lot.D) continue;
+					Town.World(lot, a, b, out double x, out double z);
+					if (!WorldGen.Inside(x, z) || !Network.Clear(x, z, -1, Network.Verge + 2) ||
+						Town.Taken(x, z, 1, lot) || Parks.At(x, z) || Signs.Near(x, z, 2))
+						return false;
+					double y = Terrain.At(x, z) - Network.Lift;
+					double water = Rivers.DrawnWater(x, z);
+					if (!double.IsNaN(water) && y < water + 0.5) return false;
+					double slope = Math.Abs(y - (Terrain.At(x + lot.Dz * 2, z - lot.Dx * 2) - Network.Lift)) * 0.5;
+					Cover cover = LandUse.Classify(x, z, y, slope, out _);
+					if (cover != Cover.Garden && cover != Cover.Grass && cover != Cover.Meadow && cover != Cover.Pasture)
+						return false;
+				}
+			}
+			return true;
 		}
 
 		internal sealed class PileMesh
@@ -171,11 +246,13 @@ namespace HalfGripOpenWorld
 			const int sides = 12;
 			int start = pileVertices.Count;
 			var rng = new Rng(Noise.Mix(lot.Hash ^ (ulong)(long)(u * 103 + v * 211)));
-			const double height = PileHeight;
+			double height = PileHeight * Math.Min(1, 2 * Math.Min(along, across) / PileWidth);
 			void Point(double x, double z, double rise)
 			{
 				Town.World(lot, x, z, out double px, out double pz);
-				float floor = (float)(Town.Surface(lot, x) + Network.Lift - 0.065);
+				bool onPaving = Math.Abs(x) <= lot.W * 0.5 && z <= lot.D;
+				double ground = onPaving ? Town.Surface(lot, x) + Network.Lift : Terrain.At(px, pz);
+				float floor = (float)(ground - 0.18);
 				pileGround.Add(floor);
 				pileVertices.Add(new Vector3((float)(px - ox), floor + (float)rise, (float)(pz - oz)));
 			}
@@ -185,7 +262,7 @@ namespace HalfGripOpenWorld
 				double edge = i % 3 == 0 ? 1 : rng.Range(0.82, 1.0);
 				double x = DetMath.Cos(a) * along * edge, z = DetMath.Sin(a) * across * edge;
 				Point(u + x, v + z, 0);
-				Point(u + x * 0.55, v + z * 0.49, height * rng.Range(0.42, 0.80));
+				Point(u + x * 0.55, v + z * 0.55, height * rng.Range(0.40, 0.66));
 			}
 			int top = pileVertices.Count;
 			Point(u + along * 0.13, v - across * 0.05, height);
