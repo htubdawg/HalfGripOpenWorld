@@ -27,6 +27,13 @@ Snowmen on park lawns and at Shoopz break locally when hit by the player's car. 
 
 [In-game checklist item 101](TESTING.md) covers the new features, including pine appearance, impact and respawn, pile colliders and multiplayer date arrival. The live driving performance target remains open.
 
+Open [Christmas playtest follow-ups](CHRISTMAS.md#parking-and-snowman-playtest-follow-ups)
+
+- Check all snowman placements for working collisions and breakage after a report of at least one non-colliding snowman. Match the snowy-pine impact flurry when a snowman breaks.
+- Use one ploughed pile per parking lot, about 2.5 times a car's height and length, with bays and drive aisles clear.
+- Vary parking-lot tyre marks and add occasional diagonal shortcuts.
+- Connect the Shoopz lot to the road with a proper entrance and exit where it currently meets the gravel shoulder.
+
 ## House decorations on `gpt-christmas-branch`
 
 The generated map dresses 1,329 of 1,670 houses, cottages and farmhouses (79.6%) with warm-white eaves lights and a wreath on the front door. The building generator batches the trim by streamed tile and shares the town decorations' materials. The lights glow from 17:00 to 07:00. The mod compiles against the game DLLs, and the generated decoration meshes passed the geometry check. In-game checks are in [item 100](TESTING.md).
