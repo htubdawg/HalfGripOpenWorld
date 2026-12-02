@@ -17,6 +17,9 @@ namespace HalfGripOpenWorld
 	/// </summary>
 	internal static class WorldGen
 	{
+		/// <summary>Side length of one streamed world tile.</summary>
+		internal const float TileSize = 250f;
+
 		/// <summary>
 		/// The world's seed. Fixed, so the world is the same every time and for everybody: it is a place to learn, not a new track each
 		/// race. Changing it changes the world, so every player in a room needs the same mod version.

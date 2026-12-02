@@ -941,7 +941,7 @@ namespace HalfGripOpenWorld
 			return best;
 		}
 
-		private static bool Fits(double x, double z, Park park)
+		internal static bool Fits(double x, double z, Park park)
 		{
 			if ((park != null && !park.In(x, z)) || !Network.Claims(x, z, -1, 0.0, 1.5) || Town.Taken(x, z, 2.0) || Wet(x, z, 2.0))
 			{

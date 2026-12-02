@@ -659,11 +659,11 @@ internal static class Program
 			return false;
 		}
 		if (!ParkingSnowChecks()) return false;
-		if (!RoofSnowChecks()) return false;
+		if (!RoofSnowChecks() || !SnowPropChecks()) return false;
 		FarGrid.Ensure();
 		byte[] summer = FarGrid.Picture(0), winter = FarGrid.Picture(1), summerAgain = FarGrid.Picture(0);
 		if (!System.Linq.Enumerable.SequenceEqual(summer,summerAgain) || System.Linq.Enumerable.SequenceEqual(summer,winter)) return false;
-		Console.WriteLine("snow: gradual road stages, kerb and verge contrast, parking ribbons, roof slots and seasonal far picture pass");
+		Console.WriteLine("snow: gradual road stages, kerb and verge contrast, parking ribbons and piles, winter props, roof slots and seasonal far picture pass");
 		return true;
 	}
 
@@ -700,8 +700,36 @@ internal static class Program
 			parking.Add(lot);
 			RoadMeshData mesh = parking.Mesh();
 			bool marked = lot.Kind == LotKind.CarPark || lot.Kind == LotKind.Retail || lot.Kind == LotKind.Shop || lot.Kind == LotKind.Shoopz;
-			if (marked != (mesh != null)) return false;
+			var piles = parking.Piles();
+			if (marked != (mesh != null) || marked != (piles != null)) return false;
 			if (!marked) continue;
+			foreach (var site in ParkingSnow.PileSites(lot))
+			{
+				if (Math.Abs(site.u) + site.along >= lot.W * 0.5 || site.v + site.across >= lot.D ||
+					Town.InBuilding(lot, site.u + site.along, site.v - site.across) ||
+					Town.InBuilding(lot, site.u - site.along, site.v - site.across))
+					return false;
+				if (lot.Kind == LotKind.CarPark)
+				{
+					Town.CarParkRows(lot, out int aisles, out _);
+					for (int k = 0; k < aisles; k++)
+					{
+						double aisle = Town.CarParkAisleU(lot, k) + Town.CarParkUnit * 0.5;
+						if (Math.Abs(site.u - aisle) < Town.CarParkAisle * 0.5 + site.along) return false;
+					}
+					if (site.v - site.across <= lot.D - Town.CarParkBack) return false;
+				}
+				foreach (Vector3 edge in mesh.Vertices)
+				{
+					Town.Local(lot, lot.X + edge.x, lot.Z + edge.z, out double u, out double v);
+					if (Math.Abs(u - site.u) < site.along && Math.Abs(v - site.v) < site.across) return false;
+				}
+			}
+			for (int i = 0; i < piles.Faces.Length; i += 3)
+			{
+				Vector3 a = piles.Vertices[piles.Faces[i]], b = piles.Vertices[piles.Faces[i + 1]], c = piles.Vertices[piles.Faces[i + 2]];
+				if (Vector3.Cross(b - a, c - a).y <= 0.0001f) return false;
+			}
 			count++;
 			var edges = mesh.Vertices;
 			foreach (Vector3 edge in edges)
@@ -726,6 +754,38 @@ internal static class Program
 			}
 		}
 		return count > 0;
+	}
+
+	private static bool SnowPropChecks()
+	{
+		if (ParkingSnow.PileStage(0, 0) != 0 || ParkingSnow.PileStage(0.20, 0) != 1 ||
+			ParkingSnow.PileStage(0.38, 1) != 1 || ParkingSnow.PileStage(0.42, 1) != 2 ||
+			ParkingSnow.PileStage(0.62, 3) != 3 || ParkingSnow.PileStage(0.62, 2) != 2 ||
+			ParkingSnow.PileStage(1, 0) != 3 || ParkingSnow.PileStage(0.13, 1) != 0)
+			return false;
+		RoadMeshData snowman = Snowmen.Build(), chunks = Snowmen.Build(true);
+		foreach (RoadMeshData model in new[] { snowman, chunks })
+		{
+			int[] faces = model.Triangles[0];
+			if (faces.Length == 0) return false;
+			for (int i = 0; i < faces.Length; i += 3)
+			{
+				Vector3 a = model.Vertices[faces[i]], b = model.Vertices[faces[i + 1]], c = model.Vertices[faces[i + 2]];
+				if (Vector3.Dot(Vector3.Cross(b - a, c - a), model.Normals[faces[i]]) <= 0) return false;
+			}
+		}
+		foreach (Snowmen.Site site in Snowmen.Sites)
+		{
+			if (site.Park != null && (!site.Park.In(site.X, site.Z) || !Parks.Fits(site.X, site.Z, site.Park) ||
+				!Network.Claims(site.X, site.Z, -1, 0, 4)))
+				return false;
+			if (Math.Abs(Mesh(site.X, site.Z) - site.Y) > 1) return false;
+		}
+		Vector3 origin = Vector3.up * 5, east = origin + Vector3.right, north = origin + Vector3.forward;
+		return Snowmen.Sites.Count > 1 && PineSnow.CatchesSnow(origin, north, east, 10) &&
+			!PineSnow.CatchesSnow(origin, east, north, 10) &&
+			!PineSnow.CatchesSnow(origin, origin + Vector3.up, east, 10) &&
+			!PineSnow.CatchesSnow(Vector3.zero, Vector3.forward, Vector3.right, 10);
 	}
 
 	private static bool ChristmasChecks()
@@ -760,9 +820,16 @@ internal static class Program
 				!Network.Claims(x, z, -1, 0, 10) || Parks.Pond(x, z, 10, out _) ||
 				Parks.Benches.Exists(b => (x - b.X) * (x - b.X) + (z - b.Z) * (z - b.Z) < 144)) faults++;
 		}
-		int expected = Parks.All.Count + 1 + Town.Lots.FindAll(lot => lot.Kind == LotKind.Market).Count;
-		Console.WriteLine($"christmas: {sites} tree sites, {tree.Vertices.Count / 3} triangles per fir, {faults} faults");
-		return sites == expected && faults == 0;
+		var villages = ChristmasMesh.VillageTrees;
+		foreach (var site in villages)
+		{
+			if (site.place.Kind != PlaceKind.Village || !Network.Claims(site.x, site.z, -1, 0, 10) ||
+				Town.Taken(site.x, site.z, 10) || !Parks.Fits(site.x, site.z, null) ||
+				!ChristmasMesh.LevelLawn(site.x, site.z, 10)) faults++;
+		}
+		int expected = Parks.All.Count + 1 + Town.Lots.FindAll(lot => lot.Kind == LotKind.Market).Count + villages.Count;
+		Console.WriteLine($"christmas: {sites} tree sites ({villages.Count} villages), {tree.Vertices.Count / 3} triangles per fir, {faults} faults");
+		return sites == expected && villages.Count > 0 && faults == 0;
 	}
 
 	private static bool StreetLampChecks()

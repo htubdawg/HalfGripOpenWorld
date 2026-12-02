@@ -69,3 +69,11 @@ owner has reported on it.
      - With ForceDecorations, check that roughly four out of five houses have warm-white bulbs hanging from the eaves and a green wreath with a red bow centered on the front door. Check a terrace, a thatched cottage and a farmhouse. Shops, barns and sheds should be bare.
      - Cross 17:00 and 07:00 and check that the bulbs start and stop glowing. Drive far enough to unload the tiles and shift the origin, then return and check the same homes are decorated and the trim stays aligned.
      - Start a fresh race with Off and check that the trim is gone. In a room, check that an Auto guest sees the same homes decorated once the host's in-season date arrives. During the Christmas performance comparison, check that the house trim hides and returns with the other decorations.
+
+
+101. Village firs and winter props (0.43.0).
+     - In a December Auto race, visit a village church green. Check the trunk sits on the lawn with the boughs clear of doors, paths and passing traffic. Check the bulbs at night. Repeat in July with ForceDecorations.
+     - In ForceWinter, check that pine boughs catch snow above and stay greener underneath. Drive far enough to shift the origin and check the trees still line up with their trunks. Start a fresh race with Off and compare the same stretch of woods.
+     - Drive into the snowman beside the Shoopz store and one on a park lawn. Look for a burst of chunks, then circle nearby and confirm the prop stays broken. Drive more than 160 game units away and return to confirm it rebuilds. Repeat after streaming the tile out and back in.
+     - At Shoopz, a public car park and a retail lot, check the piles are clear of entrances, aisles and bay lines. In snowfall that deepens the lot cover, compare pile heights. Drive over the edge of a pile to check the visible shape and collider agree.
+     - In a room, check that joining during December Auto brings in the seasonal props after receiving the host's date. With one player set to Off, check that their race follows their own override.

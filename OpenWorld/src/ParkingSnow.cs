@@ -12,6 +12,9 @@ namespace HalfGripOpenWorld
 		private readonly List<Vector3> normals = new List<Vector3>();
 		private readonly List<Vector2> uv = new List<Vector2>();
 		private readonly List<int> triangles = new List<int>();
+		private readonly List<Vector3> pileVertices = new List<Vector3>();
+		private readonly List<float> pileGround = new List<float>();
+		private readonly List<int> pileFaces = new List<int>();
 
 		internal ParkingSnow(double ox, double oz)
 		{
@@ -21,6 +24,8 @@ namespace HalfGripOpenWorld
 
 		internal void Add(Town.Lot lot)
 		{
+			foreach (var site in PileSites(lot))
+				AddPile(lot, site.u, site.v, site.along, site.across);
 			if (lot.Kind == LotKind.CarPark)
 			{
 				Town.CarParkRows(lot, out int aisles, out int per);
@@ -84,6 +89,91 @@ namespace HalfGripOpenWorld
 						Path(lot, (side * 4, row - 7), (bypass, row - 7), (bypass, row - 15));
 					Path(lot, (bypass, Town.ShoopzRowB - 9), (bypass, 15), (exit, 7), Mouth(lot, exit));
 				}
+			}
+		}
+
+		internal static IEnumerable<(double u, double v, double along, double across)> PileSites(Town.Lot lot)
+		{
+			switch (lot.Kind)
+			{
+				case LotKind.CarPark:
+					Town.CarParkRows(lot, out int aisles, out _);
+					for (int k = 0; k < aisles; k++)
+					{
+						double edge = Town.CarParkAisleU(lot, k);
+						yield return (edge + Town.CarParkBayLength * 0.5, lot.D - 2.8, 6.7, 2.2);
+						yield return (edge + Town.CarParkUnit - Town.CarParkBayLength * 0.5, lot.D - 2.8, 6.7, 2.2);
+					}
+					break;
+				case LotKind.Shop:
+					yield return (-lot.W * 0.5 + 2.7, 38, 1.9, 6);
+					break;
+				case LotKind.Retail:
+					yield return (-lot.W * 0.27, lot.D - 2.8, 11, 2.1);
+					yield return (lot.W * 0.27, lot.D - 2.8, 11, 2.1);
+					break;
+				case LotKind.Shoopz:
+					yield return (-30, lot.D - 3.7, 9, 2.7);
+					yield return (30, lot.D - 3.7, 9, 2.7);
+					break;
+			}
+		}
+
+		internal sealed class PileMesh
+		{
+			internal Vector3[] Vertices;
+			internal float[] Ground;
+			internal int[] Faces;
+		}
+
+		internal PileMesh Piles() => pileFaces.Count == 0 ? null : new PileMesh
+		{
+			Vertices = pileVertices.ToArray(), Ground = pileGround.ToArray(), Faces = pileFaces.ToArray()
+		};
+
+		internal static int PileStage(double cover, int previous)
+		{
+			// A little overlap keeps the mesh and its collider from changing back and forth during a light shower.
+			if (cover >= (previous == 3 ? 0.60 : 0.65)) return 3;
+			if (cover >= (previous >= 2 ? 0.34 : 0.39)) return 2;
+			return cover >= (previous >= 1 ? 0.14 : 0.18) ? 1 : 0;
+		}
+
+		private void AddPile(Town.Lot lot, double u, double v, double along, double across)
+		{
+			const int sides = 10;
+			int start = pileVertices.Count;
+			var rng = new Rng(Noise.Mix(lot.Hash ^ (ulong)(long)(u * 103 + v * 211)));
+			double height = rng.Range(1.7, 2.6);
+			void Point(double x, double z, double rise)
+			{
+				Town.World(lot, x, z, out double px, out double pz);
+				float floor = (float)(Town.Surface(lot, x) + Network.Lift - 0.065);
+				pileGround.Add(floor);
+				pileVertices.Add(new Vector3((float)(px - ox), floor + (float)rise, (float)(pz - oz)));
+			}
+			for (int i = 0; i < sides; i++)
+			{
+				double a = i * (2 * DetMath.Pi / sides);
+				double edge = rng.Range(0.82, 1.0);
+				double x = DetMath.Cos(a) * along * edge, z = DetMath.Sin(a) * across * edge;
+				Point(u + x, v + z, 0);
+				Point(u + x * 0.55, v + z * 0.49, height * rng.Range(0.42, 0.80));
+			}
+			int top = pileVertices.Count;
+			Point(u + along * 0.13, v - across * 0.05, height);
+			for (int i = 0; i < sides; i++)
+			{
+				int a = start + i * 2, b = start + (i + 1) % sides * 2;
+				pileFaces.Add(a);
+				pileFaces.Add(a + 1);
+				pileFaces.Add(b);
+				pileFaces.Add(b);
+				pileFaces.Add(a + 1);
+				pileFaces.Add(b + 1);
+				pileFaces.Add(a + 1);
+				pileFaces.Add(top);
+				pileFaces.Add(b + 1);
 			}
 		}
 

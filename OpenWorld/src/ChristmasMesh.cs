@@ -12,6 +12,73 @@ namespace HalfGripOpenWorld
 		internal static readonly Color[] Colours = { new Color32(93, 58, 39, 255), new Color32(19, 81, 59, 255),
 			new Color32(38, 111, 76, 255), new Color32(195, 37, 43, 255), new Color32(255, 204, 92, 255) };
 		internal const int Lamps = 4;
+		internal const float VillageScale = 0.86f;
+		private static readonly Lazy<(Places.Place place, double x, double z)[]> villageTrees =
+			new Lazy<(Places.Place, double, double)[]>(FindVillageTrees);
+
+		internal static IReadOnlyList<(Places.Place place, double x, double z)> VillageTrees => villageTrees.Value;
+
+		private static (Places.Place, double, double)[] FindVillageTrees()
+		{
+			var sites = new List<(Places.Place, double, double)>();
+			foreach (Places.Place place in Places.All)
+			{
+				if (place.Kind != PlaceKind.Village) continue;
+				int tx = (int)Math.Floor(place.X / WorldGen.TileSize), tz = (int)Math.Floor(place.Z / WorldGen.TileSize);
+				Buildings.Data centre = Buildings.Build(tx, tz, WorldGen.TileSize);
+				double cx = centre.ChurchCentre?.x ?? place.X, cz = centre.ChurchCentre?.z ?? place.Z;
+				var footprints = centre.Footprints;
+				// Building ownership follows the plot's road piece or place centre. Include its neighbouring tiles.
+				int firstX = (int)Math.Floor((cx - 195) / WorldGen.TileSize), lastX = (int)Math.Floor((cx + 195) / WorldGen.TileSize);
+				int firstZ = (int)Math.Floor((cz - 195) / WorldGen.TileSize), lastZ = (int)Math.Floor((cz + 195) / WorldGen.TileSize);
+				for (int j = firstZ; j <= lastZ; j++)
+					for (int i = firstX; i <= lastX; i++)
+						if (i != tx || j != tz) footprints.AddRange(Buildings.Build(i, j, WorldGen.TileSize).Footprints);
+
+				if (VillageGreen(cx, cz, footprints) is (double x, double z))
+					sites.Add((place, x, z));
+			}
+			return sites.ToArray();
+		}
+
+		private static (double, double)? VillageGreen(double cx, double cz, List<(double x, double z, double r)> footprints)
+		{
+			const double clearance = 10;
+			for (int radius = 36; radius <= 96; radius += 6)
+			{
+				for (int k = 0; k < 20; k++)
+				{
+					double a = k * (DetMath.Pi / 10);
+					double x = cx + radius * DetMath.Cos(a), z = cz + radius * DetMath.Sin(a);
+					if (!Network.Claims(x, z, -1, 0, clearance + Network.Verge) || Town.Taken(x, z, clearance) ||
+						!Parks.Fits(x, z, null) || footprints.Exists(f => Near(x, z, f.x, f.z, f.r + clearance)))
+						continue;
+					if (LevelLawn(x, z, clearance)) return (x, z);
+				}
+			}
+			return null;
+		}
+
+		internal static bool LevelLawn(double x, double z, double radius)
+		{
+			double low = WorldGen.Height(x, z), high = low;
+			for (int k = 0; k < 8; k++)
+			{
+				double a = k * DetMath.Pi / 4;
+				double px = x + radius * DetMath.Cos(a), pz = z + radius * DetMath.Sin(a);
+				double height = WorldGen.Height(px, pz);
+				if (Rivers.Water(px, pz, out double water) && height - Network.Lift <= water + 1.5) return false;
+				low = Math.Min(low, height);
+				high = Math.Max(high, height);
+			}
+			return high - low <= radius * 0.28;
+		}
+
+		internal static bool Near(double x, double z, double cx, double cz, double radius)
+		{
+			double dx = x - cx, dz = z - cz;
+			return dx * dx + dz * dz < radius * radius;
+		}
 
 		internal static IEnumerable<(string name, double x, float y, double z, float scale)> Sites()
 		{
@@ -22,6 +89,9 @@ namespace HalfGripOpenWorld
 					yield return (park.Name, x, (float)WorldGen.Height(x, z), z, 0.92f);
 				}
 			}
+			var terrain = new TerrainGrid(0, 0, 0, null);
+			foreach (var site in VillageTrees)
+				yield return (site.place.Name, site.x, (float)terrain.At(site.x, site.z), site.z, VillageScale);
 			foreach (Town.Lot lot in Town.Lots)
 			{
 				double u, v;

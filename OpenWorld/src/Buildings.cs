@@ -127,6 +127,8 @@ namespace HalfGripOpenWorld
 		{
 			internal RoadMeshData Mesh;
 			internal RoadMeshData ParkingTracks;
+			internal ParkingSnow.PileMesh ParkingPiles;
+			internal (double x, double z)? ChurchCentre;
 			internal RoadMeshData HouseDecorations;
 			/// <summary>World x, z and radius of every building, so trees and grass keep off them.</summary>
 			internal List<(double x, double z, double r)> Footprints = new List<(double, double, double)>();
@@ -204,6 +206,7 @@ namespace HalfGripOpenWorld
 			data.Mesh = b.Done();
 			data.HouseDecorations = b.Decorations?.Mesh();
 			data.ParkingTracks = parking?.Mesh();
+			data.ParkingPiles = parking?.Piles();
 			return data;
 		}
 
@@ -763,6 +766,7 @@ namespace HalfGripOpenWorld
 					b.Spire(tx, tz, y + plinth + 30f + 1.4f, ax, az, 12.5f, 20f, Slate);
 					data.Footprints.Add((cx, cz, Math.Sqrt(length * length + width * width) * 0.5));
 					data.Boxes.Add((cx, cz, ax, az, length, width));
+					data.ChurchCentre = (cx, cz);
 					return;
 				}
 			}

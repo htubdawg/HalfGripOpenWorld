@@ -4,6 +4,14 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
+## Christmas plan items on `gpt-christmas-branch`
+
+0.43.0 completes the four remaining implementation items in [the Christmas plan](CHRISTMAS.md). The fixed map has 16 village firs on suitable church greens. Snow settles on upward-facing pine boughs using the existing instanced draws. The winter variant uses a procedural capped pine for source models that Unity cannot read.
+
+Snowmen on park lawns and at Shoopz break locally when hit by the player's car. A prop rebuilds after the player moves more than 160 game units away and comes back within 90, or returns after the tile unloads. Ploughed piles at public car parks, shops, retail and Shoopz use three heights driven by the existing parking cover sample. The parking geometry checks cover lot boundaries, entrances, drive aisles and parking rows.
+
+[In-game checklist item 101](TESTING.md) covers the new features, including pine appearance, impact and respawn, pile colliders and multiplayer date arrival. The live driving performance target remains open.
+
 ## House decorations on `gpt-christmas-branch`
 
 The generated map dresses 1,329 of 1,670 houses, cottages and farmhouses (79.6%) with warm-white eaves lights and a wreath on the front door. The building generator batches the trim by streamed tile and shares the town decorations' materials. The lights glow from 17:00 to 07:00. The mod compiles against the game DLLs, and the generated decoration meshes passed the geometry check. In-game checks are in [item 100](TESTING.md).

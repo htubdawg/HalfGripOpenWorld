@@ -17,7 +17,7 @@ namespace HalfGripOpenWorld
 	internal sealed class Streamer : MonoBehaviour
 	{
 		/// <summary>Side of one tile in game units (about 75 m). The origin shifts by whole tiles.</summary>
-		internal const float TileSize = 250f;
+		internal const float TileSize = WorldGen.TileSize;
 
 		/// <summary>Quads along a tile's side: 5 units apart, fine enough for the car on ground whose smallest bumps are 70 units across.</summary>
 		private const int Quads = 50;
@@ -60,6 +60,8 @@ namespace HalfGripOpenWorld
 		private Material[] circuitMaterials;
 		private Material gravelMaterial;
 		private Material[] parkingTracksMaterial;
+		private Material pileMaterial, snowmanMaterial;
+		private Mesh snowmanMesh, snowmanFragments;
 		private Foliage foliage;
 		private int layer;
 		private int roadLayer;
@@ -241,6 +243,7 @@ namespace HalfGripOpenWorld
 			if (bareSnowMaterials != ChristmasPerf.BareMaterials)
 			{
 				bareSnowMaterials = ChristmasPerf.BareMaterials;
+				foliage?.ComparePines(bareSnowMaterials);
 				foreach (TileSnow tile in surfaceTiles.Values) tile.CompareMaterials(bareSnowMaterials);
 			}
 			Storms storms = Weather.Storms;
@@ -829,8 +832,24 @@ namespace HalfGripOpenWorld
 			MapPicture(tx, tz, map, ground);
 			double elevation = h[(side / 2) * side + side / 2] - Network.Lift;
 			bool roadSnow = snow.HasValue && storms != null && storms.SnowLine < elevation + 50;
-			bool parkingTracks = !snow.HasValue || snow > 0.25 || roadSnow;
-			Buildings.Data buildings = HalfGripOpenWorld.Buildings.Build(tx, tz, TileSize, parkingTracks, buildTrim);
+			bool parkingSnow = !snow.HasValue || snow > 0.25 || roadSnow;
+			Buildings.Data buildings = HalfGripOpenWorld.Buildings.Build(tx, tz, TileSize, parkingSnow, buildTrim);
+			if (buildTrim && Places.All.Exists(place => place.Kind == PlaceKind.Village &&
+				ChristmasMesh.Near((tx + 0.5) * TileSize, (tz + 0.5) * TileSize, place.X, place.Z, 540)))
+			{
+				foreach (var site in ChristmasMesh.VillageTrees)
+					Reserve(site.x, site.z, 13);
+			}
+			if (!snow.HasValue || snow > Snowmen.Cover)
+			{
+				foreach (var site in Snowmen.Sites) Reserve(site.X, site.Z, 5);
+			}
+			void Reserve(double x, double z, double radius)
+			{
+				double ox = tx * (double)TileSize, oz = tz * (double)TileSize;
+				if (x + radius >= ox && x - radius <= ox + TileSize && z + radius >= oz && z - radius <= oz + TileSize)
+					buildings.Footprints.Add((x, z, radius));
+			}
 			Foliage.Scatter(tx, tz, TileSize, Pixels, covers, Network.Clearance(tx, tz, TileSize, Pixels), h, side, (float)step, buildings.Footprints, out Plant[] trees, out Plant[] grass, includeGrass: !(snow > 0.25));
 			RoadMeshData circuit = CircuitMesh.Build(tx, tz, TileSize, out RoadMeshData gravel);
 			RoadMeshData road = RoadMesh.Build(tx, tz, TileSize, new TerrainGrid(x0, z0, side, h), out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
@@ -1223,6 +1242,10 @@ namespace HalfGripOpenWorld
 					data.Surfaces.ParkingTracks = Part(go.transform, "Parking Tyre Tracks", data, data.Buildings.ParkingTracks, parkingTracksMaterial, false, 1f, 1f);
 					data.Surfaces.ParkingTracks.SetActive(false);
 				}
+				if (data.Buildings?.ParkingPiles != null)
+					MakeParkingPiles(go.transform, data);
+				if (!snow.HasValue || snow > Snowmen.Cover)
+					data.Surfaces.SnowmanGroup = MakeSnowmen(go.transform, data);
 				if (!snow.HasValue) pendingSnow.Enqueue(data.Surfaces);
 				else data.Surfaces.Settle(snow.Value, data.RoadCover);
 				if (!snow.HasValue || data.Surfaces.Samples(snowLine)) snowTiles[key] = data.Surfaces;
@@ -1245,6 +1268,69 @@ namespace HalfGripOpenWorld
 			{
 				Mod.Info("Tiles: " + built + " built, " + (buildMs / built).ToString("0.0") + " ms each on the main thread, " + tiles.Count + " loaded");
 			}
+		}
+
+		private void MakeParkingPiles(Transform tile, Heights data)
+		{
+			var go = new GameObject("Ploughed Parking Snow") { layer = roadLayer };
+			go.SetActive(false);
+			go.transform.SetParent(tile, false);
+			pileMaterial ??= Foliage.Plain(material.shader, new Color(0.84f, 0.89f, 0.93f));
+			Mesh mesh = new Mesh { name = "OpenWorld Parking Snow Piles" };
+			go.AddComponent<TileMesh>().Mesh = mesh;
+			go.AddComponent<MeshFilter>().sharedMesh = mesh;
+			var renderer = go.AddComponent<MeshRenderer>();
+			renderer.sharedMaterial = pileMaterial;
+			renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+			var collider = go.AddComponent<MeshCollider>();
+			data.Surfaces.SetPiles(collider, renderer, mesh, data.Buildings.ParkingPiles);
+		}
+
+		private GameObject MakeSnowmen(Transform tile, Heights data)
+		{
+			GameObject group = null;
+			foreach (var site in Snowmen.Sites)
+			{
+				if (TileOf(site.X) != data.Tx || TileOf(site.Z) != data.Tz) continue;
+				if (group == null)
+				{
+					group = new GameObject("Winter Snowmen");
+					group.SetActive(false);
+					group.transform.SetParent(tile, false);
+					if (snowmanMaterial == null)
+					{
+						snowmanMaterial = Foliage.Plain(material.shader, Color.white);
+						var palette = new Texture2D(Snowmen.Colours.Length, 1, TextureFormat.RGBA32, false)
+						{
+							filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave
+						};
+						palette.SetPixels(Snowmen.Colours);
+						palette.Apply(false, true);
+						snowmanMaterial.mainTexture = palette;
+						if (snowmanMaterial.HasProperty("_BaseMap")) snowmanMaterial.SetTexture("_BaseMap", palette);
+						if (snowmanMaterial.HasProperty("_MainTex")) snowmanMaterial.SetTexture("_MainTex", palette);
+						snowmanMesh = SnowmanModel("OpenWorld Snowman", Snowmen.Build());
+						snowmanFragments = SnowmanModel("OpenWorld Snowman Fragment", Snowmen.Build(true));
+					}
+				}
+				var go = new GameObject("Snowman") { layer = roadLayer };
+				go.transform.SetParent(group.transform, false);
+				go.transform.localPosition = new Vector3((float)(site.X - data.Tx * (double)TileSize),
+					site.Y, (float)(site.Z - data.Tz * (double)TileSize));
+				go.transform.localRotation = Quaternion.Euler(0, site.Yaw, 0);
+				go.AddComponent<MeshFilter>().sharedMesh = snowmanMesh;
+				var renderer = go.AddComponent<MeshRenderer>();
+				renderer.sharedMaterial = snowmanMaterial;
+				renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+				go.AddComponent<Snowman>().Setup(player.rb, snowmanFragments);
+			}
+			return group;
+		}
+
+		private static Mesh SnowmanModel(string name, RoadMeshData data)
+		{
+			return new Mesh { name = name, vertices = data.Vertices, normals = data.Normals, uv = data.Uv,
+				triangles = data.Triangles[0] };
 		}
 
 		/// <summary>
@@ -1618,6 +1704,9 @@ namespace HalfGripOpenWorld
 		{
 			WorldAssets.Free(snowMaterials.Values);
 			if (parkingTracksMaterial != null) WorldAssets.Free(parkingTracksMaterial);
+			WorldAssets.Free(new[] { pileMaterial, snowmanMaterial });
+			if (snowmanMesh != null) Destroy(snowmanMesh);
+			if (snowmanFragments != null) Destroy(snowmanFragments);
 			snowMaterials.Clear();
 			FramePerf.Remove();
 			if (Instance == this)
@@ -1678,6 +1767,12 @@ namespace HalfGripOpenWorld
 		private readonly List<Surface> surfaces = new List<Surface>();
 		private readonly List<Surface> renderSurfaces = new List<Surface>();
 		private bool tracksVisible;
+		private int pileStage;
+		private MeshCollider pileCollider;
+		private MeshRenderer pileRenderer;
+		private Mesh pileMesh;
+		private ParkingSnow.PileMesh pileData;
+		private Vector3[] pileVertices;
 		private Texture2D ground;
 		private Color32[] bare;
 		private byte[] mask;
@@ -1685,6 +1780,17 @@ namespace HalfGripOpenWorld
 		internal readonly long Key;
 		internal bool Removed;
 		internal GameObject ParkingTracks;
+		internal GameObject SnowmanGroup;
+
+		internal void SetPiles(MeshCollider collider, MeshRenderer renderer, Mesh mesh, ParkingSnow.PileMesh data)
+		{
+			pileCollider = collider;
+			pileRenderer = renderer;
+			pileRenderer.enabled = !ChristmasPerf.BareMaterials;
+			pileMesh = mesh;
+			pileData = data;
+			pileVertices = (Vector3[])data.Vertices.Clone();
+		}
 
 		internal TileSnow(Streamer streamer, long key, int tx, int tz, double elevation, Texture2D texture, Color32[] colours, byte[] snowMask)
 		{
@@ -1755,9 +1861,10 @@ namespace HalfGripOpenWorld
 			foreach (Surface group in renderSurfaces)
 				group.Renderer.sharedMaterials = bareMaterials ? group.Sources : group.Shown ?? group.Sources;
 			if (ParkingTracks != null) ParkingTracks.SetActive(!bareMaterials && tracksVisible);
+			if (pileRenderer != null) pileRenderer.enabled = !bareMaterials;
 		}
 
-		internal bool Samples(double snowLine) => hasRoad && snowLine < height + 50;
+		internal bool Samples(double snowLine) => (hasRoad || pileCollider != null) && snowLine < height + 50;
 		internal Storms.RoadSnow Sample(Storms storms, double time) => storms.CoverAt(x, z, time, height);
 		internal void ShowRoad(Storms.RoadSnow road) => Show(road, 0, false);
 
@@ -1779,6 +1886,7 @@ namespace HalfGripOpenWorld
 				mask = null;
 				ground = null;
 			}
+			if (SnowmanGroup != null) SnowmanGroup.SetActive(cover > Snowmen.Cover);
 			Show(sampled ?? new Storms.RoadSnow(cover), cover, true);
 			// Once settled, the periodic road update only visits renderers with road slots.
 			foreach (Surface group in surfaces) group.Slots.RemoveAll(slot => !slot.dynamic);
@@ -1787,6 +1895,7 @@ namespace HalfGripOpenWorld
 
 		private void Show(Storms.RoadSnow road, double cover, bool settling)
 		{
+			if (pileCollider != null) ShowPiles(road.At(RoadKind.Street));
 			if (ParkingTracks != null)
 			{
 				tracksVisible = road.At(RoadKind.Street) >= 0.36;
@@ -1809,6 +1918,26 @@ namespace HalfGripOpenWorld
 				}
 				if (changed) group.Renderer.sharedMaterials = ChristmasPerf.BareMaterials ? group.Sources : group.Shown;
 			}
+		}
+
+		private void ShowPiles(double cover)
+		{
+			int stage = ParkingSnow.PileStage(cover, pileStage);
+			if (stage == pileStage) return;
+			pileStage = stage;
+			if (stage != 0)
+			{
+				float scale = stage == 1 ? 0.42f : stage == 2 ? 0.70f : 1f;
+				for (int i = 0; i < pileVertices.Length; i++)
+					pileVertices[i].y = Mathf.Lerp(pileData.Ground[i], pileData.Vertices[i].y, scale);
+				pileCollider.sharedMesh = null;
+				pileMesh.vertices = pileVertices;
+				if (pileMesh.subMeshCount == 0 || pileMesh.GetIndexCount(0) == 0) pileMesh.triangles = pileData.Faces;
+				pileMesh.RecalculateNormals();
+				pileMesh.RecalculateBounds();
+				pileCollider.sharedMesh = pileMesh;
+			}
+			pileCollider.gameObject.SetActive(stage != 0);
 		}
 	}
 

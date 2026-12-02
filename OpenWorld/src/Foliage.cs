@@ -32,6 +32,7 @@ namespace HalfGripOpenWorld
 		internal sealed class Model
 		{
 			public string Name;
+			public bool Procedural;
 			public float Height;
 			/// <summary>How far the model reaches out from its middle (any way round), in its own units.</summary>
 			public float Radius;
@@ -176,7 +177,7 @@ namespace HalfGripOpenWorld
 			Material needles = Foliage.Plain(shader, new Color(0.18f, 0.34f, 0.18f));
 			for (int k = 0; k < 2; k++)
 			{
-				Model model = new Model { Name = "Pine" + (k + 1), Height = 30f, Radius = 7f };
+				Model model = new Model { Name = "Pine" + (k + 1), Procedural = true, Height = 30f, Radius = 7f };
 				model.Parts.Add(new Part { Mesh = Foliage.Cone(1.1f, 9f, 0f, 6), Materials = new[] { bark }, Local = Matrix4x4.identity });
 				for (int c = 0; c < 3; c++)
 				{
@@ -226,6 +227,9 @@ namespace HalfGripOpenWorld
 		private readonly Dictionary<long, TileFoliage> tiles = new Dictionary<long, TileFoliage>();
 		private readonly List<(Mesh mesh, int sub, Material material)> treeDraws = new List<(Mesh, int, Material)>();
 		private Mesh tuft;
+		private PineSnow pineSnow;
+		private PineSnow.Draw[][] winterTrees;
+		private bool compareBare;
 		private Material[] grassMaterials;
 		private int carTx = int.MinValue, carTz = int.MinValue;
 		private bool broken;
@@ -248,6 +252,7 @@ namespace HalfGripOpenWorld
 			{
 				WorldAssets.Free(grassMaterials);
 			}
+			pineSnow?.Free();
 			if (tuft != null)
 			{
 				Destroy(tuft);
@@ -257,6 +262,7 @@ namespace HalfGripOpenWorld
 		internal void Setup(Shader shader)
 		{
 			Trees.Fallback(shader);
+			pineSnow = new PineSnow(shader);
 			tuft = Tuft();
 			grassMaterials = new[]
 			{
@@ -328,6 +334,8 @@ namespace HalfGripOpenWorld
 				}
 			}
 		}
+
+		internal void ComparePines(bool bare) => compareBare = bare;
 
 		/// <summary>The car's tile, each frame: the grass and the trees' shadows follow it.</summary>
 		internal void Follow(int tx, int tz)
@@ -516,6 +524,19 @@ namespace HalfGripOpenWorld
 					UpdateTileFoliage(reach);
 				lastShift = Origin.Shifts;
 				grassHidden = SnowLying;
+				if (SnowLying && winterTrees == null)
+				{
+					try
+					{
+						winterTrees = pineSnow.Build();
+					}
+					catch (Exception e)
+					{
+						Mod.Log.LogWarning("Could not prepare snowy pines: " + e.Message);
+						winterTrees = new PineSnow.Draw[treeDraws.Count][];
+					}
+				}
+				bool winter = SnowLying && !compareBare;
 				foreach (Cell cell in cells.Values)
 				{
 					if (cell.Dirty || regather)
@@ -524,13 +545,14 @@ namespace HalfGripOpenWorld
 					}
 					for (int k = 0; k < treeDraws.Count; k++)
 					{
+						PineSnow.Draw[] variant = winter ? winterTrees[k] : null;
 						if (cell.HasNear)
 						{
-							Draw(treeDraws[k].mesh, treeDraws[k].sub, treeDraws[k].material, cell.Near[k], cell.NearCount[k], cell.NearBox, ShadowCastingMode.On);
+							DrawTree(k, variant, cell.Near[k], cell.NearCount[k], cell.NearBox, ShadowCastingMode.On);
 						}
 						if (cell.HasFar)
 						{
-							Draw(treeDraws[k].mesh, treeDraws[k].sub, treeDraws[k].material, cell.Far[k], cell.FarCount[k], cell.FarBox, ShadowCastingMode.Off);
+							DrawTree(k, variant, cell.Far[k], cell.FarCount[k], cell.FarBox, ShadowCastingMode.Off);
 						}
 					}
 				}
@@ -541,6 +563,18 @@ namespace HalfGripOpenWorld
 				broken = true;
 				Mod.Log.LogWarning("Trees and grass cannot be drawn instanced here, so they are off: " + e.Message);
 			}
+		}
+
+		private void DrawTree(int index, PineSnow.Draw[] variant, Matrix4x4[] matrices, int count, Bounds box, ShadowCastingMode shadows)
+		{
+			if (variant == null)
+			{
+				var (mesh, sub, material) = treeDraws[index];
+				Draw(mesh, sub, material, matrices, count, box, shadows);
+				return;
+			}
+			foreach (PineSnow.Draw draw in variant)
+				Draw(draw.Mesh, draw.Sub, draw.Material, matrices, count, box, shadows);
 		}
 
 		private void UpdateTileFoliage(int reach)

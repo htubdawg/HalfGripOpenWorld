@@ -12,6 +12,8 @@ standing decisions.
 
 The race calendar, seasonal snow line, winter deer coat, and decorated trees at Shoopz, in every park and in the market squares are implemented. The bulbs and stars glow from 17:00 until 07:00 on the sky clock. The picture below is a model preview rendered from the game mesh. In 0.42.0, high-street lamp posts stand year-round and carry a wreath with a red bow, spiral ribbon and warm-white lights during the decoration season. The street lanterns and Christmas bulbs glow from 17:00 to 07:00. About 80% of houses, cottages and farmhouses have eaves lights and a wreath on the front door in season.
 
+0.43.0 adds firs on suitable village church greens, snow on pine boughs, breakable snowmen and ploughed parking-lot piles. The village firs follow the decoration window. Pine snow and snowmen follow settled snow. Pile heights follow the local parking surface's snow cover.
+
 ![Christmas fir by day and at night](christmas-fir.png)
 
 ## The owner's decisions
@@ -82,8 +84,8 @@ whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the p
 
 ## Snowmen and ploughed snow
 
-- **Snowmen**: breakable winter props. A broken snowman stays broken while the player is in the area and respawns when they leave and return.
-- **Parking-lot snow piles**: build up where ploughing pushes snow aside, such as at lot edges and at the ends of parking rows. Keep parking bays, driving aisles and entrances clear.
+- **Snowmen** stand on park lawns and beside the Shoopz store when snow is lying. They scatter snow chunks when hit by the local player. A broken snowman respawns when the player travels more than 160 game units away and comes back within 90 units.
+- **Parking-lot snow piles** sit behind row ends in public car parks and along unused edges at Shoopz, shops and retail. Three heights follow the existing street-cover sample. The pile footprints leave the bays, aisles and entrances usable.
 
 ## Decorations
 
@@ -97,7 +99,7 @@ whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the p
 - **On each lamp in season**: a wreath with a red bow at the top, a red ribbon spiralled down the pole, a string of small lights wound
   round it.
 - **Houses**: a stable selection of about 80% of houses, cottages and farmhouses gets warm-white eaves lights and a front-door wreath with a red bow. The building generator places the trim on the actual eave edges and door bays. Each streamed tile batches the trim in one visual mesh.
-- The lamps' and decorations' meshes in one new file kept like `SignalMesh` (built apart from Unity's objects); that is the only new file.
+- The lamps' and decorations' geometry is built apart from the scene objects that draw it.
 
 ## Checks
 
