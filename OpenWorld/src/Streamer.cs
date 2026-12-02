@@ -59,19 +59,20 @@ namespace HalfGripOpenWorld
 		private Material[] buildingMaterials;
 		private Material[] circuitMaterials;
 		private Material gravelMaterial;
+		private Material[] parkingTracksMaterial;
 		private Foliage foliage;
 		private int layer;
 		private int roadLayer;
 		private MaterialPropertyBlock block;
-		private readonly Dictionary<(Material, int, RoadKind?), Material> snowMaterials = new Dictionary<(Material, int, RoadKind?), Material>();
-		internal Material SnowMaterial(Material source, int stage, RoadKind? wheels)
+		private readonly Dictionary<(Material, int, RoadKind, RoadMesh.SnowSurface), Material> snowMaterials = new Dictionary<(Material, int, RoadKind, RoadMesh.SnowSurface), Material>();
+		internal Material SnowMaterial(Material source, int stage, RoadKind wheels, RoadMesh.SnowSurface surface)
 		{
 			if (stage == 0) return source;
-			var key = (source, stage, wheels);
+			var key = (source, stage, wheels, surface);
 			if (!snowMaterials.TryGetValue(key, out Material material))
 			{
 				string property = source.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex";
-				Texture2D texture = RoadMesh.SnowTexture((Texture2D)source.GetTexture(property), stage, wheels);
+				Texture2D texture = RoadMesh.SnowTexture((Texture2D)source.GetTexture(property), stage, wheels, surface);
 				material = new Material(source) { name = source.name + " snow " + stage, hideFlags = HideFlags.HideAndDontSave };
 				if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
 				if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
@@ -82,7 +83,15 @@ namespace HalfGripOpenWorld
 		private float underwater;
 
 		private readonly Dictionary<long, TileSnow> snowTiles = new Dictionary<long, TileSnow>();
-		private readonly Queue<TileSnow> snowQueue = new Queue<TileSnow>();
+		private readonly Queue<TileSnow> pendingSnow = new Queue<TileSnow>();
+		private Task<(TileSnow tile, Storms.RoadSnow road)[]> snowSampling;
+		private (TileSnow tile, Storms.RoadSnow road)[] snowSamples;
+		private int snowSampleIndex;
+		private float nextSnowSample;
+
+		// A client may stream some tiles before receiving the race's calendar.
+		private static double? SettledSnow => Weather.Season != null && !Weather.Season.Date.HasValue
+			? null : Weather.Storms?.SnowCover ?? 0;
 		private readonly Dictionary<long, GameObject> tiles = new Dictionary<long, GameObject>();
 
 		/// <summary>Each loaded tile's trees, for their trunk colliders, which only the tiles round the car get (<see cref="Trunks(int, int)"/>).</summary>
@@ -111,6 +120,7 @@ namespace HalfGripOpenWorld
 			internal Color32[] Ground;
 			internal byte[] SnowMask;
 			internal double Elevation;
+			internal Storms.RoadSnow? RoadCover;
 			internal TileSnow Surfaces;
 			/// <summary>The map picture, for <see cref="MapView"/>.</summary>
 			internal Color32[] Map;
@@ -209,10 +219,67 @@ namespace HalfGripOpenWorld
 					long key = Key(tx, tz);
 					if (!tiles.ContainsKey(key) && InWorld(tx, tz))
 					{
-						Make(Compute(tx, tz));
+						Make(Compute(tx, tz, SettledSnow, Weather.Storms, Sky.SnowClock));
 					}
 				}
 			}
+		}
+
+		private void UpdateSnow()
+		{
+			Storms storms = Weather.Storms;
+			double? settled = SettledSnow;
+			if (storms == null || !settled.HasValue) return;
+			if (foliage != null) foliage.SnowLying = settled.Value > 0.25;
+
+			const int updatesPerFrame = 4;
+			for (int i = 0; i < updatesPerFrame && pendingSnow.Count > 0; i++)
+			{
+				TileSnow tile = pendingSnow.Dequeue();
+				if (tile.Removed) continue;
+				tile.Settle(settled.Value);
+				if (!tile.Samples(storms.SnowLine)) snowTiles.Remove(tile.Key);
+			}
+
+			if (snowSampling != null && snowSampling.IsCompleted)
+			{
+				if (snowSampling.Status == TaskStatus.RanToCompletion)
+				{
+					snowSamples = snowSampling.Result;
+					snowSampleIndex = 0;
+				}
+				else Mod.Log.LogWarning("Snow sampling failed: " + snowSampling.Exception?.GetBaseException().Message);
+				snowSampling = null;
+			}
+			if (snowSamples != null)
+			{
+				int end = Math.Min(snowSamples.Length, snowSampleIndex + updatesPerFrame);
+				for (; snowSampleIndex < end; snowSampleIndex++)
+				{
+					var (tile, road) = snowSamples[snowSampleIndex];
+					if (!tile.Removed) tile.ShowRoad(road);
+				}
+				if (snowSampleIndex == snowSamples.Length) snowSamples = null;
+			}
+
+			double time = Sky.SnowClock;
+			if (snowSampling != null || snowSamples != null || snowTiles.Count == 0 || time <= 0 || Time.unscaledTime < nextSnowSample) return;
+			nextSnowSample = Time.unscaledTime + 5f;
+			double snowLine = storms.SnowLine;
+			List<TileSnow> active = new List<TileSnow>();
+			foreach (TileSnow tile in snowTiles.Values)
+			{
+				if (tile.Samples(snowLine)) active.Add(tile);
+			}
+			if (active.Count == 0) return;
+			// One sample time and one worker for the loaded roads, even after crossing a tile boundary or skipping the clock.
+			snowSampling = Task.Run(() =>
+			{
+				var result = new (TileSnow, Storms.RoadSnow)[active.Count];
+				for (int i = 0; i < active.Count; i++)
+					result[i] = (active[i], active[i].Sample(storms, time));
+				return result;
+			});
 		}
 
 		private void Update()
@@ -223,17 +290,9 @@ namespace HalfGripOpenWorld
 			{
 				return;
 			}
-			if (foliage != null) foliage.SnowLying = (Weather.Storms?.SnowCover ?? 0) > 0.25;
-			if (Weather.Season?.Date != null)
-			{
-				int count = Math.Min(4, snowQueue.Count);
-				for (int i = 0; i < count; i++)
-				{
-					TileSnow tile = snowQueue.Dequeue();
-					if (tile.Removed || !tile.Refresh()) continue;
-					snowQueue.Enqueue(tile);
-				}
-			}
+			long snowStarted = FramePerf.Now;
+			UpdateSnow();
+			FramePerf.Add(FramePerf.Part.Snow, snowStarted);
 			if (FramePerf.LogDue())
 			{
 				Mod.Log.LogInfo("Frame timings: " + FramePerf.Text()?.Replace("\n", "; ") + "\nFrame timings, every step of Unity's frame: " + FramePerf.AllSteps());
@@ -635,7 +694,7 @@ namespace HalfGripOpenWorld
 			// The tile under the car cannot wait (if a worker has it too, its result is dropped when it comes).
 			if (InWorld(cx, cz) && !tiles.ContainsKey(Key(cx, cz)))
 			{
-				Make(Compute(cx, cz));
+				Make(Compute(cx, cz, SettledSnow, Weather.Storms, Sky.SnowClock));
 			}
 
 			// Finished heights become tiles, a few a frame; one that is no longer wanted is dropped.
@@ -700,12 +759,15 @@ namespace HalfGripOpenWorld
 				long key = wanted[i];
 				Unkey(key, out int tx, out int tz);
 				working.Add(key);
+				double? snow = SettledSnow;
+				Storms storms = Weather.Storms;
+				double snowTime = Sky.SnowClock;
 				Task.Run(() =>
 				{
 					Heights result;
 					try
 					{
-						result = Compute(tx, tz);
+						result = Compute(tx, tz, snow, storms, snowTime);
 					}
 					catch (Exception e)
 					{
@@ -717,7 +779,7 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>The heights of one tile: (Quads + 3) squared samples, from one before its first edge to one past its last.</summary>
-		private static Heights Compute(int tx, int tz)
+		private static Heights Compute(int tx, int tz, double? snow, Storms storms, double snowTime)
 		{
 			int side = Quads + 3;
 			double step = TileSize / Quads;
@@ -731,12 +793,19 @@ namespace HalfGripOpenWorld
 					h[j * side + i] = (float)WorldGen.Height(x0 + i * step, z0 + j * step);
 				}
 			}
-			Color32[] colours = Colours(tx, tz, h, out Cover[] covers, out Color32[] map, out float[] ground, out byte[] snowMask);
+			Color32[] colours = Colours(tx, tz, h, snow, out Cover[] covers, out Color32[] map, out float[] ground, out byte[] snowMask);
 			MapPicture(tx, tz, map, ground);
-			Buildings.Data buildings = HalfGripOpenWorld.Buildings.Build(tx, tz, TileSize);
+			double elevation = h[(side / 2) * side + side / 2] - Network.Lift;
+			bool roadSnow = snow.HasValue && storms != null && storms.SnowLine < elevation + 50;
+			bool parkingTracks = !snow.HasValue || snow > 0.25 || roadSnow;
+			Buildings.Data buildings = HalfGripOpenWorld.Buildings.Build(tx, tz, TileSize, parkingTracks);
 			Foliage.Scatter(tx, tz, TileSize, Pixels, covers, Network.Clearance(tx, tz, TileSize, Pixels), h, side, (float)step, buildings.Footprints, out Plant[] trees, out Plant[] grass);
 			RoadMeshData circuit = CircuitMesh.Build(tx, tz, TileSize, out RoadMeshData gravel);
 			RoadMeshData road = RoadMesh.Build(tx, tz, TileSize, new TerrainGrid(x0, z0, side, h), out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
+			// A tile entering view during a storm should start at the current cover instead of waiting for the next sweep.
+			Storms.RoadSnow? roadCover = null;
+			if (roadSnow && snowTime > 0 && (road != null || tracks != null || circuit != null || buildings.ParkingTracks != null))
+				roadCover = storms.CoverAt((tx + 0.5) * TileSize, (tz + 0.5) * TileSize, snowTime, elevation);
 			return new Heights
 			{
 				Tx = tx,
@@ -744,7 +813,8 @@ namespace HalfGripOpenWorld
 				H = h,
 				Ground = colours,
 				SnowMask = snowMask,
-				Elevation = h[(side / 2) * side + side / 2] - Network.Lift,
+				Elevation = elevation,
+				RoadCover = roadCover,
 				Map = map,
 				Buildings = buildings,
 				Trees = trees,
@@ -767,9 +837,9 @@ namespace HalfGripOpenWorld
 		/// <paramref name="map"/>, with each pixel's ground height from sea level in <paramref name="ground"/>, to start the tile's map
 		/// picture from.
 		/// </summary>
-		private static Color32[] Colours(int tx, int tz, float[] h, out Cover[] covers, out Color32[] map, out float[] ground, out byte[] snowMask)
+		private static Color32[] Colours(int tx, int tz, float[] h, double? snow, out Cover[] covers, out Color32[] map, out float[] ground, out byte[] snowMask)
 		{
-			snowMask = new byte[Pixels * Pixels];
+			snowMask = snow.HasValue ? null : new byte[Pixels * Pixels];
 			covers = new Cover[Pixels * Pixels];
 			map = new Color32[Pixels * Pixels];
 			ground = new float[Pixels * Pixels];
@@ -791,14 +861,16 @@ namespace HalfGripOpenWorld
 					float height = (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
 					float sx = ((b - a) + (d - c)) * 0.5f / step, sz = ((c - a) + (d - b)) * 0.5f / step;
 					double wx = tx * (double)TileSize + lx, wz = tz * (double)TileSize + lz;
-					Cover cover = LandUse.Classify(wx, wz, height - lift, Math.Sqrt(sx * sx + sz * sz), out int crop);
+					double slope = Math.Sqrt(sx * sx + sz * sz);
+					Cover cover = LandUse.Classify(wx, wz, height - lift, slope, out int crop);
 					LandUse.Rgb rgb = LandUse.Colour(cover, crop, wx, wz);
-					snowMask[pj * Pixels + pi] = LandUse.SnowMask(cover, Math.Sqrt(sx*sx + sz*sz), rgb);
-					covers[pj * Pixels + pi] = cover;
-					Color32 colour = new Color32(rgb.R, rgb.G, rgb.B, 255);
-					map[pj * Pixels + pi] = colour;
-					ground[pj * Pixels + pi] = height - (float)lift;
-					colours[pj * Pixels + pi] = colour;
+					int index = pj * Pixels + pi;
+					covers[index] = cover;
+					map[index] = new Color32(rgb.R, rgb.G, rgb.B, 255);
+					ground[index] = height - (float)lift;
+					if (snowMask != null) snowMask[index] = LandUse.SnowMask(cover, slope, rgb);
+					else if (snow > 0) rgb = LandUse.UnderSnow(rgb, snow.Value * LandUse.SnowMask(cover, slope, rgb) / 255);
+					colours[index] = new Color32(rgb.R, rgb.G, rgb.B, 255);
 				}
 			}
 			return colours;
@@ -1064,7 +1136,7 @@ namespace HalfGripOpenWorld
 				name = "OpenWorld Ground " + data.Tx + "," + data.Tz,
 			};
 			texture.SetPixels32(data.Ground);
-			texture.Apply(false, false);
+			texture.Apply(false, data.SnowMask == null);
 			go.AddComponent<MeshFilter>().sharedMesh = mesh;
 			MeshRenderer renderer = go.AddComponent<MeshRenderer>();
 			renderer.sharedMaterial = material;
@@ -1083,8 +1155,13 @@ namespace HalfGripOpenWorld
 			TileMesh owned = go.AddComponent<TileMesh>();
 			owned.Mesh = mesh;
 			owned.Texture = texture;
-			owned.Snow = new TileSnow(this, data.Tx, data.Tz, data.Elevation, texture, data.Ground, data.SnowMask);
-			data.Surfaces = owned.Snow;
+			double? snow = SettledSnow;
+			double snowLine = Weather.Storms?.SnowLine ?? 10000;
+			long key = Key(data.Tx, data.Tz);
+			if (data.SnowMask != null || snow > 0 || snowLine < data.Elevation + 50)
+			{
+				data.Surfaces = new TileSnow(this, key, data.Tx, data.Tz, data.Elevation, texture, data.Ground, data.SnowMask);
+			}
 			Part(go.transform, "Roads", data, data.Road, roadMaterials, true, 1f, 1f);
 			Part(go.transform, "Median", data, data.Median, roadMaterials, true, GroundGrip, GroundDrag);
 			Part(go.transform, "Verges", data, data.Verges, new[] { vergeMaterial }, true, VergeGrip, VergeDrag);
@@ -1094,10 +1171,17 @@ namespace HalfGripOpenWorld
 			Part(go.transform, "Gravel", data, data.Gravel, new[] { gravelMaterial }, true, GravelGrip, GravelDrag);
 			Part(go.transform, "Water", data, data.Water, new[] { waterMaterial }, false, 1f, 1f);
 			Part(go.transform, "Buildings", data, data.Buildings?.Mesh, buildingMaterials, true, 1f, 1f);
-			if (owned.Snow.Refresh())
+			if (data.Surfaces != null)
 			{
-				snowTiles[Key(data.Tx, data.Tz)] = owned.Snow;
-				snowQueue.Enqueue(owned.Snow);
+				if (data.Buildings?.ParkingTracks != null && (!snow.HasValue || snow > 0.25 || snowLine < data.Elevation + 50))
+				{
+					parkingTracksMaterial ??= new[] { ParkingSnow.Material(material.shader) };
+					data.Surfaces.ParkingTracks = Part(go.transform, "Parking Tyre Tracks", data, data.Buildings.ParkingTracks, parkingTracksMaterial, false, 1f, 1f);
+					data.Surfaces.ParkingTracks.SetActive(false);
+				}
+				if (!snow.HasValue) pendingSnow.Enqueue(data.Surfaces);
+				else data.Surfaces.Settle(snow.Value, data.RoadCover);
+				if (!snow.HasValue || data.Surfaces.Samples(snowLine)) snowTiles[key] = data.Surfaces;
 			}
 			if (data.Trees != null && data.Trees.Length > 0)
 			{
@@ -1190,11 +1274,11 @@ namespace HalfGripOpenWorld
 		/// One of the tile's parts (its roads, verges or water): a mesh with a submesh per material, a collider if it is driven on,
 		/// and its own grip if that is not tarmac's.
 		/// </summary>
-		private void Part(Transform tile, string name, Heights data, RoadMeshData r, Material[] materials, bool solid, float grip, float drag)
+		private GameObject Part(Transform tile, string name, Heights data, RoadMeshData r, Material[] materials, bool solid, float grip, float drag)
 		{
 			if (r == null)
 			{
-				return;
+				return null;
 			}
 			Mesh mesh = new Mesh { name = "OpenWorld " + name + " " + data.Tx + "," + data.Tz };
 			if (r.Vertices.Length > 65000)
@@ -1215,11 +1299,7 @@ namespace HalfGripOpenWorld
 			go.AddComponent<MeshFilter>().sharedMesh = mesh;
 			MeshRenderer partRenderer = go.AddComponent<MeshRenderer>();
 			partRenderer.sharedMaterials = materials;
-			for (int slot = 0; slot < materials.Length && slot < r.Triangles.Length; slot++)
-			{
-				if (r.Triangles[slot].Length > 0)
-					data.Surfaces.Register(name, slot, partRenderer, materials[slot]);
-			}
+			data.Surfaces?.Register(name, partRenderer, materials, r.Triangles);
 			// The verges, sidewalks, tracks, the courses' surfaces and the water lie on the ground and would only shadow themselves, at the
 			// cost of drawing them again into the shadow map for each cascade (0.32.5). The buildings stand up off it, and the roads keep
 			// theirs for their bridges (decks, parapets, the covered bridges' roofs).
@@ -1239,6 +1319,7 @@ namespace HalfGripOpenWorld
 				}
 			}
 			go.AddComponent<TileMesh>().Mesh = mesh;
+			return go;
 		}
 
 		/// <summary>How many tiles round the other end's mouth are loaded ahead of a wrap (2: 500 units, past the fog in the tunnel's dark).</summary>
@@ -1445,6 +1526,7 @@ namespace HalfGripOpenWorld
 		private void OnDestroy()
 		{
 			WorldAssets.Free(snowMaterials.Values);
+			if (parkingTracksMaterial != null) WorldAssets.Free(parkingTracksMaterial);
 			snowMaterials.Clear();
 			FramePerf.Remove();
 			if (Instance == this)
@@ -1489,109 +1571,139 @@ namespace HalfGripOpenWorld
 		}
 	}
 
-	/// <summary>Changes existing material slots as snow builds or clears, sharing the five textures across loaded tiles.</summary>
+	/// <summary>Updates the existing renderers with shared materials. Ground and other settled surfaces change once per race.</summary>
 	internal sealed class TileSnow
 	{
+		private sealed class Surface
+		{
+			internal MeshRenderer Renderer;
+			internal Material[] Sources, Shown;
+			internal List<(int index, RoadKind kind, RoadMesh.SnowSurface finish, bool dynamic)> Slots =
+				new List<(int, RoadKind, RoadMesh.SnowSurface, bool)>();
+		}
+
 		private readonly Streamer owner;
 		private readonly double x, z, height;
-		private readonly Texture2D ground;
-		private readonly Color32[] bare;
-		private readonly byte[] mask;
-		private readonly List<(MeshRenderer renderer, int slot, Material material, RoadKind? kind, bool settled)> surfaces =
-			new List<(MeshRenderer, int, Material, RoadKind?, bool)>();
-		private readonly List<int> stages = new List<int>();
-		private Task<Storms.RoadSnow> sampling;
-		private Storms.RoadSnow road;
-		private double shown = -1;
-		private float next;
+		private readonly List<Surface> surfaces = new List<Surface>();
+		private Texture2D ground;
+		private Color32[] bare;
+		private byte[] mask;
+		private bool hasRoad;
+		internal readonly long Key;
 		internal bool Removed;
+		internal GameObject ParkingTracks;
 
-		internal TileSnow(Streamer streamer, int tx, int tz, double elevation, Texture2D texture, Color32[] colours, byte[] snowMask)
+		internal TileSnow(Streamer streamer, long key, int tx, int tz, double elevation, Texture2D texture, Color32[] colours, byte[] snowMask)
 		{
 			owner = streamer;
+			Key = key;
 			x = (tx + 0.5) * Streamer.TileSize;
 			z = (tz + 0.5) * Streamer.TileSize;
 			height = elevation;
-			ground = texture;
-			bare = colours;
-			mask = snowMask;
+			if (snowMask != null)
+			{
+				ground = texture;
+				bare = colours;
+				mask = snowMask;
+			}
 		}
 
-		internal void Register(string name, int slot, MeshRenderer renderer, Material material)
+		internal void Register(string name, MeshRenderer renderer, Material[] materials, int[][] triangles)
 		{
-			RoadKind? kind = null;
-			bool settled = false;
-			switch (name)
+			Surface group = null;
+			for (int slot = 0; slot < materials.Length && slot < triangles.Length; slot++)
 			{
-				case "Roads":
-					if (slot == RoadMesh.Boards || slot == RoadMesh.Concrete) return;
-					settled = slot == RoadMesh.Shingles;
-					kind = settled ? null : (RoadKind?)slot;
-					break;
-				case "Median": case "Verges": settled = true; break;
-				case "Sidewalks": kind = RoadKind.Street; break;
-				case "Tracks": kind = RoadKind.Lane; break;
-				case "Circuit": case "Gravel": kind = RoadKind.Street; break;
-				case "Buildings":
-					settled = slot >= Buildings.RoofStart;
-					if (!settled && slot != Buildings.Asphalt && slot != Buildings.Bays && slot != Buildings.Concrete) return;
-					kind = settled ? null : RoadKind.Street;
-					break;
-				default: return;
-			}
-			Texture2D texture = material.GetTexture(material.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex") as Texture2D;
-			if (texture == null) return;
-			surfaces.Add((renderer, slot, material, kind, settled));
-			stages.Add(0);
-		}
-
-		internal bool Refresh()
-		{
-			if (Weather.Season?.Date == null) return true;
-			if (sampling != null)
-			{
-				if (!sampling.IsCompleted) return true;
-				if (sampling.Status == TaskStatus.RanToCompletion) road = sampling.Result;
-				else Mod.Log.LogWarning("Snow sampling failed: " + sampling.Exception?.GetBaseException().Message);
-				sampling = null;
-			}
-			else if (Time.unscaledTime < next) return true;
-			else
-			{
-				Storms weather = Weather.Storms;
-				double time = Sky.SnowClock;
-				if (shown < 0) road = new Storms.RoadSnow(weather.SnowCover);
-				if (weather.SnowLine < height + 50 && time > 0)
-					sampling = Task.Run(() => weather.CoverAt(x, z, time, height));
-				next = Time.unscaledTime + 5;
-			}
-			Storms storms = Weather.Storms;
-			double snow = storms.SnowCover;
-			if (shown != snow && !(shown < 0 && snow == 0))
-			{
-				Color32[] pixels = new Color32[bare.Length];
-				for (int i = 0; i < pixels.Length; i++)
+				if (triangles[slot].Length == 0) continue;
+				RoadKind kind = RoadKind.Street;
+				var finish = RoadMesh.SnowSurface.Settled;
+				bool moving = false;
+				switch (name)
 				{
-					LandUse.Rgb c = LandUse.UnderSnow(new LandUse.Rgb(bare[i].r,bare[i].g,bare[i].b), snow * mask[i] / 255);
-					pixels[i] = new Color32(c.R,c.G,c.B,255);
+					case "Roads":
+						if (slot == RoadMesh.Boards || slot == RoadMesh.Concrete) continue;
+						if (slot != RoadMesh.Shingles)
+						{
+							kind = (RoadKind)slot;
+							finish = RoadMesh.SnowSurface.Road;
+							moving = true;
+						}
+						break;
+					case "Median": break;
+					case "Verges": finish = RoadMesh.SnowSurface.Verge; break;
+					case "Sidewalks": finish = RoadMesh.SnowSurface.Sidewalk; break;
+					case "Tracks": kind = RoadKind.Lane; moving = true; break;
+					case "Circuit": moving = true; break;
+					case "Gravel": finish = RoadMesh.SnowSurface.Verge; break;
+					case "Buildings":
+						if (slot == Buildings.Asphalt || slot == Buildings.Bays || slot == Buildings.Concrete)
+						{
+							finish = RoadMesh.SnowSurface.Parking;
+							moving = true;
+						}
+						else if (slot < Buildings.RoofStart) continue;
+						break;
+					default: continue;
 				}
-				ground.SetPixels32(pixels);
-				ground.Apply(false,false);
+				Material material = materials[slot];
+				if (!(material.GetTexture(material.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex") is Texture2D)) continue;
+				group ??= new Surface { Renderer = renderer, Sources = materials };
+				group.Slots.Add((slot, kind, finish, moving));
+				hasRoad |= moving;
 			}
-			shown = snow;
-			if (storms.SnowLine >= 10000 && snow == 0) return false;
+			if (group != null) surfaces.Add(group);
+		}
 
-			for (int i = 0; i < surfaces.Count; i++)
+		internal bool Samples(double snowLine) => hasRoad && snowLine < height + 50;
+		internal Storms.RoadSnow Sample(Storms storms, double time) => storms.CoverAt(x, z, time, height);
+		internal void ShowRoad(Storms.RoadSnow road) => Show(road, 0, false);
+
+		internal void Settle(double cover, Storms.RoadSnow? sampled = null)
+		{
+			if (mask != null)
 			{
-				var surface = surfaces[i];
-				int stage = RoadMesh.SnowStage(surface.settled ? snow : road.At(surface.kind.Value), stages[i]);
-				if (stage == stages[i]) continue;
-				stages[i] = stage;
-				Material[] materials = surface.renderer.sharedMaterials;
-				materials[surface.slot] = owner.SnowMaterial(surface.material, stage, surface.kind);
-				surface.renderer.sharedMaterials = materials;
+				if (cover > 0)
+				{
+					for (int i = 0; i < bare.Length; i++)
+					{
+						LandUse.Rgb colour = LandUse.UnderSnow(new LandUse.Rgb(bare[i].r, bare[i].g, bare[i].b), cover * mask[i] / 255);
+						bare[i] = new Color32(colour.R, colour.G, colour.B, 255);
+					}
+					ground.SetPixels32(bare);
+				}
+				ground.Apply(false, true);
+				bare = null;
+				mask = null;
+				ground = null;
 			}
-			return true;
+			Show(sampled ?? new Storms.RoadSnow(cover), cover, true);
+			// Once settled, the periodic road update only visits renderers with road slots.
+			foreach (Surface group in surfaces) group.Slots.RemoveAll(slot => !slot.dynamic);
+			surfaces.RemoveAll(group => group.Slots.Count == 0);
+		}
+
+		private void Show(Storms.RoadSnow road, double cover, bool settling)
+		{
+			if (ParkingTracks != null)
+			{
+				bool tracksVisible = road.At(RoadKind.Street) >= 0.36;
+				if (ParkingTracks.activeSelf != tracksVisible) ParkingTracks.SetActive(tracksVisible);
+			}
+			foreach (Surface group in surfaces)
+			{
+				bool changed = false;
+				foreach (var slot in group.Slots)
+				{
+					if (!settling && !slot.dynamic) continue;
+					int stage = RoadMesh.SnowStage(slot.dynamic ? road.At(slot.kind) : cover);
+					Material source = group.Sources[slot.index];
+					Material material = owner.SnowMaterial(source, stage, slot.kind, slot.finish);
+					if (material == (group.Shown ?? group.Sources)[slot.index]) continue;
+					group.Shown ??= (Material[])group.Sources.Clone();
+					group.Shown[slot.index] = material;
+					changed = true;
+				}
+				if (changed) group.Renderer.sharedMaterials = group.Shown;
+			}
 		}
 	}
 
@@ -1600,7 +1712,6 @@ namespace HalfGripOpenWorld
 	{
 		internal Mesh Mesh;
 		internal Texture2D Texture;
-		internal TileSnow Snow;
 
 		private void OnDestroy()
 		{

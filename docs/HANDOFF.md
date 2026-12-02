@@ -4,26 +4,17 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-02 (owner’s in-game snow feedback recorded for the next agent).
+## Snow fixes on `gpt-christmas-branch`
 
-## Next work from the owner’s in-game report
+Checklist item 96 remains open for an in-game drive. All four reports have changes ready to test:
 
-The owner says the snow now looks good overall and reports four open problems on 2026-12-02. Carry these into the next agent’s work. Checklist item 96 tracks verification.
+- The public car parks, retail park, shops and Shoopz now draw curved tyre pairs from the marked bays into their driving aisles and towards the road apron. The snow on the lot surface no longer carries the repeated road tyre pattern.
+- Storms reuse race-local weather cells. One worker samples the history for the loaded snowy roads on a shared clock, completed material changes are spread across frames, and arriving tiles sample current cover during their build. Settled ground colours are made before the tile's first texture upload when the date is known. The ShowCoords frame log now includes `snow surfaces`. A headless comparison of 4,840 road history samples took a median 1,032 ms before and 43 ms after, with identical cover results. The game and its rendering were not run here, so the reported loss of upwards of 50 FPS still needs a matched comparison in game.
+- Roads have 24 coverage increments, with gradual blends from light snow and open ruts to deep cover. Sidewalk and verge snow preserve contrast across the kerb and roadside edges.
 
-1. Parking lots have a grid of tyre tracks running through the parking spaces. Tracks should follow organic routes from each space into the aisles between spaces, then out to the road.
-2. The extreme performance hit persists, losing upwards of 50 FPS. The shared-material and worker-sampling changes in 0.41.1 have not established performance recovery. Measure the remaining cost in game.
-3. Road snow coverage has sharp transitions from completely clear to snow-covered. Smooth the visible transitions.
-4. Some sidewalks and roadsides blend perfectly with the road under snow even though the surfaces have different heights. Keep those raised or lowered edges visually readable under snow.
+The mod compiles cleanly. Stormview and the snow, lot, sidewalk and verge mesh checks pass.
 
-These are the next snow fixes. The latest session recorded the report in documentation.
-
-## Snow performance correction
-
-0.41.1 replaces per-slot texture property blocks with shared snow materials and moves tile storm-history sampling off the main thread. Bare slots keep their original materials. ForceWinter now sets the snow line below sea level and guarantees cover. 0.41.2 guarantees lying snow throughout December in Auto and makes all December showers snow down to sea level. This applies to every race seed and all 31 dates. The Season log includes cover and snow-line values. The owner reported no snow and reduced FPS in 0.41.0. The owner’s latest report confirms a remaining loss of upwards of 50 FPS.
-
-## Christmas branch
-
-0.41.0 on `gpt-christmas-branch` adds settled ground and roof snow, five road stages, snowfall accumulation and clearing by road class, snow grip, and WeatherView.SnowCover (API 2). All December is guaranteed white. The seasonal far picture is owned by each race and the horizon caches by picture identity, so successive seasons work in one session. Check item 94 in game. Existing decorated firs and the December 1 opening remain. Next decorations are village greens, high-street lamps and house lights. Pine bough snow is still pending.
+December continues to guarantee snow in Auto. ForceWinter guarantees snow down to sea level. The far-view picture belongs to each race. Village greens, high-street lamps, house lights and snow on pine boughs are still pending.
 
 ## Where things stand
 
@@ -309,10 +300,6 @@ These are the next snow fixes. The latest session recorded the report in documen
 
 ## Next
 
-- **Christmas and snow cover** (planned with the owner 2026-12-01, nothing built; branch `christmas-branch`): the season from the real
-  calendar (central PA), snow lying on the ground and roads covered by degree, through `Storms` and `Sky`; trees in the parks, the high
-  streets' lamps dressed in season, houses' lights. The plan and the order: `docs/CHRISTMAS.md`. Start when the owner says.
-
 - **Tractor trailers**: the owner's in-game tests of items 88 and 89 (the physics above all: nothing of it has run yet; then two machines
   by one truck). Also offered: more liveries, a sleeper cab; trucks off the highway (deliveries) would need turning radii and parking.
 
@@ -348,10 +335,6 @@ These are the next snow fixes. The latest session recorded the report in documen
   designs from scratch for a solved problem. Keep answers short and do the work.
 - The cars steer with the front wheels (the owner asked); say "the path is the rear axle's line" plainly if it comes up.
 - Homes: the owner's words, "they literally just park in the grass outside the house". Every car is drawn somewhere.
-
-## Snow checks
-
-The mod compiles with zero warnings. Stormview passes the Christmas-week guarantee, snowfall duration and road-clearing checks. The full meshcheck and generator preview pass. The targeted snow check verifies increasing road stages, roof slots, and a fresh seasonal far picture with summer restored. The road-stage picture is docs/snow-stages.png. In-game verification is item 94.
 
 ## Checks
 

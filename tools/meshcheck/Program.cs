@@ -620,23 +620,88 @@ internal static class Program
 	private static bool SnowChecks()
 	{
 		Color32 bare = new Color32(70,70,75,255);
-		int last = -1;
-		for (int stage = 0; stage < 5; stage++)
+		for (int road = (int)RoadKind.Trunk; road <= (int)RoadKind.Lane; road++)
 		{
-			int sum = 0;
-			for (int y = 0; y < 40; y++)
-				for (int x = 0; x < 92; x++)
-					sum += RoadMesh.SnowPixel(bare,x,y,92,stage,RoadKind.Trunk).r;
-			if (sum <= last) return false;
-			last = sum;
+			int last = -1;
+			for (int stage = 0; stage <= RoadMesh.SnowStages; stage++)
+			{
+				int sum = 0;
+				for (int y = 0; y < 40; y++)
+				{
+					for (int x = 0; x < 92; x++)
+					{
+						Color32 pixel = RoadMesh.SnowPixel(bare, x, y, 92, stage, (RoadKind)road, RoadMesh.SnowSurface.Road);
+						if (stage > 0)
+						{
+							Color32 prior = RoadMesh.SnowPixel(bare, x, y, 92, stage - 1, (RoadKind)road, RoadMesh.SnowSurface.Road);
+							if (Math.Abs(pixel.r - prior.r) > 14)
+							{
+								Console.WriteLine($"snow: {(RoadKind)road} pixel ({x}, {y}) jumps from {prior.r} to {pixel.r} at stage {stage}");
+								return false;
+							}
+						}
+						sum += pixel.r;
+					}
+				}
+				if (sum <= last) return false;
+				last = sum;
+			}
 		}
+		int full = RoadMesh.SnowStages;
+		int curb = RoadMesh.SnowPixel(bare, 0, 10, 16, full, RoadKind.Street, RoadMesh.SnowSurface.Sidewalk).r;
+		int slab = RoadMesh.SnowPixel(bare, 6, 10, 16, full, RoadKind.Street, RoadMesh.SnowSurface.Sidewalk).r;
+		int vergeEdge = RoadMesh.SnowPixel(bare, 0, 10, 4, full, RoadKind.Street, RoadMesh.SnowSurface.Verge).r;
+		int outerVerge = RoadMesh.SnowPixel(bare, 3, 10, 4, full, RoadKind.Street, RoadMesh.SnowSurface.Verge).r;
+		if (slab - curb < 30 || outerVerge - vergeEdge < 25)
+		{
+			Console.WriteLine($"snow: kerb contrast {slab - curb}, verge contrast {outerVerge - vergeEdge}");
+			return false;
+		}
+		if (!ParkingSnowChecks()) return false;
 		foreach (int finish in Buildings.RoofFinishes)
 			if (Buildings.RoofSlot(finish) < Buildings.RoofStart) return false;
 		FarGrid.Ensure();
 		byte[] summer = FarGrid.Picture(0), winter = FarGrid.Picture(1), summerAgain = FarGrid.Picture(0);
 		if (!System.Linq.Enumerable.SequenceEqual(summer,summerAgain) || System.Linq.Enumerable.SequenceEqual(summer,winter)) return false;
-		Console.WriteLine("snow: five increasing road stages, separate roof slots, winter far picture and summer restored pass");
+		Console.WriteLine("snow: gradual road stages, kerb and verge contrast, parking ribbons, roof slots and seasonal far picture pass");
 		return true;
+	}
+
+	private static bool ParkingSnowChecks()
+	{
+		int count = 0;
+		foreach (Town.Lot lot in Town.Lots)
+		{
+			var parking = new ParkingSnow(lot.X, lot.Z);
+			parking.Add(lot);
+			RoadMeshData mesh = parking.Mesh();
+			bool marked = lot.Kind == LotKind.CarPark || lot.Kind == LotKind.Retail || lot.Kind == LotKind.Shop || lot.Kind == LotKind.Shoopz;
+			if (marked != (mesh != null)) return false;
+			if (!marked) continue;
+			count++;
+			var edges = mesh.Vertices;
+			foreach (Vector3 edge in edges)
+			{
+				Town.Local(lot, lot.X + edge.x, lot.Z + edge.z, out double u, out double v);
+				if (!double.IsFinite(u) || !double.IsFinite(v) || Math.Abs(u) > lot.W * 0.5 || v > lot.D || v < Town.Foot(lot, u) - 0.05)
+				{
+					Console.WriteLine($"snow: {lot.Kind} track outside the paving at ({u:F2}, {v:F2})");
+					return false;
+				}
+			}
+			int[] faces = mesh.Triangles[0];
+			for (int i = 0; i < faces.Length; i += 3)
+			{
+				Vector3 a = edges[faces[i]], b = edges[faces[i + 1]], c = edges[faces[i + 2]];
+				if (Vector3.Cross(b - a, c - a).y < -0.001f)
+				{
+					Town.Local(lot, lot.X + a.x, lot.Z + a.z, out double u, out double v);
+					Console.WriteLine($"snow: {lot.Kind} inverted track face at ({u:F2}, {v:F2}), triangle {i / 3}");
+					return false;
+				}
+			}
+		}
+		return count > 0;
 	}
 
 	private static bool ChristmasChecks()

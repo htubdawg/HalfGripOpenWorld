@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 
 namespace HalfGripOpenWorld
 {
@@ -268,6 +269,20 @@ namespace HalfGripOpenWorld
 			return c;
 		}
 
+		// The sky, wetness and streamed road samples all look back over the same immutable storm cells.
+		private readonly ConcurrentDictionary<long, Cell[]> cells = new ConcurrentDictionary<long, Cell[]>();
+
+		private Cell[] MakeSlot(long slot)
+		{
+			int count = Count(slot);
+			if (count == 0) return Array.Empty<Cell>();
+			Cell[] result = new Cell[count];
+			for (int i = 0; i < count; i++) result[i] = Make(slot, i);
+			return result;
+		}
+
+		private Cell[] Cells(long slot) => cells.TryGetValue(slot, out Cell[] made) ? made : cells.GetOrAdd(slot, MakeSlot);
+
 		/// <summary>
 		/// The weather at world (x, z) at race time <paramref name="t"/> seconds, for ground <paramref name="height"/> above sea level:
 		/// <paramref name="rain"/> how hard it is raining or snowing (0 dry, 1 a downpour) and <paramref name="cloud"/> how overcast it is
@@ -281,10 +296,8 @@ namespace HalfGripOpenWorld
 			long last = (long)Math.Floor(t / Slot);
 			for (long k = first; k <= last; k++)
 			{
-				int n = Count(k);
-				for (int i = 0; i < n; i++)
+				foreach (Cell c in Cells(k))
 				{
-					Cell c = Make(k, i);
 					double env = c.Envelope(t);
 					if (env <= 0.0)
 					{
@@ -330,10 +343,8 @@ namespace HalfGripOpenWorld
 			long last = (long)Math.Floor(t / Slot);
 			for (long s = first; s <= last; s++)
 			{
-				int count = Count(s);
-				for (int i = 0; i < count; i++)
+				foreach (Cell c in Cells(s))
 				{
-					Cell c = Make(s, i);
 					double env = c.Envelope(t);
 					if (env <= 0.0)
 					{
@@ -407,10 +418,8 @@ namespace HalfGripOpenWorld
 			long last = (long)Math.Floor(t / Slot);
 			for (long k = first; k <= last; k++)
 			{
-				int n = Count(k);
-				for (int i = 0; i < n; i++)
+				foreach (Cell c in Cells(k))
 				{
-					Cell c = Make(k, i);
 					double env = c.Envelope(t);
 					if (env < 0.2)
 					{

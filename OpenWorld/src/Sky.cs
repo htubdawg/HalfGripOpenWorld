@@ -146,6 +146,7 @@ namespace HalfGripOpenWorld
 		internal void Setup(TrackManager track, Material[] pavedMaterials, Material[] unpavedMaterials)
 		{
 			tm = track;
+			SnowClock = 0;
 			paved = pavedMaterials;
 			unpaved = unpavedMaterials;
 			storms = Weather.Storms ?? new Storms(Weather.Seed, Weather.Season);

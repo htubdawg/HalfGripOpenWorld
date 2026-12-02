@@ -27,9 +27,9 @@ namespace HalfGripOpenWorld
 	internal static class FramePerf
 	{
 		/// <summary>Our own systems' parts.</summary>
-		internal enum Part { Wrap, Origin, Stream, Tiles, FarView, Foliage, Sky, Deer, Traffic, Count }
+		internal enum Part { Wrap, Origin, Stream, Tiles, FarView, Foliage, Sky, Deer, Traffic, Snow, Count }
 
-		private static readonly string[] partNames = { "wrap", "origin", "streaming", "tiles made", "far view", "foliage", "sky", "deer", "traffic" };
+		private static readonly string[] partNames = { "wrap", "origin", "streaming", "tiles made", "far view", "foliage", "sky", "deer", "traffic", "snow surfaces" };
 
 		/// <summary>The type every marker carries, so they can all be found and taken out again.</summary>
 		private struct Mark { }

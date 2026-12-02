@@ -97,6 +97,7 @@ namespace HalfGripOpenWorld
 		internal sealed class Data
 		{
 			internal RoadMeshData Mesh;
+			internal RoadMeshData ParkingTracks;
 			/// <summary>World x, z and radius of every building, so trees and grass keep off them.</summary>
 			internal List<(double x, double z, double r)> Footprints = new List<(double, double, double)>();
 			/// <summary>The houses', wings', towers' and churches' footprints as drawn: middle, along (dx, dz), width along and depth across. For meshcheck (clear of the roads).</summary>
@@ -105,7 +106,7 @@ namespace HalfGripOpenWorld
 
 		private static readonly ulong Salt = Noise.Mix(WorldGen.Seed + 601);
 
-		internal static Data Build(int tx, int tz, float tileSize)
+		internal static Data Build(int tx, int tz, float tileSize, bool snowTracks = false)
 		{
 			Data data = new Data();
 			Builder b = new Builder(tx * (double)tileSize, tz * (double)tileSize);
@@ -157,11 +158,13 @@ namespace HalfGripOpenWorld
 				}
 			}
 			// Each lot is built whole by the tile its middle is in.
+			ParkingSnow parking = null;
 			foreach (Town.Lot lot in Town.Lots)
 			{
 				if (Math.Floor(lot.X / tileSize) == tx && Math.Floor(lot.Z / tileSize) == tz)
 				{
 					Lot(b, data, lot);
+					if (snowTracks) (parking ??= new ParkingSnow(tx * (double)tileSize, tz * (double)tileSize)).Add(lot);
 				}
 			}
 			CircuitParts(b, data, tx, tz, tileSize);
@@ -169,6 +172,7 @@ namespace HalfGripOpenWorld
 			ClimbParts(b, data, tx, tz, tileSize);
 			SignParts(b, data, tx, tz, tileSize);
 			data.Mesh = b.Done();
+			data.ParkingTracks = parking?.Mesh();
 			return data;
 		}
 

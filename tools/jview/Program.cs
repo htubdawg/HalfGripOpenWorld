@@ -67,7 +67,7 @@ internal static class Program
 							int w = road == 0 ? 92 : road == 1 ? 28 : road == 2 ? 24 : road == 3 ? 20 : 15;
 							int u = x * w / 184;
 							bool paint = road < 4 && (u == w/2 || u == 1 || u == w-2);
-							Color32 c = RoadMesh.SnowPixel(paint ? new Color32(215,210,174,255) : new Color32(72,73,78,255),u,y/3,w,stage,(RoadKind)road);
+							Color32 c = RoadMesh.SnowPixel(paint ? new Color32(215,210,174,255) : new Color32(72,73,78,255),u,y/3,w,stage * RoadMesh.SnowStages / 4,(RoadKind)road,RoadMesh.SnowSurface.Road);
 							int o = ((road*120+y)*width+stage*184+x)*3;
 							picture[o]=c.r; picture[o+1]=c.g; picture[o+2]=c.b;
 						}
