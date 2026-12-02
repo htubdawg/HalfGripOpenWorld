@@ -80,7 +80,7 @@ generated from a fixed seed (the same for every player) the way real country com
 ![The same map with the garages (cyan discs) and the events' start boxes (chequered discs) marked as on the in-game map, and the towns, villages, race courses (the highway along the trunk road) and the start named](docs/world-labels.png)
 
 It streams in tiles 250 units (about 75 m) square around the car, and a floating origin keeps the physics as precise at the world's edge as at the spawn. It is a source
-mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.41.3**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
+mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.41.4**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
 
 **Work in progress:** what is planned is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -101,7 +101,7 @@ everything: it installs BepInEx and HalfGripTools, and adds this mod from its Gi
 To update, open the launcher again: Open World gets an **UPDATE** button when a new version is out (everyone in a Multiplayer room
 needs the same version). To stop playing it, switch it off in the game's mod manager.
 
-If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.41.3` and
+If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.41.4` and
 `Open World map made from TokyoNeon`.
 
 ## Playing it
@@ -230,6 +230,7 @@ the same ground.
 | World | `Traffic` | true | Draws the traffic (moving cars to about 450 m, parked ones to about 230 m). Off, none are drawn; they are still simulated. |
 | World | `TrafficPhysics` | 60 | At most how many moving traffic cars near you (within about 90 m) are real cars with physics; let go again past about 120 m. 0: none. More costs more frame time. |
 | World | `TrafficLoose` | 6 | At most how many other traffic cars (parked, pulling in or out) turn real just before you hit them, instead of being walls. |
+| Debug | `ChristmasPerformanceTest` | false | In a snowy race, wait parked for 20 seconds, then keep the car and camera still for a 70-second comparison of original surface materials, falling snow and decorations. Writes `Christmas comparison` results to the log and restores rendering automatically. Movement or pausing cancels it. Turn off and on to repeat. |
 | Debug | `ShowCoords` | false | The overlay: the world position, origin and tiles; the sky; the deer; the traffic; and where the frame time goes (also logged every 10 s as `Frame timings`). The Follow traffic car key (F11) picks the nearest moving car and shows its day (again: the next nearest; Shift+F11: none). |
 | Debug | `TrafficMap` | false | With `ShowCoords` on, every traffic car in the world on a map at the top right: moving green, queued red, those simulated in detail round you white, you a yellow cross. |
 | Debug | `Teleport` | false | The Teleport key (F7) jumps the car to the next key place (the towns, the courses' starts, the villages...), Shift+F7 to the one before; the place's name shows at the top of the screen. |

@@ -167,6 +167,7 @@ namespace HalfGripOpenWorld
 			// The deer, drawn from the race's seed as the sky is (placed on a worker; seen once they are).
 			root.AddComponent<Deer>().Setup(tm, lit);
 			root.AddComponent<ChristmasTrees>().Setup(lit, assets);
+			root.AddComponent<ChristmasPerf>().Setup(tm);
 			// The traffic, from the race's seed too (its plans made on a worker; simulated and drawn once they are).
 			root.AddComponent<TrafficCars>().Setup(tm, lit, assets);
 			// The traffic lights, each on its fixed-time plan from the race clock (laid out on a worker; built once they are).
@@ -509,6 +510,8 @@ namespace HalfGripOpenWorld
 		private Mesh mesh;
 		private Material bulbs;
 		private bool glowing;
+		private bool hidden;
+		private MeshRenderer[] renderers;
 
 		internal void Setup(Shader lit, WorldAssets owner)
 		{
@@ -541,6 +544,11 @@ namespace HalfGripOpenWorld
 					return;
 				}
 			}
+			if (hidden != ChristmasPerf.HideDecorations)
+			{
+				hidden = ChristmasPerf.HideDecorations;
+				foreach (MeshRenderer renderer in renderers) renderer.forceRenderingOff = hidden;
+			}
 			bool night = WeatherView.Active && (WeatherView.Hour < 7 || WeatherView.Hour >= 17);
 			if (glowing != night && bulbs.HasProperty("_EmissionColor"))
 			{
@@ -551,6 +559,7 @@ namespace HalfGripOpenWorld
 
 		private void Build()
 		{
+			var treeRenderers = new List<MeshRenderer>();
 			ChristmasMesh model = new ChristmasMesh();
 			mesh = new Mesh { name = "OpenWorld Christmas fir" };
 			mesh.SetVertices(model.Vertices);
@@ -576,12 +585,15 @@ namespace HalfGripOpenWorld
 				tree.transform.position = Origin.Local(site.x, site.y, site.z);
 				tree.transform.localScale = Vector3.one * site.scale;
 				tree.AddComponent<MeshFilter>().sharedMesh = mesh;
-				tree.AddComponent<MeshRenderer>().sharedMaterials = materials;
+				MeshRenderer renderer = tree.AddComponent<MeshRenderer>();
+				renderer.sharedMaterials = materials;
+				treeRenderers.Add(renderer);
 				CapsuleCollider trunk = tree.AddComponent<CapsuleCollider>();
 				trunk.radius = 1.5f;
 				trunk.height = 30;
 				trunk.center = Vector3.up * 14.5f;
 			}
+			renderers = treeRenderers.ToArray();
 		}
 
 		private void OnDestroy()

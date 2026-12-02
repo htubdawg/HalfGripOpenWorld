@@ -43,3 +43,10 @@ owner has reported on it.
    - Compare build `709f6e1` with this branch in the same place and settings. Record FPS and the ShowCoords frame timings while parked and while streaming tiles, in both dry and falling snow. Compare `snow surfaces`, `tiles made`, draw calls, and GPU and render thread times where available.
    - Cross from cleared into snowy road stretches during a shower, including tile seams and junctions. Check that shoulders whiten gradually, tyre ruts fill with accumulation, and snow clears after the shower.
    - Drive along snow-covered sidewalks, gravel verges and raised or lowered roadsides. Check the kerb and the change in height remain visible from the car.
+
+
+97. Christmas rendering comparison (0.41.4).
+   - In a snowy Open World race, enable Debug.ChristmasPerformanceTest. Stay parked for 20 seconds, then keep the car and camera still for 70 seconds. The log should contain seven completed `Christmas comparison` samples followed by completion.
+   - Original road, roof, sidewalk, verge and lot materials appear temporarily, followed by their current snowy materials. Falling snow and decorations are hidden in separate phases and return. Ground and horizon snow colours remain throughout.
+   - Check normal samples before and after each isolated change for drift. Compare mean frame times and precipitation before assigning a cause. The final normal state should match current snow accumulation.
+   - During each altered phase, cancel with the setting or move the camera. Rendering should return and the log should report cancellation. Turn the setting off and on to repeat. Check pause cancellation and scene change too.

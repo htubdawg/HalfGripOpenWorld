@@ -84,6 +84,8 @@ namespace HalfGripOpenWorld
 		}
 		private float underwater;
 
+		private readonly Dictionary<long, TileSnow> surfaceTiles = new Dictionary<long, TileSnow>();
+		private bool bareSnowMaterials;
 		private readonly Dictionary<long, TileSnow> snowTiles = new Dictionary<long, TileSnow>();
 		private readonly Queue<TileSnow> pendingSnow = new Queue<TileSnow>();
 		private Task<(TileSnow tile, Storms.RoadSnow road)[]> snowSampling;
@@ -229,6 +231,11 @@ namespace HalfGripOpenWorld
 
 		private void UpdateSnow()
 		{
+			if (bareSnowMaterials != ChristmasPerf.BareMaterials)
+			{
+				bareSnowMaterials = ChristmasPerf.BareMaterials;
+				foreach (TileSnow tile in surfaceTiles.Values) tile.CompareMaterials(bareSnowMaterials);
+			}
 			Storms storms = Weather.Storms;
 			double? settled = SettledSnow;
 			if (storms == null || !settled.HasValue) return;
@@ -286,8 +293,8 @@ namespace HalfGripOpenWorld
 
 		private void Update()
 		{
-			// The frame timings' markers in Unity's frame only while the overlay is on.
-			FramePerf.Want(Mod.ShowCoords.Value && player != null);
+			// Install frame markers while the overlay or the Christmas comparison needs them.
+			FramePerf.Want((Mod.ShowCoords.Value || Mod.ChristmasPerformanceTest.Value) && player != null);
 			if (player == null)
 			{
 				return;
@@ -685,6 +692,7 @@ namespace HalfGripOpenWorld
 					tiles.Remove(key);
 					if (snowTiles.TryGetValue(key, out TileSnow old)) old.Removed = true;
 					snowTiles.Remove(key);
+					surfaceTiles.Remove(key);
 					if (maps.Remove(key))
 					{
 						MapView.Changed();
@@ -1165,6 +1173,7 @@ namespace HalfGripOpenWorld
 			if (data.SnowMask != null || snow > 0 || snowLine < data.Elevation + 50)
 			{
 				data.Surfaces = new TileSnow(this, key, data.Tx, data.Tz, data.Elevation, texture, data.Ground, data.SnowMask);
+				surfaceTiles[key] = data.Surfaces;
 			}
 			Part(go.transform, "Roads", data, data.Road, roadMaterials, true, 1f, 1f);
 			Part(go.transform, "Median", data, data.Median, roadMaterials, true, GroundGrip, GroundDrag);
@@ -1600,6 +1609,8 @@ namespace HalfGripOpenWorld
 		private readonly Streamer owner;
 		private readonly double x, z, height;
 		private readonly List<Surface> surfaces = new List<Surface>();
+		private readonly List<Surface> renderSurfaces = new List<Surface>();
+		private bool tracksVisible;
 		private Texture2D ground;
 		private Color32[] bare;
 		private byte[] mask;
@@ -1665,7 +1676,18 @@ namespace HalfGripOpenWorld
 				group.Slots.Add((index, kind, finish, moving));
 				hasRoad |= moving;
 			}
-			if (group != null) surfaces.Add(group);
+			if (group != null)
+			{
+				surfaces.Add(group);
+				renderSurfaces.Add(group);
+			}
+		}
+
+		internal void CompareMaterials(bool bareMaterials)
+		{
+			foreach (Surface group in renderSurfaces)
+				group.Renderer.sharedMaterials = bareMaterials ? group.Sources : group.Shown ?? group.Sources;
+			if (ParkingTracks != null) ParkingTracks.SetActive(!bareMaterials && tracksVisible);
 		}
 
 		internal bool Samples(double snowLine) => hasRoad && snowLine < height + 50;
@@ -1700,8 +1722,9 @@ namespace HalfGripOpenWorld
 		{
 			if (ParkingTracks != null)
 			{
-				bool tracksVisible = road.At(RoadKind.Street) >= 0.36;
-				if (ParkingTracks.activeSelf != tracksVisible) ParkingTracks.SetActive(tracksVisible);
+				tracksVisible = road.At(RoadKind.Street) >= 0.36;
+				bool showTracks = tracksVisible && !ChristmasPerf.BareMaterials;
+				if (ParkingTracks.activeSelf != showTracks) ParkingTracks.SetActive(showTracks);
 			}
 			foreach (Surface group in surfaces)
 			{
@@ -1717,7 +1740,7 @@ namespace HalfGripOpenWorld
 					group.Shown[slot.index] = material;
 					changed = true;
 				}
-				if (changed) group.Renderer.sharedMaterials = group.Shown;
+				if (changed) group.Renderer.sharedMaterials = ChristmasPerf.BareMaterials ? group.Sources : group.Shown;
 			}
 		}
 	}

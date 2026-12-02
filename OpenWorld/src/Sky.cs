@@ -771,7 +771,7 @@ namespace HalfGripOpenWorld
 				new Vector3((float)(storms.WindSpeed * DetMath.Cos(storms.WindAngle)), 0f, (float)(storms.WindSpeed * DetMath.Sin(storms.WindAngle))),
 				cloud, wet, hour, roadCover);
 			Fall(controller.rainEffect, rainParticles, falling * (1f - snowShare), out live.rain);
-			Fall(controller.snowEffect, snowParticles, falling * snowShare, out live.snow);
+			Fall(controller.snowEffect, snowParticles, ChristmasPerf.HideSnow ? 0f : falling * snowShare, out live.snow);
 			MovePlanes();
 			float bright = Mathf.Lerp(0.3f, 1f, daylight) * (1f - 0.3f * cloud);
 			foreach ((Material m, string colour, Color baseColour) in fallMaterials)
