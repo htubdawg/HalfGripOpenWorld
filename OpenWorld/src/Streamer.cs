@@ -799,7 +799,7 @@ namespace HalfGripOpenWorld
 			bool roadSnow = snow.HasValue && storms != null && storms.SnowLine < elevation + 50;
 			bool parkingTracks = !snow.HasValue || snow > 0.25 || roadSnow;
 			Buildings.Data buildings = HalfGripOpenWorld.Buildings.Build(tx, tz, TileSize, parkingTracks);
-			Foliage.Scatter(tx, tz, TileSize, Pixels, covers, Network.Clearance(tx, tz, TileSize, Pixels), h, side, (float)step, buildings.Footprints, out Plant[] trees, out Plant[] grass);
+			Foliage.Scatter(tx, tz, TileSize, Pixels, covers, Network.Clearance(tx, tz, TileSize, Pixels), h, side, (float)step, buildings.Footprints, out Plant[] trees, out Plant[] grass, includeGrass: !(snow > 0.25));
 			RoadMeshData circuit = CircuitMesh.Build(tx, tz, TileSize, out RoadMeshData gravel);
 			RoadMeshData road = RoadMesh.Build(tx, tz, TileSize, new TerrainGrid(x0, z0, side, h), out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
 			// A tile entering view during a storm should start at the current cover instead of waiting for the next sweep.
@@ -1288,22 +1288,33 @@ namespace HalfGripOpenWorld
 			mesh.vertices = r.Vertices;
 			mesh.normals = r.Normals;
 			mesh.uv = r.Uv;
-			mesh.subMeshCount = r.Triangles.Length;
-			for (int k = 0; k < r.Triangles.Length; k++)
+			// Only upload occupied submeshes. Buildings have 37 possible finishes but most tiles use few.
+			int used = 0;
+			foreach (int[] faces in r.Triangles)
+				if (faces.Length != 0) used++;
+			mesh.subMeshCount = used;
+			bool compact = used != materials.Length || used != r.Triangles.Length;
+			Material[] drawn = compact ? new Material[used] : materials;
+			int[] sourceSlots = compact && data.Surfaces != null ? new int[used] : null;
+			int index = 0;
+			for (int slot = 0; slot < r.Triangles.Length; slot++)
 			{
-				mesh.SetTriangles(r.Triangles[k], k);
+				if (r.Triangles[slot].Length == 0) continue;
+				mesh.SetTriangles(r.Triangles[slot], index, false);
+				if (compact) drawn[index] = materials[slot];
+				if (sourceSlots != null) sourceSlots[index] = slot;
+				index++;
 			}
 			mesh.RecalculateBounds();
 			GameObject go = new GameObject(name) { layer = roadLayer };
 			go.transform.SetParent(tile, false);
 			go.AddComponent<MeshFilter>().sharedMesh = mesh;
 			MeshRenderer partRenderer = go.AddComponent<MeshRenderer>();
-			partRenderer.sharedMaterials = materials;
-			data.Surfaces?.Register(name, partRenderer, materials, r.Triangles);
-			// The verges, sidewalks, tracks, the courses' surfaces and the water lie on the ground and would only shadow themselves, at the
-			// cost of drawing them again into the shadow map for each cascade (0.32.5). The buildings stand up off it, and the roads keep
-			// theirs for their bridges (decks, parapets, the covered bridges' roofs).
-			if (name != "Buildings" && name != "Roads")
+			partRenderer.sharedMaterials = drawn;
+			data.Surfaces?.Register(name, partRenderer, drawn, sourceSlots);
+			// Flat paving receives terrain shadows. Bridges and raised median barriers also cast them.
+			bool raisedRoad = name == "Roads" && (r.Triangles[RoadMesh.Concrete].Length != 0 || r.Triangles[RoadMesh.Boards].Length != 0);
+			if (name != "Buildings" && !raisedRoad)
 			{
 				partRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 			}
@@ -1608,12 +1619,12 @@ namespace HalfGripOpenWorld
 			}
 		}
 
-		internal void Register(string name, MeshRenderer renderer, Material[] materials, int[][] triangles)
+		internal void Register(string name, MeshRenderer renderer, Material[] materials, int[] sourceSlots)
 		{
 			Surface group = null;
-			for (int slot = 0; slot < materials.Length && slot < triangles.Length; slot++)
+			for (int index = 0; index < materials.Length; index++)
 			{
-				if (triangles[slot].Length == 0) continue;
+				int slot = sourceSlots == null ? index : sourceSlots[index];
 				RoadKind kind = RoadKind.Street;
 				var finish = RoadMesh.SnowSurface.Settled;
 				bool moving = false;
@@ -1644,10 +1655,10 @@ namespace HalfGripOpenWorld
 						break;
 					default: continue;
 				}
-				Material material = materials[slot];
+				Material material = materials[index];
 				if (!(material.GetTexture(material.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex") is Texture2D)) continue;
 				group ??= new Surface { Renderer = renderer, Sources = materials };
-				group.Slots.Add((slot, kind, finish, moving));
+				group.Slots.Add((index, kind, finish, moving));
 				hasRoad |= moving;
 			}
 			if (group != null) surfaces.Add(group);

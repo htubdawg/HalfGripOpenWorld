@@ -6,6 +6,10 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Snow fixes on `gpt-christmas-branch`
 
+The owner still saw a 20–30 FPS loss after the storm-sampling change. Streamed meshes now upload occupied material slots and calculate their bounds once. Ordinary road paving receives shadows, while bridges and raised median barriers also cast them. Deep snow skips generating buried grass and skips the per-tile foliage scan between origin shifts.
+
+In a headless 11-by-11 tile square centred on Shoopz, the building, road, median, verge, sidewalk and track meshes used 452 of 2,049 possible slots. All 58 road meshes there were flat paving. Winter scatter skipped 261,509 tufts and produced the same 3,559 trees. In-game frame time still needs a matched drive.
+
 Checklist item 96 remains open for an in-game drive. All four reports have changes ready to test:
 
 - The public car parks, retail park, shops and Shoopz now draw curved tyre pairs from the marked bays into their driving aisles and towards the road apron. The snow on the lot surface no longer carries the repeated road tyre pattern.

@@ -230,6 +230,8 @@ namespace HalfGripOpenWorld
 		private int carTx = int.MinValue, carTz = int.MinValue;
 		private bool broken;
 		internal bool SnowLying;
+		private bool grassHidden;
+		private int lastShift;
 		/// <summary>Where each tree model's draws start in <see cref="treeDraws"/>.</summary>
 		private int[] modelStart = new int[0];
 
@@ -509,39 +511,11 @@ namespace HalfGripOpenWorld
 				cellsCarTx = carTx;
 				cellsCarTz = carTz;
 				cellsShadows = shadows;
-				foreach (TileFoliage t in tiles.Values)
-				{
-					if (t.Tile == null)
-					{
-						continue;
-					}
-					Vector3 at = t.Tile.position;
-					if (at != t.PlacedAt)
-					{
-						// The origin shifted: the tile's instances move, and its block is gathered again.
-						Move(t.TreeMatrices, at - t.PlacedAt);
-						Move(t.GrassMatrices, at - t.PlacedAt);
-						t.PlacedAt = at;
-						if (cells.TryGetValue(CellKey(t.Tx, t.Tz), out Cell moved))
-						{
-							moved.Dirty = true;
-						}
-					}
-					int near = Math.Max(Math.Abs(t.Tx - carTx), Math.Abs(t.Tz - carTz));
-					if (!SnowLying && t.Grass != null && t.Grass.Length > 0 && near <= reach)
-					{
-						t.GrassMatrices ??= GrassMatrices(t.Grass, at);
-						Bounds box = new Bounds(t.GrassBox.center + at, t.GrassBox.size);
-						for (int k = 0; k < GrassKinds; k++)
-						{
-							Draw(tuft, 0, grassMaterials[k], t.GrassMatrices[k], t.GrassMatrices[k]?.Length ?? 0, box, ShadowCastingMode.Off);
-						}
-					}
-					else
-					{
-						t.GrassMatrices = null;
-					}
-				}
+				// With grass buried, only an origin shift can move the cached tree matrices.
+				if (!SnowLying || !grassHidden || lastShift != Origin.Shifts)
+					UpdateTileFoliage(reach);
+				lastShift = Origin.Shifts;
+				grassHidden = SnowLying;
 				foreach (Cell cell in cells.Values)
 				{
 					if (cell.Dirty || regather)
@@ -566,6 +540,43 @@ namespace HalfGripOpenWorld
 				// A material that cannot be instanced: stop drawing rather than fail every frame.
 				broken = true;
 				Mod.Log.LogWarning("Trees and grass cannot be drawn instanced here, so they are off: " + e.Message);
+			}
+		}
+
+		private void UpdateTileFoliage(int reach)
+		{
+			foreach (TileFoliage t in tiles.Values)
+			{
+				if (t.Tile == null)
+				{
+					continue;
+				}
+				Vector3 at = t.Tile.position;
+				if (at != t.PlacedAt)
+				{
+					// The origin shifted: the tile's instances move, and its block is gathered again.
+					Move(t.TreeMatrices, at - t.PlacedAt);
+					Move(t.GrassMatrices, at - t.PlacedAt);
+					t.PlacedAt = at;
+					if (cells.TryGetValue(CellKey(t.Tx, t.Tz), out Cell moved))
+					{
+						moved.Dirty = true;
+					}
+				}
+				int near = Math.Max(Math.Abs(t.Tx - carTx), Math.Abs(t.Tz - carTz));
+				if (!SnowLying && t.Grass != null && t.Grass.Length > 0 && near <= reach)
+				{
+					t.GrassMatrices ??= GrassMatrices(t.Grass, at);
+					Bounds box = new Bounds(t.GrassBox.center + at, t.GrassBox.size);
+					for (int k = 0; k < GrassKinds; k++)
+					{
+						Draw(tuft, 0, grassMaterials[k], t.GrassMatrices[k], t.GrassMatrices[k]?.Length ?? 0, box, ShadowCastingMode.Off);
+					}
+				}
+				else
+				{
+					t.GrassMatrices = null;
+				}
 			}
 		}
 
@@ -683,7 +694,7 @@ namespace HalfGripOpenWorld
 		/// a turn and a size, all from hashing the pixel's world position (so the same on every machine and every time). None on a road,
 		/// in water or on a building.
 		/// </summary>
-		internal static void Scatter(int tx, int tz, float tileSize, int pixels, Cover[] covers, float[] clearance, float[] heights, int side, float step, List<(double x, double z, double r)> buildings, out Plant[] trees, out Plant[] grass)
+		internal static void Scatter(int tx, int tz, float tileSize, int pixels, Cover[] covers, float[] clearance, float[] heights, int side, float step, List<(double x, double z, double r)> buildings, out Plant[] trees, out Plant[] grass, bool includeGrass = true)
 		{
 			List<Plant> t = new List<Plant>();
 			List<Plant> g = new List<Plant>();
@@ -699,8 +710,8 @@ namespace HalfGripOpenWorld
 					Cover cover = covers[pj * pixels + pi];
 					ulong h = Noise.Mix(Salt ^ (ulong)(long)(tx * pixels + pi) * 0x9E3779B97F4A7C15UL ^ (ulong)(long)(tz * pixels + pj) * 0xBF58476D1CE4E5B9UL);
 					double treeChance = cover == Cover.Park ? -1.0 : TreeChance(cover);
-					double grassChance = GrassChance(cover);
-					if (treeChance <= 0.0 && grassChance <= 0.0)
+					double grassChance = includeGrass ? GrassChance(cover) : 0;
+					if (treeChance == 0.0 && grassChance <= 0.0)
 					{
 						continue;
 					}
@@ -712,7 +723,7 @@ namespace HalfGripOpenWorld
 						treeChance = Parks.TreeChance(wx, wz);
 					}
 					bool tree = U(h, 0) < treeChance;
-					if (!tree && U(h, 3) >= grassChance)
+					if (!tree && (!includeGrass || U(h, 3) >= grassChance))
 					{
 						continue;
 					}
