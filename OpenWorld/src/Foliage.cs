@@ -261,7 +261,7 @@ namespace HalfGripOpenWorld
 		internal void Setup(Shader shader)
 		{
 			Trees.Fallback(shader);
-			pineSnow = new PineSnow();
+			pineSnow = new PineSnow(shader);
 			tuft = Tuft();
 			grassMaterials = new[]
 			{
