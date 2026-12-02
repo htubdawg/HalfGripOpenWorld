@@ -799,14 +799,78 @@ internal static class Program
 				if (Vector3.Dot(Vector3.Cross(b - a, c - a), model.Normals[faces[i]]) <= 0) return false;
 			}
 		}
+		if (Snowmen.Sites.Count(site => site.Park == null) != (Town.Shoopz == null ? 0 : 1)) return false;
+		foreach (Parks.Park park in Parks.All)
+		{
+			int count = Snowmen.Sites.Count(site => site.Park == park);
+			Console.WriteLine($"snow: {park.Name}: {count} snowmen");
+			if (count < 1 || count > 3) return false;
+		}
 		foreach (Snowmen.Site site in Snowmen.Sites)
 		{
 			if (site.Park != null && (!site.Park.In(site.X, site.Z) || !Parks.Fits(site.X, site.Z, site.Park) ||
-				!Network.Claims(site.X, site.Z, -1, 0, 4)))
+				!Network.Claims(site.X, site.Z, -1, 0, Network.Verge + Snowmen.Radius)))
 				return false;
 			if (Math.Abs(Mesh(site.X, site.Z) - site.Y) > 1) return false;
 		}
-		return Snowmen.Sites.Count > 1;
+		return ResidentialSnowmen();
+	}
+
+	private static bool ResidentialSnowmen()
+	{
+		const float size = WorldGen.TileSize;
+		var homes = new Dictionary<(int tx, int tz), HashSet<(double x, double z)>>();
+		void AddHome(double x, double z, double ownerX, double ownerZ)
+		{
+			var tile = ((int)Math.Floor(ownerX / size), (int)Math.Floor(ownerZ / size));
+			if (!homes.TryGetValue(tile, out var centres)) homes[tile] = centres = new HashSet<(double, double)>();
+			centres.Add((x, z));
+		}
+		var plots = new List<Plots.Plot>();
+		for (int r = 0; r < Network.Roads.Count; r++)
+		{
+			Network.Road road = Network.Roads[r];
+			for (int i = 0; i < road.Count - 1; i++)
+			{
+				plots.Clear();
+				Plots.Along(r, road, i, plots);
+				foreach (Plots.Plot plot in plots)
+					if (!plot.Towers && !plot.High)
+						AddHome(plot.Cx, plot.Cz, (road.X[i] + road.X[i + 1]) * 0.5, (road.Z[i] + road.Z[i + 1]) * 0.5);
+			}
+		}
+		foreach (Network.Home home in Network.Homes)
+			if (home.House) AddHome(home.X, home.Z, home.X, home.Z);
+		foreach (Places.Place place in Places.All)
+		{
+			if (place.Kind != PlaceKind.Hamlet) continue;
+			double angle = Plots.FarmAngle(place, out _);
+			AddHome(place.X + DetMath.Cos(angle) * Plots.FarmhouseOffset, place.Z + DetMath.Sin(angle) * Plots.FarmhouseOffset, place.X, place.Z);
+		}
+
+		int houses = 0, blocked = 0;
+		var sites = new List<Snowmen.Site>();
+		var boxes = new List<(double x, double z, double dx, double dz, double w, double d)>();
+		foreach (var entry in homes)
+		{
+			Buildings.Data tile = Buildings.Build(entry.Key.tx, entry.Key.tz, size, snowmen: true);
+			houses += tile.Boxes.Count(box => entry.Value.Contains((box.x, box.z)));
+			boxes.AddRange(tile.Boxes);
+			if (tile.Snowmen != null) sites.AddRange(tile.Snowmen);
+		}
+		foreach (Snowmen.Site site in sites)
+		{
+			if (Math.Abs(Mesh(site.X, site.Z) - site.Y) > 0.01 || !Network.Claims(site.X, site.Z, -1, 0, Network.Verge + Snowmen.Radius))
+				return false;
+			if (boxes.Any(box =>
+			{
+				double x = site.X - box.x, z = site.Z - box.z;
+				return Math.Abs(x * box.dx + z * box.dz) < box.w * 0.5 + Snowmen.Radius &&
+					Math.Abs(z * box.dx - x * box.dz) < box.d * 0.5 + Snowmen.Radius;
+			})) blocked++;
+		}
+		Console.WriteLine($"snow: {sites.Count} snowmen at {houses} homes ({(double)sites.Count / houses:P1}), {blocked} overlapping a building");
+		return blocked == 0 && houses > 0 && sites.Count >= houses * 0.16 && sites.Count <= houses * 0.24;
 	}
 
 	private static bool ChristmasChecks()

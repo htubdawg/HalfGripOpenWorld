@@ -91,7 +91,7 @@ whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the p
 
 ## Snowmen and ploughed snow
 
-- **Snowmen** stand on park lawns and beside the Shoopz store when snow is lying. They scatter snow chunks when hit by the local player. A broken snowman respawns when the player travels more than 160 game units away and comes back within 90 units.
+- **Snowmen** appear when snow is lying. About one in five homes has one, each park has one to three on its lawns, and one stands beside the Shoopz store. They scatter snow chunks when hit by the local player. A broken snowman respawns when the player travels more than 160 game units away and comes back within 90 units.
 - **Parking-lot snow piles** sit behind row ends in public car parks and along unused edges at Shoopz, shops and retail. Three heights follow the existing street-cover sample. The pile footprints leave the bays, aisles and entrances usable.
 
 ## Decorations

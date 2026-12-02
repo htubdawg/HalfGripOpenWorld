@@ -130,6 +130,7 @@ namespace HalfGripOpenWorld
 			internal ParkingSnow.PileMesh ParkingPiles;
 			internal (double x, double z)? ChurchCentre;
 			internal RoadMeshData HouseDecorations;
+			internal List<Snowmen.Site> Snowmen;
 			/// <summary>World x, z and radius of every building, so trees and grass keep off them.</summary>
 			internal List<(double x, double z, double r)> Footprints = new List<(double, double, double)>();
 			/// <summary>The houses', wings', towers' and churches' footprints as drawn: middle, along (dx, dz), width along and depth across. For meshcheck (clear of the roads).</summary>
@@ -138,10 +139,10 @@ namespace HalfGripOpenWorld
 
 		private static readonly ulong Salt = Noise.Mix(WorldGen.Seed + 601);
 
-		internal static Data Build(int tx, int tz, float tileSize, bool snowTracks = false, bool decorateHouses = false)
+		internal static Data Build(int tx, int tz, float tileSize, bool snowTracks = false, bool decorateHouses = false, bool snowmen = false)
 		{
 			Data data = new Data();
-			Builder b = new Builder(tx * (double)tileSize, tz * (double)tileSize, decorateHouses);
+			Builder b = new Builder(tx * (double)tileSize, tz * (double)tileSize, decorateHouses, snowmen);
 			List<long> pieces = Network.PiecesIn(tx, tz, tileSize);
 			if (pieces != null)
 			{
@@ -203,6 +204,16 @@ namespace HalfGripOpenWorld
 			RallyParts(b, data, tx, tz, tileSize);
 			ClimbParts(b, data, tx, tz, tileSize);
 			SignParts(b, data, tx, tz, tileSize);
+			// Place props after every building and wing on the tile has registered its footprint.
+			if (b.SnowmanHomes != null)
+			{
+				foreach (var home in b.SnowmanHomes)
+				{
+					var (x, z, dx, dz, width, depth) = data.Boxes[home.box];
+					if (Snowmen.AtHome(home.hash, x, z, dx, dz, width, depth, data) is Snowmen.Site site)
+						(data.Snowmen ??= new List<Snowmen.Site>()).Add(site);
+				}
+			}
 			data.Mesh = b.Done();
 			data.HouseDecorations = b.Decorations?.Mesh();
 			data.ParkingTracks = parking?.Mesh();
@@ -604,7 +615,8 @@ namespace HalfGripOpenWorld
 					look.Decorated = b.Decorations != null && DecorateHome(h);
 				}
 				// The house's frame turned so its across axis points away from the road on this side.
-				if (House(b, data, r, setback, cx, cz, dx * side, dz * side, width, depth, look, out float floor) && !terrace && !thatched && Unit(h, 8) < 0.4)
+				if (House(b, data, r, setback, cx, cz, dx * side, dz * side, width, depth, look, out float floor, high ? null : h) &&
+					!terrace && !thatched && Unit(h, 8) < 0.4)
 				{
 					Wing(b, data, r, setback, cx, cz, dx * side, dz * side, width, depth, look, floor, h);
 				}
@@ -795,7 +807,7 @@ namespace HalfGripOpenWorld
 			foreach ((double dist, double turn, double w, double d, Look look) in parts)
 			{
 				double ca = DetMath.Cos(a + turn), sa = DetMath.Sin(a + turn);
-				House(b, data, -1, 0.0, p.X + ca * dist, p.Z + sa * dist, ax, az, w, d, look, out float _);
+				House(b, data, -1, 0.0, p.X + ca * dist, p.Z + sa * dist, ax, az, w, d, look, out float _, look.Door >= 0 ? h : null);
 			}
 		}
 
@@ -813,7 +825,7 @@ namespace HalfGripOpenWorld
 			look.Chimneys = 1 + (int)(Unit(h, 5) * 2.0);
 			look.Door = 1;
 			look.Decorated = b.Decorations != null && DecorateHome(h);
-			House(b, data, -1, 0.0, home.X, home.Z, ax, az, Network.HomeWidth, Network.HomeDepth, look, out float _);
+			House(b, data, -1, 0.0, home.X, home.Z, ax, az, Network.HomeWidth, Network.HomeDepth, look, out float _, h);
 			if (Unit(h, 6) < 0.5)
 			{
 				Look shed = Look.Of(Wood, Metal, 8f);
@@ -849,7 +861,8 @@ namespace HalfGripOpenWorld
 		/// between taking up the slope, so its storeys (<see cref="Look.Walls"/>) and their windows stand level and whole whatever the
 		/// ground does; <paramref name="floor"/> is that ground floor's scene height.
 		/// </summary>
-		private static bool House(Builder b, Data data, int own, double front, double cx, double cz, double dx, double dz, double w, double d, Look look, out float floor)
+		private static bool House(Builder b, Data data, int own, double front, double cx, double cz, double dx, double dz, double w, double d,
+			Look look, out float floor, ulong? homeHash = null)
 		{
 			floor = 0f;
 			if (!HalfGripOpenWorld.Plots.Fits(own, front, cx, cz, dx, dz, w, d, 1.5, out double lo, out double hi))
@@ -857,6 +870,8 @@ namespace HalfGripOpenWorld
 				return false;
 			}
 			data.Footprints.Add((cx, cz, Math.Sqrt(w * w + d * d) * 0.5));
+			if (b.SnowmanHomes != null && homeHash is ulong hash && Unit(hash, 21) < 0.2)
+				b.SnowmanHomes.Add((data.Boxes.Count, hash));
 			data.Boxes.Add((cx, cz, dx, dz, w, d));
 			float y = (float)(lo - 0.6);
 			floor = (float)hi + 0.6f;
@@ -1197,11 +1212,13 @@ namespace HalfGripOpenWorld
 			private readonly List<int>[] tris = new List<int>[Count];
 
 			internal readonly HouseDecorationMesh Decorations;
+			internal readonly List<(int box, ulong hash)> SnowmanHomes;
 
-			internal Builder(double ox, double oz, bool decorateHouses)
+			internal Builder(double ox, double oz, bool decorateHouses, bool buildSnowmen)
 			{
 				this.ox = ox;
 				this.oz = oz;
+				if (buildSnowmen) SnowmanHomes = new List<(int, ulong)>();
 				if (decorateHouses) Decorations = new HouseDecorationMesh();
 				for (int k = 0; k < Count; k++)
 				{

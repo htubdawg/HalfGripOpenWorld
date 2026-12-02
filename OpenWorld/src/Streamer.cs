@@ -968,16 +968,24 @@ namespace HalfGripOpenWorld
 			double elevation = h[(side / 2) * side + side / 2] - Network.Lift;
 			bool roadSnow = snow.HasValue && storms != null && storms.SnowLine < elevation + 50;
 			bool parkingSnow = !snow.HasValue || snow > 0.25 || roadSnow;
-			Buildings.Data buildings = HalfGripOpenWorld.Buildings.Build(tx, tz, TileSize, parkingSnow, buildTrim);
+			bool buildSnowmen = !snow.HasValue || snow > Snowmen.Cover;
+			Buildings.Data buildings = HalfGripOpenWorld.Buildings.Build(tx, tz, TileSize, parkingSnow, buildTrim, buildSnowmen);
 			if (buildTrim && Places.All.Exists(place => place.Kind == PlaceKind.Village &&
 				ChristmasMesh.Near((tx + 0.5) * TileSize, (tz + 0.5) * TileSize, place.X, place.Z, 540)))
 			{
 				foreach (var site in ChristmasMesh.VillageTrees)
 					Reserve(site.x, site.z, 13);
 			}
-			if (!snow.HasValue || snow > Snowmen.Cover)
+			if (buildSnowmen)
 			{
-				foreach (var site in Snowmen.Sites) Reserve(site.X, site.Z, 5);
+				if (buildings.Snowmen != null)
+					foreach (var site in buildings.Snowmen) Reserve(site.X, site.Z, 5);
+				foreach (var site in Snowmen.Sites)
+				{
+					Reserve(site.X, site.Z, 5);
+					if (TileOf(site.X) == tx && TileOf(site.Z) == tz)
+						(buildings.Snowmen ??= new List<Snowmen.Site>()).Add(site);
+				}
 			}
 			void Reserve(double x, double z, double radius)
 			{
@@ -1384,7 +1392,7 @@ namespace HalfGripOpenWorld
 				}
 				if (data.Buildings?.ParkingPiles != null)
 					MakeParkingPiles(go.transform, data);
-				if (!snow.HasValue || snow > Snowmen.Cover)
+				if (data.Buildings?.Snowmen != null && (!snow.HasValue || snow > Snowmen.Cover))
 					data.Surfaces.SnowmanGroup = MakeSnowmen(go.transform, data);
 				if (!snow.HasValue) pendingSnow.Enqueue(data.Surfaces);
 				else data.Surfaces.Settle(snow.Value, data.RoadCover);
@@ -1428,31 +1436,26 @@ namespace HalfGripOpenWorld
 
 		private GameObject MakeSnowmen(Transform tile, Heights data)
 		{
-			GameObject group = null;
-			foreach (var site in Snowmen.Sites)
+			var group = new GameObject("Winter Snowmen");
+			group.SetActive(false);
+			group.transform.SetParent(tile, false);
+			if (snowmanMaterial == null)
 			{
-				if (TileOf(site.X) != data.Tx || TileOf(site.Z) != data.Tz) continue;
-				if (group == null)
+				snowmanMaterial = Foliage.Plain(material.shader, Color.white);
+				var palette = new Texture2D(Snowmen.Colours.Length, 1, TextureFormat.RGBA32, false)
 				{
-					group = new GameObject("Winter Snowmen");
-					group.SetActive(false);
-					group.transform.SetParent(tile, false);
-					if (snowmanMaterial == null)
-					{
-						snowmanMaterial = Foliage.Plain(material.shader, Color.white);
-						var palette = new Texture2D(Snowmen.Colours.Length, 1, TextureFormat.RGBA32, false)
-						{
-							filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave
-						};
-						palette.SetPixels(Snowmen.Colours);
-						palette.Apply(false, true);
-						snowmanMaterial.mainTexture = palette;
-						if (snowmanMaterial.HasProperty("_BaseMap")) snowmanMaterial.SetTexture("_BaseMap", palette);
-						if (snowmanMaterial.HasProperty("_MainTex")) snowmanMaterial.SetTexture("_MainTex", palette);
-						snowmanMesh = SnowmanModel("OpenWorld Snowman", Snowmen.Build());
-						snowmanFragments = SnowmanModel("OpenWorld Snowman Fragment", Snowmen.Build(true));
-					}
-				}
+					filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave
+				};
+				palette.SetPixels(Snowmen.Colours);
+				palette.Apply(false, true);
+				snowmanMaterial.mainTexture = palette;
+				if (snowmanMaterial.HasProperty("_BaseMap")) snowmanMaterial.SetTexture("_BaseMap", palette);
+				if (snowmanMaterial.HasProperty("_MainTex")) snowmanMaterial.SetTexture("_MainTex", palette);
+				snowmanMesh = SnowmanModel("OpenWorld Snowman", Snowmen.Build());
+				snowmanFragments = SnowmanModel("OpenWorld Snowman Fragment", Snowmen.Build(true));
+			}
+			foreach (var site in data.Buildings.Snowmen)
+			{
 				var go = new GameObject("Snowman") { layer = roadLayer };
 				go.transform.SetParent(group.transform, false);
 				go.transform.localPosition = new Vector3((float)(site.X - data.Tx * (double)TileSize),

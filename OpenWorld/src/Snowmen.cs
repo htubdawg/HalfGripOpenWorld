@@ -17,6 +17,8 @@ namespace HalfGripOpenWorld
 		};
 
 		private static readonly Lazy<Site[]> sites = new Lazy<Site[]>(FindSites);
+		private static readonly TerrainGrid terrain = new TerrainGrid(0, 0, 0, null);
+		/// <summary>The public sites. Residential sites are placed as each tile builds its houses.</summary>
 		internal static IReadOnlyList<Site> Sites => sites.Value;
 
 		internal readonly struct Site
@@ -46,21 +48,58 @@ namespace HalfGripOpenWorld
 				result.Add(new Site(x, (float)(Town.Surface(shop, u) + Network.Lift), z,
 					Mathf.Atan2((float)shop.Dz, (float)-shop.Dx) * Mathf.Rad2Deg));
 			}
-			var terrain = new TerrainGrid(0, 0, 0, null);
 			foreach (Parks.Park park in Parks.All)
 			{
-				if (!(park.ChristmasTree is (double tx, double tz))) continue;
-				for (int k = 0; k < 16; k++)
+				var rng = new Rng(Noise.Mix(WorldGen.Seed + 841 + (ulong)(long)park.X * 0x9E3779B97F4A7C15UL + (ulong)(long)park.Z));
+				int target = 1 + (int)(rng.NextU64() % 3);
+				var cells = new List<int>(park.Cells);
+				for (int i = 0; i < park.Mask.Length; i++)
+					if (park.Mask[i]) cells.Add(i);
+				// Try lawn cells in a stable random order so parks with long or irregular lawns get a spread of sites.
+				for (int i = 0; i < cells.Count && target > 0; i++)
 				{
-					double angle = k * DetMath.Pi / 8;
-					double x = tx + 21 * DetMath.Cos(angle), z = tz + 21 * DetMath.Sin(angle);
-					if (!Parks.Fits(x, z, park) || !Network.Claims(x, z, -1, 0, 4) ||
-						Town.Taken(x, z, 4) || !ChristmasMesh.LevelLawn(x, z, 4)) continue;
-					result.Add(new Site(x, (float)terrain.At(x, z), z, k * 22.5f, park));
-					break;
+					int j = i + (int)(rng.NextU64() % (ulong)(cells.Count - i));
+					(cells[i], cells[j]) = (cells[j], cells[i]);
+					int cell = cells[i];
+					double x = park.Ox + (cell % park.W + 0.5) * Parks.CellSize;
+					double z = park.Oz + (cell / park.W + 0.5) * Parks.CellSize;
+					if (park.ChristmasTree is (double tx, double tz) && ChristmasMesh.Near(x, z, tx, tz, 17)) continue;
+					if (Parks.Pond(x, z, 10, out _) || !Network.Claims(x, z, -1, 0, Network.Verge + Radius) ||
+						Town.Taken(x, z, 4) || !Parks.Fits(x, z, park) || !ChristmasMesh.LevelLawn(x, z, Radius) ||
+						result.Exists(site => ChristmasMesh.Near(x, z, site.X, site.Z, 30))) continue;
+					result.Add(new Site(x, (float)terrain.At(x, z), z, (float)rng.Range(0, 360), park));
+					target--;
 				}
 			}
 			return result.ToArray();
+		}
+
+		internal static Site? AtHome(ulong hash, double cx, double cz, double dx, double dz, double width, double depth, Buildings.Data buildings)
+		{
+			double side = Plots.Unit(hash, 22) < 0.5 ? -1 : 1;
+			// Try each side of the front door first. Terraces built against the sidewalk can use their back gardens.
+			for (int k = 0; k < 4; k++)
+			{
+				double u = width * 0.28 * (k % 2 == 0 ? side : -side);
+				double v = (depth * 0.5 + 4.5) * (k < 2 ? -1 : 1);
+				double x = cx + dx * u - dz * v, z = cz + dz * u + dx * v;
+				if (!WorldGen.Inside(x, z) || !Network.Claims(x, z, -1, 0, Network.Verge + Radius) ||
+					Town.Taken(x, z, Radius) || Parks.At(x, z) || Signs.Near(x, z, Radius) ||
+					buildings.Boxes.Exists(box => Overlaps(x, z, box)) ||
+					buildings.Snowmen?.Exists(site => ChristmasMesh.Near(x, z, site.X, site.Z, 2 * Radius)) == true ||
+					!ChristmasMesh.LevelLawn(x, z, Radius)) continue;
+				double y = terrain.At(x, z), water = Rivers.DrawnWater(x, z);
+				if (!double.IsNaN(water) && y - Network.Lift <= water + 0.5) continue;
+				return new Site(x, (float)y, z, Mathf.Atan2((float)dz, (float)-dx) * Mathf.Rad2Deg);
+			}
+			return null;
+		}
+
+		private static bool Overlaps(double x, double z, (double x, double z, double dx, double dz, double w, double d) box)
+		{
+			double rx = x - box.x, rz = z - box.z;
+			return Math.Abs(rx * box.dx + rz * box.dz) < box.w * 0.5 + Radius &&
+				Math.Abs(rz * box.dx - rx * box.dz) < box.d * 0.5 + Radius;
 		}
 
 		internal static RoadMeshData Build(bool fragments = false)
