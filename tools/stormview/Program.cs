@@ -15,10 +15,10 @@ internal static class Program
 	{
 		for (int seed = 0; seed < 500; seed++)
 		{
-			for (int day = 20; day <= 26; day++)
+			for (int day = 1; day <= 31; day++)
 			{
 				var st = new Storms(seed,new RaceSeason(seed,SeasonMode.Auto,new DateTime(2026,12,day)));
-				if (st.SnowCover < 0.78 || st.CoverAt(0,0,0,0).At(RoadKind.Trunk) >= st.CoverAt(0,0,0,0).At(RoadKind.Lane)) return false;
+				if (st.SnowShare(0) != 1 || st.SnowCover < 0.78 || st.CoverAt(0,0,0,0).At(RoadKind.Trunk) >= st.CoverAt(0,0,0,0).At(RoadKind.Lane)) return false;
 			}
 		}
 		var shortFall = new Storms.RoadSnow(0);
@@ -30,7 +30,7 @@ internal static class Program
 		var cleared = new Storms.RoadSnow(0);
 		cleared.Fall(1,950);
 		if (cleared.At(RoadKind.Lane) != 0) return false;
-		Console.WriteLine("Christmas snow, duration of snowfall and road clearing pass");
+		Console.WriteLine("All December dates snowy at sea level, duration of snowfall and road clearing pass");
 		return true;
 	}
 

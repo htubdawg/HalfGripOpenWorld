@@ -80,7 +80,7 @@ generated from a fixed seed (the same for every player) the way real country com
 ![The same map with the garages (cyan discs) and the events' start boxes (chequered discs) marked as on the in-game map, and the towns, villages, race courses (the highway along the trunk road) and the start named](docs/world-labels.png)
 
 It streams in tiles 250 units (about 75 m) square around the car, and a floating origin keeps the physics as precise at the world's edge as at the spawn. It is a source
-mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.41.1**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
+mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.41.2**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
 
 **Work in progress:** what is planned is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -101,7 +101,7 @@ everything: it installs BepInEx and HalfGripTools, and adds this mod from its Gi
 To update, open the launcher again: Open World gets an **UPDATE** button when a new version is out (everyone in a Multiplayer room
 needs the same version). To stop playing it, switch it off in the game's mod manager.
 
-If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.41.1` and
+If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.41.2` and
 `Open World map made from TokyoNeon`.
 
 ## Playing it
@@ -233,7 +233,7 @@ the same ground.
 | Debug | `ShowCoords` | false | The overlay: the world position, origin and tiles; the sky; the deer; the traffic; and where the frame time goes (also logged every 10 s as `Frame timings`). The Follow traffic car key (F11) picks the nearest moving car and shows its day (again: the next nearest; Shift+F11: none). |
 | Debug | `TrafficMap` | false | With `ShowCoords` on, every traffic car in the world on a map at the top right: moving green, queued red, those simulated in detail round you white, you a yellow cross. |
 | Debug | `Teleport` | false | The Teleport key (F7) jumps the car to the next key place (the towns, the courses' starts, the villages...), Shift+F7 to the one before; the place's name shows at the top of the screen. |
-| World | `Season` | Auto | Calendar for the next race. Auto uses the host’s start date in rooms. Off disables seasonal effects. ForceWinter selects winter climate and ForceDecorations enables the decoration window year-round. The window normally runs December 1 through January 6. In season, decorated firs stand beside the Shoopz store, in the parks and on the market squares. Their gold bulbs and stars light up at night. Winter brings a lower snow line and grey-brown deer coats. Snow lies on fields and home roofs, with five road-cover stages and lower grip on snowy roads. December 20–26 always starts with snow lying. |
+| World | `Season` | Auto | Calendar for the next race. Auto uses the host’s start date in rooms. Off disables seasonal effects. ForceWinter selects winter climate and ForceDecorations enables the decoration window year-round. The window normally runs December 1 through January 6. In season, decorated firs stand beside the Shoopz store, in the parks and on the market squares. Their gold bulbs and stars light up at night. Winter brings a lower snow line and grey-brown deer coats. Snow lies on fields and home roofs, with five road-cover stages and lower grip on snowy roads. Every December race starts with snow lying, and showers fall as snow. |
 | Debug | `WeatherSkip` | false | The Weather skip key (F5) moves your own sky 5 minutes on (Shift: back); the Weather fast key (F2) runs it 10x. The traffic follows it forward. Only your view: in a room you are out of step until the next race. |
 | Debug | `VerboseLog` | false | Logs every origin shift and tile timings. |
 

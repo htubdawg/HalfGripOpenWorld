@@ -6,7 +6,7 @@ standing decisions.
 
 ## Snow cover
 
-0.41.0 adds settled snow on the ground and roofs, five road texture stages, accumulation from storm snowfall and faster clearing on main roads. The local grip and WeatherView.SnowCover follow snow at the car. Each race owns its seasonal far-view picture, shared by the horizon painter. Monthly odds currently use the rough values agreed below. The NOAA data endpoint returned HTTP 403 during implementation, so the climate calibration remains approximate.
+0.41.0 adds settled snow on the ground and roofs, five road texture stages, accumulation from storm snowfall and faster clearing on main roads. The local grip and WeatherView.SnowCover follow snow at the car. Each race owns its seasonal far-view picture, shared by the horizon painter. December always has lying snow and showers fall as snow down to sea level. Other months use the rough climate odds below. The NOAA data endpoint returned HTTP 403 during implementation, so the climate calibration remains approximate.
 
 ## On the branch
 
@@ -17,7 +17,7 @@ The race calendar, seasonal snow line, winter deer coat, and decorated trees at 
 ## The owner's decisions
 
 - The season comes from the **real calendar**, with **central PA** (State College area) as the climate.
-- **A white Christmas for sure**: Christmas week always has snow lying.
+- **A white Christmas for sure**: December always has snow lying.
 - **Hook into the existing weather, no bloat**: the season and the snow live in `Storms` and go through `Sky`'s existing paths, not a
   system beside them.
 - **A config override that works in any case**, in a room too. Machines may then differ in what they draw and their own grip, and the
@@ -36,15 +36,14 @@ The race calendar, seasonal snow line, winter deer coat, and decorated trees at 
 - From the date:
   - **Decorations window**: December 1 through January 6, inclusive.
   - **Winter climate**: the snow line, the chance and depth of snow lying, storms more often snow.
-- **Central PA, roughly** (check against NOAA normals for State College when building): snow lying on November's odd day; December about
-  30 to 40% of days; January the most; February close behind; March now and then; none April to October. **Dec 20 to 26 always white.**
+- **Central PA, roughly** (check against NOAA normals for State College when building): snow lying on November's odd day; December always snowy by the owner’s decision; January the most; February close behind; March now and then; none April to October. **All December always white.**
 
 ## Into the existing weather
 
 - **`Storms`** (built once a race from the room seed, `new Storms(Weather.Seed)` in `Sky`) takes the date too. From it:
   - **`SnowLine` from the season**, replacing today's draw of 330 to 480 from sea level. Today it can snow on the high ground in July;
     summer puts it out of reach, winter down to the valleys.
-  - **`SnowCover`**: the depth lying on the ground this race, from the month's odds and the seed (Christmas week always).
+  - **`SnowCover`**: the depth lying on the ground this race, from the month's odds and the seed (December always).
   - **Snow on the roads at a point and time**, worked out the way `Wetness` looks back over a spot's rain: building with the storms'
     snowfall where they pass (a heavy fall covers fast, a light one dusts), cleared at a rate by road class (the trunk and main roads
     ploughed and salted, fast; streets slower; lanes, farm tracks and drives hardly), starting from `SnowCover` (a white Christmas starts
@@ -95,7 +94,7 @@ whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the p
 
 ## Checks
 
-- `stormview`: the snow line by month, `SnowCover`'s odds (every Christmas-week seed white), snow on the roads building under storms and
+- `stormview`: the snow line by month, `SnowCover`'s odds (every December seed white), snow on the roads building under storms and
   clearing by road class.
 - `farview`: the horizon white when the tiles are.
 - `jview`: the five road stages side by side.

@@ -111,7 +111,7 @@ namespace HalfGripOpenWorld
 				switch (season?.ClimateMonth ?? 0)
 				{
 					case 11: return 180 + 400 * snowDraw;
-					case 12: return -80 + 420 * snowDraw;
+					case 12: return -100;
 					case 1: return -140 + 330 * snowDraw;
 					case 2: return -120 + 350 * snowDraw;
 					case 3: return 120 + 400 * snowDraw;
@@ -124,15 +124,14 @@ namespace HalfGripOpenWorld
 		private readonly double snowDraw;
 		private readonly double coverDraw, depthDraw;
 
-		/// <summary>Settled snow at the start, held for the race. The extra Christmas week is included in December's monthly odds.</summary>
+		/// <summary>Settled snow at the start, held for the race. December always opens with snow lying.</summary>
 		internal double SnowCover
 		{
 			get
 			{
 				if (season?.Date == null || season.Mode == SeasonMode.Off) return 0;
-				DateTime date = season.Date.Value;
-				bool guaranteed = season.Mode == SeasonMode.ForceWinter || (date.Month == 12 && date.Day >= 20 && date.Day <= 26);
-				double odds = season.ClimateMonth switch { 11 => 0.06, 12 => 0.16, 1 => 0.56, 2 => 0.50, 3 => 0.19, _ => 0 };
+				bool guaranteed = season.Mode == SeasonMode.ForceWinter || season.ClimateMonth == 12;
+				double odds = season.ClimateMonth switch { 11 => 0.06, 1 => 0.56, 2 => 0.50, 3 => 0.19, _ => 0 };
 				if (!guaranteed && coverDraw >= odds) return 0;
 				return guaranteed ? 0.78 + 0.22 * depthDraw : 0.36 + 0.64 * depthDraw;
 			}

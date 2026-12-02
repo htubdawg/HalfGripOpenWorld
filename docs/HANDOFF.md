@@ -8,11 +8,11 @@ Last written 2026-12-01 (README tidied, the checklist gone over with the owner).
 
 ## Snow performance correction
 
-0.41.1 replaces per-slot texture property blocks with shared snow materials and moves tile storm-history sampling off the main thread. Bare slots keep their original materials. ForceWinter now sets the snow line below sea level and guarantees cover. Auto retains the agreed climate odds, so December 2 can begin bare and dry. The Season log includes cover and snow-line values. The owner reported no snow and reduced FPS in 0.41.0. In-game performance recovery remains to be measured.
+0.41.1 replaces per-slot texture property blocks with shared snow materials and moves tile storm-history sampling off the main thread. Bare slots keep their original materials. ForceWinter now sets the snow line below sea level and guarantees cover. 0.41.2 guarantees lying snow throughout December in Auto and makes all December showers snow down to sea level. This applies to every race seed and all 31 dates. The Season log includes cover and snow-line values. The owner reported no snow and reduced FPS in 0.41.0. In-game performance recovery remains to be measured.
 
 ## Christmas branch
 
-0.41.0 on `gpt-christmas-branch` adds settled ground and roof snow, five road stages, snowfall accumulation and clearing by road class, snow grip, and WeatherView.SnowCover (API 2). December 20–26 is guaranteed white. The seasonal far picture is owned by each race and the horizon caches by picture identity, so successive seasons work in one session. Check item 94 in game. Existing decorated firs and the December 1 opening remain. Next decorations are village greens, high-street lamps and house lights. Pine bough snow is still pending.
+0.41.0 on `gpt-christmas-branch` adds settled ground and roof snow, five road stages, snowfall accumulation and clearing by road class, snow grip, and WeatherView.SnowCover (API 2). All December is guaranteed white. The seasonal far picture is owned by each race and the horizon caches by picture identity, so successive seasons work in one session. Check item 94 in game. Existing decorated firs and the December 1 opening remain. Next decorations are village greens, high-street lamps and house lights. Pine bough snow is still pending.
 
 ## Where things stand
 

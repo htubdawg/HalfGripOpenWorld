@@ -36,4 +36,4 @@ owner has reported on it.
 95. Snow correction (0.41.1).
    - Compare the frame timings and FPS in the same place with Auto, then ForceWinter in a fresh race. Bare road slots now use the original materials. Snow stages use shared materials and tile history is sampled on workers.
    - ForceWinter should show ground and roof cover immediately and snow whenever a storm passes, including at sea level. Check the Season log for lying snow at least 0.78 and snow line -100.
-   - Auto outside December 20–26 can start without lying snow. The Season log reports the drawn cover and snow line.
+   - Auto guarantees lying snow on every December date, and December showers fall as snow down to sea level. The Season log reports the drawn cover and snow line.

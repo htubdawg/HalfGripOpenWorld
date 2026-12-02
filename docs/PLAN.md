@@ -91,8 +91,9 @@ when one is done, delete it here.
 - No debug key to stand a deer in front of the car. A teleport to just short of a crossing place may be added later.
 
 **Christmas and snow** (the owner, 2026-12-01; the plan in `docs/CHRISTMAS.md`)
+- Auto guarantees lying snow all December, with precipitation falling as snow down to sea level.
 - Decorations go up December 1 and stay through January 6.
-- The season from the real calendar, central PA's climate; a white Christmas for sure (Christmas week always has snow lying).
+- The season from the real calendar, central PA's climate; a white Christmas for sure (December always has snow lying).
 - Hooked into the existing weather (`Storms`, `Sky`), no system beside it.
 - The config's season override works in any case, in a room too (differing grip and trees' colliders between machines: a non-issue).
 - Roads covered by degree with how much snow falls, not just darkened.
