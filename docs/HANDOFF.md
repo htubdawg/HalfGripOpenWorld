@@ -6,9 +6,12 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Next work on `gpt-christmas-branch`
 
-Implement the [Christmas performance pass](CHRISTMAS.md#performance-pass), starting with snow texture preparation and
-reuse of completed snowfall samples. The plan describes how to keep the existing appearance and gameplay while doing less
-work. These changes are still pending. The in-game driving target remains open.
+The first [Christmas performance pass](CHRISTMAS.md#performance-pass) change caches the original pixels once per source
+texture for the race and skips material lookups for slots whose snow stage stays the same. The original-material diagnostic
+continues to track the current snowy materials so they can be restored when it ends.
+
+Next, move snow pixel preparation to workers and bound the main-thread upload queue. Reuse of completed snowfall samples
+comes after that. The same-scene winter driving comparison against `8b30468` and the 144 FPS target are still open.
 
 ## Christmas plan items on `gpt-christmas-branch`
 

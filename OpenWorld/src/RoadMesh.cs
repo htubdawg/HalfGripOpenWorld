@@ -1697,13 +1697,16 @@ namespace HalfGripOpenWorld
 			return new Color32((byte)Math.Max(0, c.R - speck), (byte)Math.Max(0, c.G - speck), (byte)Math.Max(0, c.B - speck), bare.a);
 		}
 
-		internal static Texture2D SnowTexture(Texture2D source, int stage, RoadKind wheels, SnowSurface surface)
+		internal static Texture2D SnowTexture(Texture2D source, Color32[] sourcePixels, int stage, RoadKind wheels, SnowSurface surface)
 		{
 			int w = source.width, h = source.height;
-			Color32[] pixels = source.GetPixels32();
+			Color32[] pixels = new Color32[sourcePixels.Length];
 			for (int y = 0; y < h; y++)
 				for (int x = 0; x < w; x++)
-					pixels[y * w + x] = SnowPixel(pixels[y * w + x], x, y, w, stage, wheels, surface);
+				{
+					int index = y * w + x;
+					pixels[index] = SnowPixel(sourcePixels[index], x, y, w, stage, wheels, surface);
+				}
 			Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, source.mipmapCount > 1)
 			{
 				name = source.name + " snow " + stage, wrapModeU = source.wrapModeU, wrapModeV = source.wrapModeV, anisoLevel = source.anisoLevel,

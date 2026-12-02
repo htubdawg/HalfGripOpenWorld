@@ -67,6 +67,7 @@ namespace HalfGripOpenWorld
 		private int roadLayer;
 		private MaterialPropertyBlock block;
 		private readonly Dictionary<(Material, int, RoadKind, RoadMesh.SnowSurface), Material> snowMaterials = new Dictionary<(Material, int, RoadKind, RoadMesh.SnowSurface), Material>();
+		private readonly Dictionary<Texture2D, Color32[]> snowSourcePixels = new Dictionary<Texture2D, Color32[]>();
 		internal Material SnowMaterial(Material source, int stage, RoadKind wheels, RoadMesh.SnowSurface surface)
 		{
 			if (stage == 0) return source;
@@ -76,7 +77,13 @@ namespace HalfGripOpenWorld
 			if (!snowMaterials.TryGetValue(key, out Material material))
 			{
 				string property = source.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex";
-				Texture2D texture = RoadMesh.SnowTexture((Texture2D)source.GetTexture(property), stage, wheels, surface);
+				var sourceTexture = (Texture2D)source.GetTexture(property);
+				if (!snowSourcePixels.TryGetValue(sourceTexture, out Color32[] pixels))
+				{
+					pixels = sourceTexture.GetPixels32();
+					snowSourcePixels.Add(sourceTexture, pixels);
+				}
+				Texture2D texture = RoadMesh.SnowTexture(sourceTexture, pixels, stage, wheels, surface);
 				material = new Material(source) { name = source.name + " snow " + stage, hideFlags = HideFlags.HideAndDontSave };
 				if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
 				if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
@@ -1722,6 +1729,7 @@ namespace HalfGripOpenWorld
 			if (snowmanMesh != null) Destroy(snowmanMesh);
 			if (snowmanFragments != null) Destroy(snowmanFragments);
 			snowMaterials.Clear();
+			snowSourcePixels.Clear();
 			FramePerf.Remove();
 			if (Instance == this)
 			{
@@ -1772,6 +1780,8 @@ namespace HalfGripOpenWorld
 		{
 			internal MeshRenderer Renderer;
 			internal Material[] Sources, Shown;
+			// Keep tracking the snowy materials while the original-material diagnostic is showing the sources.
+			internal byte[] SnowStages;
 			internal List<(int index, RoadKind kind, RoadMesh.SnowSurface finish, bool dynamic)> Slots =
 				new List<(int, RoadKind, RoadMesh.SnowSurface, bool)>();
 		}
@@ -1859,7 +1869,7 @@ namespace HalfGripOpenWorld
 				}
 				Material material = materials[index];
 				if (!(material.GetTexture(material.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex") is Texture2D)) continue;
-				group ??= new Surface { Renderer = renderer, Sources = materials };
+				group ??= new Surface { Renderer = renderer, Sources = materials, SnowStages = new byte[materials.Length] };
 				group.Slots.Add((index, kind, finish, moving));
 				hasRoad |= moving;
 			}
@@ -1923,11 +1933,12 @@ namespace HalfGripOpenWorld
 				{
 					if (!settling && !slot.dynamic) continue;
 					int stage = RoadMesh.SnowStage(slot.dynamic ? road.At(slot.kind) : cover);
+					if (stage == group.SnowStages[slot.index]) continue;
 					Material source = group.Sources[slot.index];
 					Material material = owner.SnowMaterial(source, stage, slot.kind, slot.finish);
-					if (material == (group.Shown ?? group.Sources)[slot.index]) continue;
 					group.Shown ??= (Material[])group.Sources.Clone();
 					group.Shown[slot.index] = material;
+					group.SnowStages[slot.index] = (byte)stage;
 					changed = true;
 				}
 				if (changed) group.Renderer.sharedMaterials = ChristmasPerf.BareMaterials ? group.Sources : group.Shown;
