@@ -6,12 +6,14 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Next work on `gpt-christmas-branch`
 
-The first [Christmas performance pass](CHRISTMAS.md#performance-pass) change caches the original pixels once per source
-texture for the race and skips material lookups for slots whose snow stage stays the same. The original-material diagnostic
-continues to track the current snowy materials so they can be restored when it ends.
+The [Christmas performance pass](CHRISTMAS.md#performance-pass) caches original pixels once per source texture and skips
+material lookups for unchanged stages. Ready streamed tiles request their exact missing stages, nearest first. The race queues
+up to 12 preparations on workers and uploads up to two prefetched materials per frame on the main thread. A regular streamed
+tile can give new preparations one frame. Immediate builds and cache misses still use the exact stage on demand. The
+original-material diagnostic continues tracking snowy materials so they can be restored when it ends.
 
-Next, move snow pixel preparation to workers and bound the main-thread upload queue. Reuse of completed snowfall samples
-comes after that. The same-scene winter driving comparison against `8b30468` and the 144 FPS target are still open.
+Next, reuse completed snowfall samples for road accumulation. The same-scene winter driving comparison against `8b30468`
+and the 144 FPS target are still open.
 
 ## Christmas plan items on `gpt-christmas-branch`
 

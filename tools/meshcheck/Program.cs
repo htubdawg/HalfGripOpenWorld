@@ -620,6 +620,7 @@ internal static class Program
 
 	private static bool SnowChecks()
 	{
+		if (!SnowPixelBufferChecks()) return false;
 		Color32 bare = new Color32(70,70,75,255);
 		for (int road = (int)RoadKind.Trunk; road <= (int)RoadKind.Lane; road++)
 		{
@@ -665,6 +666,30 @@ internal static class Program
 		if (!System.Linq.Enumerable.SequenceEqual(summer,summerAgain) || System.Linq.Enumerable.SequenceEqual(summer,winter)) return false;
 		Console.WriteLine("snow: gradual road stages, kerb and verge contrast, parking ribbons and piles, winter props, roof slots and seasonal far picture pass");
 		return true;
+	}
+
+	private static bool SnowPixelBufferChecks()
+	{
+		const int width = 92, height = 7;
+		var source = new Color32[width * height];
+		for (int i = 0; i < source.Length; i++)
+			source[i] = new Color32((byte)i, (byte)(i * 3), (byte)(i * 5), (byte)(i * 7));
+		var original = (Color32[])source.Clone();
+		foreach (RoadMesh.SnowSurface surface in Enum.GetValues<RoadMesh.SnowSurface>())
+		{
+			for (int stage = 0; stage <= RoadMesh.SnowStages; stage++)
+			{
+				Color32[] prepared = RoadMesh.SnowPixels(source, width, height, stage, RoadKind.Trunk, surface);
+				for (int i = 0; i < prepared.Length; i++)
+				{
+					Color32 expected = RoadMesh.SnowPixel(original[i], i % width, i / width, width, stage, RoadKind.Trunk, surface);
+					if (prepared[i].Equals(expected)) continue;
+					Console.WriteLine($"snow: prepared {surface} stage {stage} differs from the original calculation at pixel {i}");
+					return false;
+				}
+			}
+		}
+		return source.SequenceEqual(original);
 	}
 
 	private static bool RoofSnowChecks()

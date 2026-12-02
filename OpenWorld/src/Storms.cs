@@ -103,6 +103,8 @@ namespace HalfGripOpenWorld
 		/// <summary>How wet the day is, 0.1 to 1: scales how many cells are born.</summary>
 		internal readonly double Raininess;
 
+		internal const double NoSnowLine = 10000;
+
 		/// <summary>Height from sea level above which it snows rather than rains (with a band of sleet either side).</summary>
 		internal double SnowLine
 		{
@@ -116,7 +118,7 @@ namespace HalfGripOpenWorld
 					case 1: return -140 + 330 * snowDraw;
 					case 2: return -120 + 350 * snowDraw;
 					case 3: return 120 + 400 * snowDraw;
-					default: return 10000; // Above every summit, including while waiting for the host's date.
+					default: return NoSnowLine; // Above every summit, including while waiting for the host's date.
 				}
 			}
 		}
