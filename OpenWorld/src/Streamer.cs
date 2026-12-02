@@ -1183,7 +1183,10 @@ namespace HalfGripOpenWorld
 			Part(go.transform, "Circuit", data, data.CircuitTrack, circuitMaterials, true, 1f, 1f);
 			Part(go.transform, "Gravel", data, data.Gravel, new[] { gravelMaterial }, true, GravelGrip, GravelDrag);
 			Part(go.transform, "Water", data, data.Water, new[] { waterMaterial }, false, 1f, 1f);
-			Part(go.transform, "Buildings", data, data.Buildings?.Mesh, buildingMaterials, true, 1f, 1f);
+			RoadMeshData buildings = data.Buildings?.Mesh;
+			if (buildings != null && snow.HasValue && RoadMesh.SnowStage(snow.Value) == 0)
+				Buildings.MergeBareRoofs(buildings.Triangles);
+			Part(go.transform, "Buildings", data, buildings, buildingMaterials, true, 1f, 1f);
 			if (data.Surfaces != null)
 			{
 				if (data.Buildings?.ParkingTracks != null && (!snow.HasValue || snow > 0.25 || snowLine < data.Elevation + 50))
@@ -1327,7 +1330,13 @@ namespace HalfGripOpenWorld
 			data.Surfaces?.Register(name, partRenderer, drawn, sourceSlots);
 			// Flat paving receives terrain shadows. Bridges and raised median barriers also cast them.
 			bool raisedRoad = name == "Roads" && (r.Triangles[RoadMesh.Concrete].Length != 0 || r.Triangles[RoadMesh.Boards].Length != 0);
-			if (name != "Buildings" && !raisedRoad)
+			bool building = name == "Buildings";
+			if (building && materials[Buildings.Stone].shader.name == "Universal Render Pipeline/Lit" && Buildings.HasSplitRoofFinish(r.Triangles))
+			{
+				BuildingShadows(go.transform, mesh, r, materials[Buildings.Stone]);
+				partRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+			}
+			else if (!building && !raisedRoad)
 			{
 				partRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 			}
@@ -1344,6 +1353,36 @@ namespace HalfGripOpenWorld
 			}
 			go.AddComponent<TileMesh>().Mesh = mesh;
 			return go;
+		}
+
+		/// <summary>The opaque building faces share one draw in each shadow pass even when roof tops need different textures.</summary>
+		private static void BuildingShadows(Transform parent, Mesh visible, RoadMeshData data, Material opaque)
+		{
+			int count = 0;
+			foreach (int[] faces in data.Triangles) count += faces.Length;
+			int[] triangles = new int[count];
+			int offset = 0;
+			foreach (int[] faces in data.Triangles)
+			{
+				faces.CopyTo(triangles, offset);
+				offset += faces.Length;
+			}
+
+			Mesh mesh = new Mesh { name = visible.name + " Shadows", indexFormat = visible.indexFormat };
+			mesh.vertices = data.Vertices;
+			mesh.normals = data.Normals;
+			mesh.SetTriangles(triangles, 0, false);
+			mesh.bounds = visible.bounds;
+			mesh.UploadMeshData(true);
+
+			GameObject go = new GameObject("Building Shadows") { layer = parent.gameObject.layer };
+			go.transform.SetParent(parent, false);
+			go.AddComponent<MeshFilter>().sharedMesh = mesh;
+			MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+			renderer.sharedMaterial = opaque;
+			renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+			renderer.receiveShadows = false;
+			go.AddComponent<TileMesh>().Mesh = mesh;
 		}
 
 		/// <summary>How many tiles round the other end's mouth are loaded ahead of a wrap (2: 500 units, past the fog in the tunnel's dark).</summary>

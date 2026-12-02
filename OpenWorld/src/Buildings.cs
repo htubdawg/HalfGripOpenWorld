@@ -42,6 +42,34 @@ namespace HalfGripOpenWorld
 			return index < 0 ? finish : RoofStart + index;
 		}
 
+		/// <summary>Bare roof tops can share a submesh with the other faces that use the same material.</summary>
+		internal static void MergeBareRoofs(int[][] triangles)
+		{
+			for (int i = 0; i < RoofFinishes.Length; i++)
+			{
+				int slot = RoofStart + i;
+				int[] roof = triangles[slot];
+				if (roof.Length == 0) continue;
+				int finish = RoofFinishes[i];
+				int[] bare = triangles[finish];
+				if (bare.Length != 0)
+				{
+					Array.Resize(ref bare, bare.Length + roof.Length);
+					roof.CopyTo(bare, bare.Length - roof.Length);
+				}
+				else bare = roof;
+				triangles[finish] = bare;
+				triangles[slot] = Array.Empty<int>();
+			}
+		}
+
+		internal static bool HasSplitRoofFinish(int[][] triangles)
+		{
+			for (int i = 0; i < RoofFinishes.Length; i++)
+				if (triangles[RoofFinishes[i]].Length != 0 && triangles[RoofStart + i].Length != 0) return true;
+			return false;
+		}
+
 		/// <summary>
 		/// The rows of a wall atlas (<see cref="WallAtlas"/>), each one bay by one storey: two kinds of window (a sash, a wider casement),
 		/// a church's lancet, a front door, plain wall (gables, chimneys, parapets) and the plinth under the ground floor. A wall is drawn

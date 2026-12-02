@@ -659,13 +659,36 @@ internal static class Program
 			return false;
 		}
 		if (!ParkingSnowChecks()) return false;
-		foreach (int finish in Buildings.RoofFinishes)
-			if (Buildings.RoofSlot(finish) < Buildings.RoofStart) return false;
+		if (!RoofSnowChecks()) return false;
 		FarGrid.Ensure();
 		byte[] summer = FarGrid.Picture(0), winter = FarGrid.Picture(1), summerAgain = FarGrid.Picture(0);
 		if (!System.Linq.Enumerable.SequenceEqual(summer,summerAgain) || System.Linq.Enumerable.SequenceEqual(summer,winter)) return false;
 		Console.WriteLine("snow: gradual road stages, kerb and verge contrast, parking ribbons, roof slots and seasonal far picture pass");
 		return true;
+	}
+
+	private static bool RoofSnowChecks()
+	{
+		int[][] triangles = new int[Buildings.Count][];
+		Array.Fill(triangles, Array.Empty<int>());
+		foreach (int finish in Buildings.RoofFinishes)
+		{
+			int roof = Buildings.RoofSlot(finish);
+			if (roof < Buildings.RoofStart) return false;
+			triangles[roof] = new[] { 3, 4, 5 };
+		}
+		if (Buildings.HasSplitRoofFinish(triangles)) return false;
+		triangles[Buildings.Metal] = new[] { 0, 1, 2 };
+		triangles[Buildings.Asphalt] = new[] { 6, 7, 8 };
+		if (!Buildings.HasSplitRoofFinish(triangles)) return false;
+		Buildings.MergeBareRoofs(triangles);
+		foreach (int finish in Buildings.RoofFinishes)
+		{
+			int[] expected = finish == Buildings.Metal ? new[] { 0, 1, 2, 3, 4, 5 } : new[] { 3, 4, 5 };
+			if (!System.Linq.Enumerable.SequenceEqual(triangles[finish], expected) || triangles[Buildings.RoofSlot(finish)].Length != 0)
+				return false;
+		}
+		return System.Linq.Enumerable.SequenceEqual(triangles[Buildings.Asphalt], new[] { 6, 7, 8 });
 	}
 
 	private static bool ParkingSnowChecks()
