@@ -230,6 +230,14 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		internal static void PropBreakToAll(long tile, int index, Vector3 velocity)
+		{
+			if (InRoom && ctx != null)
+			{
+				ctx.Net.Send(PropBreakRoom.Write(Weather.Seed, tile, index, velocity.x, velocity.y, velocity.z));
+			}
+		}
+
 		private static void Received(ulong from, byte[] data)
 		{
 			try
@@ -258,6 +266,12 @@ namespace HalfGripOpenWorld
 				{
 					if (InRoom && TreeSnowRoom.TryRead(data, Weather.Seed, out long tile, out int tree))
 						Streamer.Instance?.ReceiveTreeSnow(tile, tree);
+					return;
+				}
+				if (data != null && data.Length > 0 && data[0] == PropBreakRoom.Tag)
+				{
+					if (InRoom && PropBreakRoom.TryRead(data, Weather.Seed, out long tile, out int index, out float vx, out float vy, out float vz))
+						Streamer.Instance?.ReceivePropBreak(tile, index, new Vector3(vx, vy, vz));
 					return;
 				}
 				bool sync = EventRoom.IsSync(data);

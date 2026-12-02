@@ -195,6 +195,7 @@ namespace HalfGripOpenWorld
 		private static double? SettledSnow => Weather.Season != null && !Weather.Season.Date.HasValue
 			? null : Weather.Storms?.SnowCover ?? 0;
 		private readonly Dictionary<long, GameObject> tiles = new Dictionary<long, GameObject>();
+		private readonly Dictionary<long, BreakableProp[]> breakableProps = new Dictionary<long, BreakableProp[]>();
 
 		/// <summary>Each loaded tile's trees, for their trunk colliders, which only the tiles round the car get (<see cref="Trunks(int, int)"/>).</summary>
 		private readonly Dictionary<long, Plant[]> treesOf = new Dictionary<long, Plant[]>();
@@ -820,6 +821,7 @@ namespace HalfGripOpenWorld
 				{
 					Destroy(tiles[key]);
 					tiles.Remove(key);
+					breakableProps.Remove(key);
 					houseDecorations.Remove(key);
 					if (snowTiles.TryGetValue(key, out TileSnow old)) old.Removed = true;
 					snowTiles.Remove(key);
@@ -1400,6 +1402,7 @@ namespace HalfGripOpenWorld
 			if (buildings != null && snow.HasValue && RoadMesh.SnowStage(snow.Value) == 0)
 				Buildings.MergeBareRoofs(buildings.Triangles);
 			Part(go.transform, "Buildings", data, buildings, buildingMaterials, true, 1f, 1f);
+			MakeBreakableProps(go.transform, data, key);
 			if (data.Buildings?.HouseDecorations != null && HouseDecorationSeason != false)
 			{
 				GameObject trim = Part(go.transform, "Christmas house trim", data, data.Buildings.HouseDecorations,
@@ -1589,6 +1592,35 @@ namespace HalfGripOpenWorld
 		}
 
 		internal void ReceiveTreeSnow(long tile, int tree) => foliage?.ShedSnow(tile, tree);
+
+		private void MakeBreakableProps(Transform tile, Heights data, long key)
+		{
+			List<Buildings.Prop> props = data.Buildings?.Props;
+			if (props == null) return;
+			// The building generator visits the same homes and benches in order on every machine.
+			var loaded = new BreakableProp[props.Count];
+			for (int i = 0; i < props.Count; i++)
+			{
+				Buildings.Prop prop = props[i];
+				GameObject go = Part(tile, prop.IsBench ? "Park Bench" : "Mailbox", data, prop.Mesh, buildingMaterials, true, 1f, 1f);
+				go.transform.localPosition = prop.Position;
+				go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+				loaded[i] = go.AddComponent<BreakableProp>();
+				loaded[i].Setup(this, key, i, prop.IsBench);
+			}
+			breakableProps[key] = loaded;
+		}
+
+		internal bool CanBreakProp(Rigidbody body) => body != null && !body.isKinematic &&
+			(player != null && body == player.rb || body.TryGetComponent(out TrafficBody car) && !car.Remote ||
+			body.TryGetComponent(out TruckPart part) && part.Truck != null && !part.Truck.Remote);
+
+		internal void ReceivePropBreak(long tile, int index, Vector3 velocity)
+		{
+			// Each tile load starts with intact props. Only live breaks on tiles already present are applied.
+			if (breakableProps.TryGetValue(tile, out BreakableProp[] props) && (uint)index < (uint)props.Length && props[index] != null)
+				props[index].Break(velocity);
+		}
 
 		/// <summary>
 		/// One of the tile's parts (its roads, verges or water): a mesh with a submesh per material, a collider if it is driven on,
@@ -1905,6 +1937,7 @@ namespace HalfGripOpenWorld
 				Instance = null;
 			}
 			tiles.Clear();
+			breakableProps.Clear();
 			if (maps.Count > 0)
 			{
 				maps.Clear();
@@ -2194,6 +2227,57 @@ namespace HalfGripOpenWorld
 			{
 				Mod.Log.LogWarning("A pine could not shed its snow: " + e.Message);
 			}
+		}
+	}
+
+	/// <summary>A mailbox or bench that can be knocked loose for the life of its tile.</summary>
+	internal sealed class BreakableProp : MonoBehaviour
+	{
+		private const float DebrisLife = 5f;
+		private Streamer streamer;
+		private long tile;
+		private int index;
+		private bool isBench, broken;
+
+		internal void Setup(Streamer owner, long tile, int index, bool isBench)
+		{
+			streamer = owner;
+			this.tile = tile;
+			this.index = index;
+			this.isBench = isBench;
+		}
+
+		private void OnCollisionEnter(Collision hit)
+		{
+			Rigidbody striker = hit.rigidbody;
+			if (broken || !streamer.CanBreakProp(striker)) return;
+			float threshold = (float)((isBench ? 15.0 : 10.0) * Traffic.Mph);
+			Vector3 velocity = hit.relativeVelocity;
+			for (int i = 0; i < hit.contactCount; i++)
+			{
+				ContactPoint contact = hit.GetContact(i);
+				if (Mathf.Abs(Vector3.Dot(velocity, contact.normal)) <= threshold) continue;
+				// Aim the debris away from the striker, regardless of the contact's velocity convention.
+				if (Vector3.Dot(velocity, contact.point - striker.worldCenterOfMass) < 0f) velocity = -velocity;
+				Vector3 fling = Vector3.ClampMagnitude(velocity * 0.65f + Vector3.up * 5f, PropBreakRoom.MaxVelocity);
+				Break(fling);
+				EventLink.PropBreakToAll(tile, index, fling);
+				return;
+			}
+		}
+
+		internal void Break(Vector3 velocity)
+		{
+			if (broken) return;
+			broken = true;
+			GetComponent<MeshCollider>().convex = true;
+			Rigidbody debris = gameObject.AddComponent<Rigidbody>();
+			debris.mass = isBench ? 40f : 12f;
+			debris.interpolation = RigidbodyInterpolation.Interpolate;
+			debris.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+			debris.linearVelocity = velocity;
+			debris.angularVelocity = Vector3.Cross(Vector3.up, velocity) * 0.12f;
+			Destroy(gameObject, DebrisLife);
 		}
 	}
 
