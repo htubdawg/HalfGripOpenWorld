@@ -68,6 +68,8 @@ namespace HalfGripOpenWorld
 		internal Material SnowMaterial(Material source, int stage, RoadKind wheels, RoadMesh.SnowSurface surface)
 		{
 			if (stage == 0) return source;
+			// Only road textures use the wheel layout. Other surfaces share the same pixels for every road kind.
+			if (surface != RoadMesh.SnowSurface.Road) wheels = RoadKind.Street;
 			var key = (source, stage, wheels, surface);
 			if (!snowMaterials.TryGetValue(key, out Material material))
 			{

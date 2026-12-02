@@ -54,14 +54,10 @@ The race calendar, seasonal snow line, winter deer coat, and decorated trees at 
   cover at the car instead, so the grip is what's drawn: a white lane grips like one, a ploughed trunk with bare ruts almost normally.
   The wet-road darkening stays for melting and bare wet roads.
 - **`Deer.cs`** already guesses winter as `new Storms(seed).SnowLine < 390`: it reads the real season instead, one rule everywhere.
-- **`WeatherView`** (Slap Pack's public API): one new property, `SnowCover` (the road's cover at the car, 0 to 1); `ApiVersion` to 2 so
-  readers can tell it's there. Nothing renamed; the README's Weather API updated.
-
-## Drawing snow
-
-**Limits**: no shader can be compiled at run time (as `Sky.cs` says of the painted sky), and each road class has one material for the
-whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the pixel-art textures are made in code instead.
-
+- **`WeatherView`** (Slap Pack's public API) gains `SnowCover` (the road's cover at the car, 0 to 1).
+  The public contract remains version 1 because existing public members retain their meaning and signatures. The original
+  Christmas implementation advertised version 2 and caused Slap Pack to reject the publisher and use vanilla precipitation.
+  Version 0.41.3 restores the compatible version and passes Slap Pack's delegate-binding and allocation checks.
 - **Roads in five stages per road class** (trunk, main, minor, street, lane; sidewalks, verges, tracks and drives too):
   1. bare (wet-dark when melting)
   2. a dusting: snow in the joints, the edges and the gutters, the lines showing

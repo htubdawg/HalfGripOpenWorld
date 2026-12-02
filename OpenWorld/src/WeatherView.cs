@@ -19,8 +19,8 @@ namespace HalfGripOpenWorld
 		private static float rain, snow, cloud, wetness, hour;
 		private static Vector3 wind;
 
-		/// <summary>The contract's version: 2. Goes up only if a member's meaning changes; new members may come without it.</summary>
-		public static int ApiVersion => 2;
+		/// <summary>The contract's version: 1. Goes up only if a member's meaning changes; new members may come without it.</summary>
+		public static int ApiVersion => 1;
 
 		/// <summary>
 		/// True while an Open World race is loaded and its sky is running. False before the sky has taken over the scene's weather, on a

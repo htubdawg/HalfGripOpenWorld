@@ -6,6 +6,11 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Snow fixes on `gpt-christmas-branch`
 
+The second supplied log, race 238127704, still shows 121–126 FPS, target 144, vSync 0 and display 143.992 Hz. Traffic is now 0.06–0.19 ms. Snow updates round to 0.00 ms. Behaviour Update is 2.19–2.48 ms, LateUpdate 1.92–2.00 ms, rendering 1.42–1.74 ms and presentation wait 1.45–1.99 ms. These are different race seeds, so the observed traffic difference is not a controlled benchmark.
+
+0.41.3 fixes a confirmed Christmas compatibility regression. WeatherView advertised v2 after adding SnowCover, although its public v1 members retain their signatures and meanings. Slap Pack rejects that version and falls back to vanilla precipitation. Restored v1 and ran the actual Slap Pack binder against this publisher, including 10,000 allocation-free polls. The log confirms rejection, but does not measure its FPS effect. Snow materials also canonicalize road kind for surfaces whose snow pixels do not use it, preventing identical material and texture variants. Compile passes with zero warnings and errors. The 144 FPS target remains unverified in game.
+
+
 The owner's current scope is the Christmas update. Keep the existing traffic changes, but further performance fixes must address behavior introduced by the Christmas commits, compared with pre-Christmas commit 008ce30. The target remains at least 144 FPS. The log's near-zero snow update timing measures CPU sampling and material assignment only. It does not measure the cost of rendering snow-covered surfaces, material changes, seasonal scenery or snow particles, so it cannot rule out the Christmas update as the cause. The traffic timings likewise do not establish the cause of the regression.
 
 The supplied LogOutput.log shows race seed 1028539894, December snow cover 0.89, and four sampled seconds at 116–122 FPS (8.2–8.7 ms). Snow surfaces round to 0.00 ms, foliage to 0.09–0.10 ms. Traffic rises from 0.31 to 0.94 ms, rendering from 1.53 to 1.79 ms, with 1,302–3,612 draw calls. Behaviour Update is 2.57–3.41 ms and LateUpdate 1.92–2.09 ms. Presentation wait is 0.80–1.63 ms. The target is at least 144 FPS (6.94 ms).
