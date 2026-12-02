@@ -6,6 +6,10 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Snow fixes on `gpt-christmas-branch`
 
+The supplied LogOutput.log shows race seed 1028539894, December snow cover 0.89, and four sampled seconds at 116–122 FPS (8.2–8.7 ms). Snow surfaces round to 0.00 ms, foliage to 0.09–0.10 ms. Traffic rises from 0.31 to 0.94 ms, rendering from 1.53 to 1.79 ms, with 1,302–3,612 draw calls. Behaviour Update is 2.57–3.41 ms and LateUpdate 1.92–2.09 ms. Presentation wait is 0.80–1.63 ms. The target is at least 144 FPS (6.94 ms).
+
+Traffic drawing was evaluating terrain height for every parked car every frame before checking its cached placement. Height is now evaluated only when placing a car, with one terrain query per placement. Frame logs now include traffic reads, simulation, bodies/network, drawing and contact separately, plus target FPS, vSync and display refresh. These extra timings stay out of the overlay. The mod compiles cleanly. An actual 144 FPS result remains unverified because this workspace contains game reference DLLs, without a runnable game.
+
 The owner still saw a 20–30 FPS loss after the storm-sampling change. Streamed meshes now upload occupied material slots and calculate their bounds once. Ordinary road paving receives shadows, while bridges and raised median barriers also cast them. Deep snow skips generating buried grass and skips the per-tile foliage scan between origin shifts.
 
 In a headless 11-by-11 tile square centred on Shoopz, the building, road, median, verge, sidewalk and track meshes used 452 of 2,049 possible slots. All 58 road meshes there were flat paving. Winter scatter skipped 261,509 tufts and produced the same 3,559 trees. In-game frame time still needs a matched drive.

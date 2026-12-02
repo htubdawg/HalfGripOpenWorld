@@ -27,9 +27,9 @@ namespace HalfGripOpenWorld
 	internal static class FramePerf
 	{
 		/// <summary>Our own systems' parts.</summary>
-		internal enum Part { Wrap, Origin, Stream, Tiles, FarView, Foliage, Sky, Deer, Traffic, Snow, Count }
+		internal enum Part { Wrap, Origin, Stream, Tiles, FarView, Foliage, Sky, Deer, Traffic, Snow, TrafficRead, TrafficStep, TrafficBodies, TrafficDraw, TrafficContact, Count }
 
-		private static readonly string[] partNames = { "wrap", "origin", "streaming", "tiles made", "far view", "foliage", "sky", "deer", "traffic", "snow surfaces" };
+		private static readonly string[] partNames = { "wrap", "origin", "streaming", "tiles made", "far view", "foliage", "sky", "deer", "traffic", "snow surfaces", "traffic reads", "traffic simulation", "traffic bodies and network", "traffic drawing", "traffic contact" };
 
 		/// <summary>The type every marker carries, so they can all be found and taken out again.</summary>
 		private struct Mark { }
@@ -402,7 +402,7 @@ namespace HalfGripOpenWorld
 			}
 			s.Append(", between frames ").Append(betweenMs.ToString("0.00"));
 			s.Append("\nours:");
-			for (int i = 0; i < partMs.Length; i++)
+			for (int i = 0; i <= (int)Part.Snow; i++)
 			{
 				s.Append(i == 0 ? " " : ", ").Append(partNames[i]).Append(' ').Append(partMs[i].ToString("0.00"));
 			}
@@ -423,6 +423,14 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>Every step's average, for the log every 10 s (the overlay shows only the slowest).</summary>
+		internal static string TrafficDetails()
+		{
+			System.Text.StringBuilder s = new System.Text.StringBuilder();
+			for (int i = (int)Part.TrafficRead; i < (int)Part.Count; i++)
+				s.Append(i == (int)Part.TrafficRead ? "" : ", ").Append(partNames[i]).Append(' ').Append(partMs[i].ToString("0.00"));
+			return s.ToString();
+		}
+
 		internal static string AllSteps()
 		{
 			System.Text.StringBuilder s = new System.Text.StringBuilder(4000);

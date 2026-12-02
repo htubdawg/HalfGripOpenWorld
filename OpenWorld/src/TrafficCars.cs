@@ -865,7 +865,10 @@ namespace HalfGripOpenWorld
 				bool show = Mod.ShowTraffic.Value && car != null;
 				drawNow = show ? now : double.NaN;
 				// The physics cars' bodies read into their agents first: the step places them where their bodies are.
+				long partStarted = FramePerf.Now;
 				ReadBodies(now);
+				FramePerf.Add(FramePerf.Part.TrafficRead, partStarted);
+				partStarted = FramePerf.Now;
 				int day = live.DayIndex;
 				if (stepping)
 				{
@@ -878,9 +881,12 @@ namespace HalfGripOpenWorld
 					Mod.Info("Traffic: the day's end; day " + (live.DayIndex + 1) + " begins, a " + (live.Today.Weekend ? "weekend day" : "weekday") + ": " + live.M.Begun
 						+ " cars home began it at once, the rest as they get home; plans " + live.Today.Report());
 				}
+				FramePerf.Add(FramePerf.Part.TrafficStep, partStarted);
+				partStarted = FramePerf.Now;
 				Bodies(now, live.PlayerX, live.PlayerZ, show);
 				StandIns(now, live.PlayerX, live.PlayerZ, show);
 				SendBodies();
+				FramePerf.Add(FramePerf.Part.TrafficBodies, partStarted);
 				if (!show)
 				{
 					Clear();
@@ -888,9 +894,13 @@ namespace HalfGripOpenWorld
 				}
 				else
 				{
+					partStarted = FramePerf.Now;
 					Draw(now, live.PlayerX, live.PlayerZ);
+					FramePerf.Add(FramePerf.Part.TrafficDraw, partStarted);
+					partStarted = FramePerf.Now;
 					// The contact physics: a drawn car the player is about to touch becomes a real car (after the drawing: it has the drawn poses).
 					Contact(now);
+					FramePerf.Add(FramePerf.Part.TrafficContact, partStarted);
 					Follow(now);
 				}
 			}
@@ -1086,13 +1096,13 @@ namespace HalfGripOpenWorld
 			bool shadows = ex * ex + ez * ez < (double)ShadowAt * ShadowAt;
 			Shadows(v, shadows);
 			Lamps(v, kind == TrafficLive.Driving);
-			double refY = double.IsNaN(y) ? WorldGen.Height(dx, dz) : y;
+
 			if (!moving)
 			{
 				// Parked: stood once where it is (it hangs from the world's root, which an origin shift moves with the world).
 				if (v.PlacedX != dx || v.PlacedZ != dz || !v.Go.activeSelf)
 				{
-					if (!Stand(v, dx, dz, refY, dhx, dhz))
+					if (!Stand(v, dx, dz, y, dhx, dhz))
 					{
 						v.PlacedX = double.NaN;
 						return false;
@@ -1105,7 +1115,7 @@ namespace HalfGripOpenWorld
 			else
 			{
 				v.PlacedX = double.NaN;
-				if (!Stand(v, dx, dz, refY, dhx, dhz))
+				if (!Stand(v, dx, dz, y, dhx, dhz))
 				{
 					return false;
 				}
@@ -1137,9 +1147,12 @@ namespace HalfGripOpenWorld
 		{
 			float len = (float)Math.Sqrt(hx * hx + hz * hz);
 			Vector3 fwd = len > 1e-4f ? new Vector3((float)(hx / len), 0f, (float)(hz / len)) : Vector3.forward;
+			// Sample the terrain once when placement is needed. Parked cars keep their placement between moves.
+			double terrain = WorldGen.Height(x, z);
+			if (double.IsNaN(refY)) refY = terrain;
 			Vector3 mid = Origin.Local(x, (float)refY, z);
 			float axle = v.Look.Axle;
-			float top = (float)Math.Max(refY, WorldGen.Height(x, z)) + 6f;
+			float top = (float)Math.Max(refY, terrain) + 6f;
 			bool hf = Ground(mid + fwd * axle, top, out float yf, out float of);
 			bool hb = Ground(mid - fwd * axle, top, out float yb, out float ob);
 			if (!hf && !hb)

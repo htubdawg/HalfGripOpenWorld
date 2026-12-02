@@ -295,7 +295,9 @@ namespace HalfGripOpenWorld
 			FramePerf.Add(FramePerf.Part.Snow, snowStarted);
 			if (FramePerf.LogDue())
 			{
-				Mod.Log.LogInfo("Frame timings: " + FramePerf.Text()?.Replace("\n", "; ") + "\nFrame timings, every step of Unity's frame: " + FramePerf.AllSteps());
+				Mod.Log.LogInfo("Frame timings: " + FramePerf.Text()?.Replace("\n", "; ") + "\nFrame timings, every step of Unity's frame: " + FramePerf.AllSteps()
+					+ "\nTraffic timings (ms per frame): " + FramePerf.TrafficDetails()
+					+ "\nFrame pacing: target " + Application.targetFrameRate + ", vSync " + QualitySettings.vSyncCount + ", display " + Screen.currentResolution.refreshRateRatio);
 			}
 			if (Mod.Teleport.Value && Mod.TeleportKey != null && Mod.TeleportKey.Down)
 			{
