@@ -1705,7 +1705,7 @@ namespace HalfGripOpenWorld
 			return m;
 		}
 
-		internal enum SnowSurface { Road, Settled, Sidewalk, Verge, Parking }
+		internal enum SnowSurface { Road, Settled, Sidewalk, Verge, Parking, Circuit }
 		internal const int SnowStages = 24;
 
 		internal static int SnowStage(double cover) => Math.Min(SnowStages, Math.Max(0, (int)Math.Round(cover * SnowStages)));
@@ -1751,9 +1751,11 @@ namespace HalfGripOpenWorld
 					amount *= 0.76;
 					break;
 			}
-			amount *= 0.92 + 0.08 * grain;
+			// On the circuit, keep the coverage even and let fine grain show through the snow.
+			bool circuit = surface == SnowSurface.Circuit;
+			amount *= circuit ? 0.90 : 0.92 + 0.08 * grain;
 			LandUse.Rgb c = LandUse.UnderSnow(new LandUse.Rgb(bare.r, bare.g, bare.b), amount);
-			int speck = (int)(amount * grain * 9);
+			int speck = (int)(amount * grain * (circuit ? 4 : 9));
 			return new Color32((byte)Math.Max(0, c.R - speck), (byte)Math.Max(0, c.G - speck), (byte)Math.Max(0, c.B - speck), bare.a);
 		}
 

@@ -94,7 +94,8 @@ namespace HalfGripOpenWorld
 					e1 = h + k1;
 				}
 				double t0 = e0 > h + 0.01 ? KerbTop : TrackTop, t1 = e1 > h + 0.01 ? KerbTop : TrackTop;
-				m.Quad(Track, At(m, i, side * e0, t0), At(m, q, side * e1, t1), At(m, i, side * (e0 + Skirt), -0.08), At(m, q, side * (e1 + Skirt), -0.08), new Vector2(0f, v0), new Vector2(0f, v1), new Vector2(0.02f, v0), new Vector2(0.02f, v1));
+				float edge = side < 0 ? 0f : 1f;
+				m.Quad(Track, At(m, i, side * e0, t0), At(m, q, side * e1, t1), At(m, i, side * (e0 + Skirt), -0.08), At(m, q, side * (e1 + Skirt), -0.08), new Vector2(edge, v0), new Vector2(edge, v1), new Vector2(edge, v0), new Vector2(edge, v1));
 			}
 			// The gravel trap, on the outside of the corner, where both ends of the piece have it on the same side.
 			double g0 = Circuit.Gravel[i], g1 = Circuit.Gravel[q];

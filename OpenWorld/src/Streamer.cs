@@ -186,6 +186,10 @@ namespace HalfGripOpenWorld
 		private (TileSnow tile, Storms.RoadSnow road)[] snowSamples;
 		private int snowSampleIndex;
 		private float nextSnowSample;
+		private readonly Dictionary<long, TileSnow> circuitSnowTiles = new Dictionary<long, TileSnow>();
+		private Storms.TileSnowSamples circuitSnowSamples;
+		private int circuitSnowStage;
+		private float nextCircuitSnowSample;
 
 		// A client may stream some tiles before receiving the race's calendar.
 		private static double? SettledSnow => Weather.Season != null && !Weather.Season.Date.HasValue
@@ -347,6 +351,7 @@ namespace HalfGripOpenWorld
 			double? settled = SettledSnow;
 			if (storms == null || !settled.HasValue) return;
 			if (foliage != null) foliage.SnowLying = settled.Value > 0.25;
+			UpdateCircuitSnow(storms);
 
 			const int updatesPerFrame = 4;
 			for (int i = 0; i < updatesPerFrame && pendingSnow.Count > 0; i++)
@@ -396,6 +401,18 @@ namespace HalfGripOpenWorld
 					result[i] = (active[i], active[i].Sample(storms, time));
 				return result;
 			});
+		}
+
+		private void UpdateCircuitSnow(Storms storms)
+		{
+			if (circuitSnowTiles.Count == 0 || Time.unscaledTime < nextCircuitSnowSample) return;
+			nextCircuitSnowSample = Time.unscaledTime + 5f;
+			// Sample at the circuit itself and swap every loaded section in the same frame.
+			circuitSnowSamples ??= new Storms.TileSnowSamples(Circuit.Cx, Circuit.Cz, Circuit.P0);
+			int stage = RoadMesh.SnowStage(circuitSnowSamples.CoverAt(storms, Sky.SnowClock).At(RoadKind.Street));
+			if (stage == circuitSnowStage) return;
+			circuitSnowStage = stage;
+			foreach (TileSnow tile in circuitSnowTiles.Values) tile.ShowCircuit(stage);
 		}
 
 		private void Update()
@@ -806,6 +823,7 @@ namespace HalfGripOpenWorld
 					houseDecorations.Remove(key);
 					if (snowTiles.TryGetValue(key, out TileSnow old)) old.Removed = true;
 					snowTiles.Remove(key);
+					circuitSnowTiles.Remove(key);
 					surfaceTiles.Remove(key);
 					if (maps.Remove(key))
 					{
@@ -921,7 +939,7 @@ namespace HalfGripOpenWorld
 
 		private bool PrepareTileSnow(Heights tile, double cover)
 		{
-			if (RoadMesh.SnowStage(cover) == 0 && !tile.RoadCover.HasValue) return false;
+			if (RoadMesh.SnowStage(cover) == 0 && !tile.RoadCover.HasValue && circuitSnowStage == 0) return false;
 			Storms.RoadSnow road = tile.RoadCover ?? new Storms.RoadSnow(cover);
 			bool preparing = false;
 			Prepare("Roads", tile.Road, roadMaterials);
@@ -942,7 +960,7 @@ namespace HalfGripOpenWorld
 				{
 					if (mesh.Triangles[slot].Length == 0 ||
 						!TileSnow.SnowSlot(name, slot, out RoadKind kind, out RoadMesh.SnowSurface finish, out bool moving)) continue;
-					int stage = RoadMesh.SnowStage(moving ? road.At(kind) : cover);
+					int stage = finish == RoadMesh.SnowSurface.Circuit ? circuitSnowStage : RoadMesh.SnowStage(moving ? road.At(kind) : cover);
 					preparing |= PrepareSnowMaterial(materials[slot], stage, kind, finish);
 				}
 			}
@@ -1004,7 +1022,7 @@ namespace HalfGripOpenWorld
 			// A tile entering view during a storm should start at the current cover instead of waiting for the next sweep.
 			Storms.RoadSnow? roadCover = null;
 			Storms.TileSnowSamples roadSamples = null;
-			if (roadSnow && snowTime > 0 && (road != null || tracks != null || circuit != null || buildings.ParkingTracks != null))
+			if (roadSnow && snowTime > 0 && (road != null || tracks != null || buildings.ParkingTracks != null))
 			{
 				roadSamples = new Storms.TileSnowSamples((tx + 0.5) * TileSize, (tz + 0.5) * TileSize, elevation);
 				roadCover = roadSamples.CoverAt(storms, snowTime);
@@ -1363,7 +1381,8 @@ namespace HalfGripOpenWorld
 			double? snow = SettledSnow;
 			double snowLine = Weather.Storms?.SnowLine ?? Storms.NoSnowLine;
 			long key = Key(data.Tx, data.Tz);
-			if (data.SnowMask != null || snow > 0 || snowLine < data.Elevation + 50)
+			bool circuitCanSnow = (data.CircuitTrack != null || data.Gravel != null) && snowLine < Circuit.P0 + 50;
+			if (data.SnowMask != null || snow > 0 || snowLine < data.Elevation + 50 || circuitCanSnow)
 			{
 				data.Surfaces = new TileSnow(this, key, data.Tx, data.Tz, data.Elevation, texture, data.Ground, data.SnowMask, data.RoadSamples);
 				surfaceTiles[key] = data.Surfaces;
@@ -1391,6 +1410,13 @@ namespace HalfGripOpenWorld
 			}
 			if (data.Surfaces != null)
 			{
+				if (data.Surfaces.HasCircuit)
+				{
+					if (circuitSnowTiles.Count == 0) nextCircuitSnowSample = 0;
+					circuitSnowTiles.Add(key, data.Surfaces);
+					if (snow.HasValue && Weather.Storms != null) UpdateCircuitSnow(Weather.Storms);
+					data.Surfaces.ShowCircuit(circuitSnowStage);
+				}
 				if (data.Buildings?.ParkingTracks != null && (!snow.HasValue || snow > 0.25 || snowLine < data.Elevation + 50))
 				{
 					parkingTracksMaterial ??= new[] { ParkingSnow.Material(material.shader) };
@@ -1934,6 +1960,8 @@ namespace HalfGripOpenWorld
 		private Storms.TileSnowSamples roadSamples;
 		private readonly List<Surface> surfaces = new List<Surface>();
 		private readonly List<Surface> renderSurfaces = new List<Surface>();
+		private List<Surface> circuitSurfaces;
+		internal bool HasCircuit => circuitSurfaces != null;
 		private bool tracksVisible;
 		private int pileStage;
 		private MeshCollider pileCollider;
@@ -1998,8 +2026,8 @@ namespace HalfGripOpenWorld
 				case "Shoopz Access": finish = RoadMesh.SnowSurface.Parking; moving = true; break;
 				case "Sidewalks": finish = RoadMesh.SnowSurface.Sidewalk; break;
 				case "Tracks": kind = RoadKind.Lane; moving = true; break;
-				case "Circuit": moving = true; break;
-				case "Gravel": finish = RoadMesh.SnowSurface.Verge; break;
+				case "Circuit":
+				case "Gravel": finish = RoadMesh.SnowSurface.Circuit; break;
 				case "Buildings":
 					if (slot == Buildings.Asphalt || slot == Buildings.Bays || slot == Buildings.Concrete)
 					{
@@ -2027,7 +2055,9 @@ namespace HalfGripOpenWorld
 			}
 			if (group != null)
 			{
-				surfaces.Add(group);
+				if (group.Slots[0].finish == RoadMesh.SnowSurface.Circuit)
+					(circuitSurfaces ??= new List<Surface>()).Add(group);
+				else surfaces.Add(group);
 				renderSurfaces.Add(group);
 			}
 		}
@@ -2044,6 +2074,15 @@ namespace HalfGripOpenWorld
 		internal Storms.RoadSnow Sample(Storms storms, double time) =>
 			(roadSamples ??= new Storms.TileSnowSamples(x, z, height)).CoverAt(storms, time);
 		internal void ShowRoad(Storms.RoadSnow road) => Show(road, 0, false);
+		internal void ShowCircuit(int stage)
+		{
+			foreach (Surface group in circuitSurfaces)
+			{
+				bool changed = false;
+				foreach (var slot in group.Slots) changed |= SetStage(group, slot, stage);
+				if (changed) group.Renderer.sharedMaterials = ChristmasPerf.BareMaterials ? group.Sources : group.Shown;
+			}
+		}
 
 		internal void Settle(double cover, Storms.RoadSnow? sampled = null)
 		{
@@ -2086,16 +2125,21 @@ namespace HalfGripOpenWorld
 				{
 					if (!settling && !slot.dynamic) continue;
 					int stage = RoadMesh.SnowStage(slot.dynamic ? road.At(slot.kind) : cover);
-					if (stage == group.SnowStages[slot.index]) continue;
-					Material source = group.Sources[slot.index];
-					Material material = owner.SnowMaterial(source, stage, slot.kind, slot.finish);
-					group.Shown ??= (Material[])group.Sources.Clone();
-					group.Shown[slot.index] = material;
-					group.SnowStages[slot.index] = (byte)stage;
-					changed = true;
+					changed |= SetStage(group, slot, stage);
 				}
 				if (changed) group.Renderer.sharedMaterials = ChristmasPerf.BareMaterials ? group.Sources : group.Shown;
 			}
+		}
+
+		private bool SetStage(Surface group, (int index, RoadKind kind, RoadMesh.SnowSurface finish, bool dynamic) slot, int stage)
+		{
+			if (stage == group.SnowStages[slot.index]) return false;
+			Material source = group.Sources[slot.index];
+			Material material = owner.SnowMaterial(source, stage, slot.kind, slot.finish);
+			group.Shown ??= (Material[])group.Sources.Clone();
+			group.Shown[slot.index] = material;
+			group.SnowStages[slot.index] = (byte)stage;
+			return true;
 		}
 
 		private void ShowPiles(double cover)

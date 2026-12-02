@@ -620,7 +620,7 @@ internal static class Program
 
 	private static bool SnowChecks()
 	{
-		if (!SnowPixelBufferChecks()) return false;
+		if (!SnowPixelBufferChecks() || !CircuitSnowTextureChecks()) return false;
 		Color32 bare = new Color32(70,70,75,255);
 		for (int road = (int)RoadKind.Trunk; road <= (int)RoadKind.Lane; road++)
 		{
@@ -664,7 +664,24 @@ internal static class Program
 		FarGrid.Ensure();
 		byte[] summer = FarGrid.Picture(0), winter = FarGrid.Picture(1), summerAgain = FarGrid.Picture(0);
 		if (!System.Linq.Enumerable.SequenceEqual(summer,summerAgain) || System.Linq.Enumerable.SequenceEqual(summer,winter)) return false;
-		Console.WriteLine("snow: gradual road stages, kerb and verge contrast, parking ribbons and piles, winter props, roof slots and seasonal far picture pass");
+		Console.WriteLine("snow: gradual road stages, even circuit coverage, kerb and verge contrast, parking ribbons and piles, winter props, roof slots and seasonal far picture pass");
+		return true;
+	}
+
+	private static bool CircuitSnowTextureChecks()
+	{
+		const int size = 40;
+		var asphalt = Enumerable.Repeat(new Color32(61, 61, 66, 255), size * size).ToArray();
+		var paint = new Color32(230, 230, 222, 255);
+		for (int stage = 0; stage <= RoadMesh.SnowStages; stage++)
+		{
+			Color32[] pixels = RoadMesh.SnowPixels(asphalt, size, size, stage, RoadKind.Street, RoadMesh.SnowSurface.Circuit);
+			int darkest = pixels.Min(pixel => pixel.r), lightest = pixels.Max(pixel => pixel.r);
+			Color32 line = RoadMesh.SnowPixel(paint, 1, 0, size, stage, RoadKind.Street, RoadMesh.SnowSurface.Circuit);
+			if (lightest - darkest <= 4 && line.r - lightest >= 12) continue;
+			Console.WriteLine($"snow: circuit stage {stage} has an asphalt range of {lightest - darkest} and paint contrast of {line.r - lightest}");
+			return false;
+		}
 		return true;
 	}
 
