@@ -4,7 +4,7 @@ The branch's [flyover plan](../../docs/HANDOFF.md#santas-nighttime-flyover-on-gp
 
 - `sleigh.glb` is the reviewed sleigh, with embedded point-filtered paint textures, aged brass runners, seat, gifts, lanterns and two rein hooks. The seat is empty. The GLB is a static reference asset. Preserve the texture samplers and the named attachment points when converting it to the mod's mesh format.
 - `runner-spark.png` and `nose-halo.png` are white alpha sprites. Tint them in the game and use additive blending with depth testing.
-- `sleigh-bells.wav` is a mono PCM clip with three variations of a loose bell rhythm. It has no approach/fly-away pan or attenuation baked into it. Spatialize it from the sleigh, and tune volume and range against engines and snowfall.
+- `sleigh-bells.wav` is a seven-second, 24 kHz mono PCM loop made from two recordings of shaken sleigh bells. Spatialize it from the sleigh, and tune volume and range against engines and snowfall. Source recordings `sleighbell1_shake1.wav` and `sleighbell2_shake1.wav` are from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Sleigh%20Bells) under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 ## Formation and animation
 
