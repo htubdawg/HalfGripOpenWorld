@@ -55,6 +55,29 @@ internal static class Program
 
 	static int Main(string[] args)
 	{
+		if (args[0] == "snow")
+		{
+			int width = 5 * 184, height = 5 * 120;
+			byte[] picture = new byte[width * height * 3];
+			for (int road = 0; road < 5; road++)
+				for (int stage = 0; stage < 5; stage++)
+					for (int y = 0; y < 120; y++)
+						for (int x = 0; x < 184; x++)
+						{
+							int w = road == 0 ? 92 : road == 1 ? 28 : road == 2 ? 24 : road == 3 ? 20 : 15;
+							int u = x * w / 184;
+							bool paint = road < 4 && (u == w/2 || u == 1 || u == w-2);
+							Color32 c = RoadMesh.SnowPixel(paint ? new Color32(215,210,174,255) : new Color32(72,73,78,255),u,y/3,w,stage,(RoadKind)road);
+							int o = ((road*120+y)*width+stage*184+x)*3;
+							picture[o]=c.r; picture[o+1]=c.g; picture[o+2]=c.b;
+						}
+			using (var file = File.Create(args[1]))
+			{
+				byte[] header = System.Text.Encoding.ASCII.GetBytes($"P6\n{width} {height}\n255\n");
+				file.Write(header); file.Write(picture);
+			}
+			return 0;
+		}
 		Network.Ensure();
 		string mode = args[0];
 		if (mode == "meet")

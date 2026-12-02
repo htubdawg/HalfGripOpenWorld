@@ -8,7 +8,7 @@ Last written 2026-12-01 (README tidied, the checklist gone over with the owner).
 
 ## Christmas branch
 
-0.40.0 on `gpt-christmas-branch` has the seasonal snowfall line, deer coat and decorated firs at Shoopz, in the parks and on the market squares. The shared race date opens decorations December 1 through January 6 inclusive. See checklist items 92–93. Next are lying snow on the roads and ground, road grip, village greens, high-street lamps, and house decorations. The firs use one shared mesh and one shared set of materials, with one trunk collider per tree. The local Season setting affects their presence in rooms.
+0.41.0 on `gpt-christmas-branch` adds settled ground and roof snow, five road stages, snowfall accumulation and clearing by road class, snow grip, and WeatherView.SnowCover (API 2). December 20–26 is guaranteed white. The seasonal far picture is owned by each race and the horizon caches by picture identity, so successive seasons work in one session. Check item 94 in game. Existing decorated firs and the December 1 opening remain. Next decorations are village greens, high-street lamps and house lights. Pine bough snow is still pending.
 
 ## Where things stand
 
@@ -333,6 +333,10 @@ Last written 2026-12-01 (README tidied, the checklist gone over with the owner).
   designs from scratch for a solved problem. Keep answers short and do the work.
 - The cars steer with the front wheels (the owner asked); say "the path is the rear axle's line" plainly if it comes up.
 - Homes: the owner's words, "they literally just park in the grass outside the house". Every car is drawn somewhere.
+
+## Snow checks
+
+The mod compiles with zero warnings. Stormview passes the Christmas-week guarantee, snowfall duration and road-clearing checks. The full meshcheck and generator preview pass. The targeted snow check verifies increasing road stages, roof slots, and a fresh seasonal far picture with summer restored. The road-stage picture is docs/snow-stages.png. In-game verification is item 94.
 
 ## Checks
 

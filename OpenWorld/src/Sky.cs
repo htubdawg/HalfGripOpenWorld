@@ -49,6 +49,7 @@ namespace HalfGripOpenWorld
 		private float skip;
 		/// <summary>The debug skip (seconds this machine's sky is moved on from the race's clock), so the traffic can follow it.</summary>
 		internal static float Skipped;
+		internal static double SnowClock;
 		/// <summary>The debug fast key's toggle: while on, the sky runs <see cref="FastFactor"/> times as fast, by adding to <see cref="skip"/>
 		/// each frame, so turning it off leaves the sky where it got to.</summary>
 		private bool fast;
@@ -139,7 +140,7 @@ namespace HalfGripOpenWorld
 
 		/// <summary>The weather at the car, eased so it never jumps (a teleport, a skip).</summary>
 		private float rain, cloud, wet = -1f, wetTarget, shownWet = -1f;
-		private float nextWet;
+		private float nextWet, roadCover;
 		private bool ready;
 
 		internal void Setup(TrackManager track, Material[] pavedMaterials, Material[] unpavedMaterials)
@@ -147,7 +148,7 @@ namespace HalfGripOpenWorld
 			tm = track;
 			paved = pavedMaterials;
 			unpaved = unpavedMaterials;
-			storms = new Storms(Weather.Seed, Weather.Season);
+			storms = Weather.Storms ?? new Storms(Weather.Seed, Weather.Season);
 			startHour = (float)StartHourOf(Weather.Seed);
 			ulong h = Noise.Mix((ulong)(uint)Weather.Seed ^ 0x0E7A_7140UL);
 			// Some days are clearer than others: the haziest see two thirds as far as the clearest.
@@ -572,6 +573,7 @@ namespace HalfGripOpenWorld
 			float dt = Time.deltaTime;
 			Skipped = skip;
 			double t = tm.TimeSinceRaceStart + (double)skip;
+			SnowClock = t;
 			float hour = Mathf.Repeat(startHour + (float)(t / DaySeconds * 24.0), 24f);
 
 			// ---- the weather at the car ----
@@ -583,6 +585,13 @@ namespace HalfGripOpenWorld
 			if (wet < 0f || Time.time >= nextWet)
 			{
 				nextWet = Time.time + 1f;
+				roadCover = 0;
+				if (storms.SnowLine < 10000)
+				{
+					RoadKind? kind = Network.SnowRoad(x, z);
+					if (kind == null && (Town.At(x,z,out _) != null || Circuit.SurfaceAt(x,z) != CircuitSurface.None)) kind = RoadKind.Street;
+					roadCover = kind.HasValue ? (float)storms.CoverAt(x, z, t, height).At(kind.Value) : (float)storms.SnowCover;
+				}
 				wetTarget = (float)storms.Wetness(x, z, t, height);
 				if (wet < 0f)
 				{
@@ -759,7 +768,7 @@ namespace HalfGripOpenWorld
 			// For other mods (WeatherView): what falls here, split as the particles are, before their budget.
 			WeatherView.Set(falling * (1f - snowShare), falling * snowShare,
 				new Vector3((float)(storms.WindSpeed * DetMath.Cos(storms.WindAngle)), 0f, (float)(storms.WindSpeed * DetMath.Sin(storms.WindAngle))),
-				cloud, wet, hour);
+				cloud, wet, hour, roadCover);
 			Fall(controller.rainEffect, rainParticles, falling * (1f - snowShare), out live.rain);
 			Fall(controller.snowEffect, snowParticles, falling * snowShare, out live.snow);
 			MovePlanes();
@@ -831,8 +840,8 @@ namespace HalfGripOpenWorld
 					}
 				}
 			}
-			live.gripExponent = 1f + wet * (0.06f + 0.05f * snowShare);
-			live.gripMultiplier = 1f - wet * (0.04f + 0.02f * snowShare);
+			live.gripExponent = 1f + wet * 0.06f + roadCover * 0.10f;
+			live.gripMultiplier = 1f - wet * 0.04f - roadCover * 0.12f;
 
 			if (Mod.ShowCoords.Value)
 			{
@@ -842,7 +851,7 @@ namespace HalfGripOpenWorld
 					near = edge <= 0.0 ? "in a storm (" + strength.ToString("0.00") + ")" : "storm " + (edge / 1000.0).ToString("0.0") + " km " + Compass(dx, dz) + " (" + strength.ToString("0.00") + ")";
 				}
 				Status = Clock(hour) + (moon ? " moon" : " sun") + " " + elevation.ToString("0") + "°   " + (snowShare > 0.5f ? "snow " : "rain ") + rain.ToString("0.00") + "  cloud " + cloud.ToString("0.00")
-					+ "  wet " + wet.ToString("0.00") + "  grip x" + live.gripMultiplier.ToString("0.00") + "^" + live.gripExponent.ToString("0.00") + "   " + near + (skip != 0f ? "   skipped " + (skip / 60f).ToString("0") + " min" : "");
+					+ "  snow cover " + roadCover.ToString("0.00") + "  wet " + wet.ToString("0.00") + "  grip x" + live.gripMultiplier.ToString("0.00") + "^" + live.gripExponent.ToString("0.00") + "   " + near + (skip != 0f ? "   skipped " + (skip / 60f).ToString("0") + " min" : "");
 			}
 		}
 
@@ -948,7 +957,7 @@ namespace HalfGripOpenWorld
 			if (skyline == null)
 			{
 				Skyline first = new Skyline();
-				first.Build(x, z, eye, from);
+				first.Build(x, z, eye, from, FarView.Instance.RacePicture);
 				skyline = first;
 				Mod.Log.LogInfo("Sky: the land past the far view painted into the sky (" + first.Hits + " texels, " + first.Ms.ToString("0") + " ms a build)");
 				return;
@@ -970,9 +979,10 @@ namespace HalfGripOpenWorld
 			}
 			spareSkyline = null;
 			nextSkyline = Time.time + 0.25f;
+			byte[] picture = FarView.Instance.RacePicture;
 			building = System.Threading.Tasks.Task.Run(() =>
 			{
-				into.Build(x, z, eye, from);
+				into.Build(x, z, eye, from, picture);
 				return into;
 			});
 		}

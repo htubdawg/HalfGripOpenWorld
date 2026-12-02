@@ -121,6 +121,7 @@ internal static class Program
 			("plants", Plants),
 			("parks", ParkChecks),
 			("christmas", ChristmasChecks),
+			("snow", SnowChecks),
 			("circuit", CircuitChecks),
 			("rally", RallyChecks),
 			("climb", ClimbChecks),
@@ -614,6 +615,28 @@ internal static class Program
 		}
 		Console.WriteLine("plants:  " + order.Count + " tiles by water; " + bad + " of " + plants + " trees and grass tufts standing in water, deepest " + worst.ToString("0.00"));
 		return bad == 0;
+	}
+
+	private static bool SnowChecks()
+	{
+		Color32 bare = new Color32(70,70,75,255);
+		int last = -1;
+		for (int stage = 0; stage < 5; stage++)
+		{
+			int sum = 0;
+			for (int y = 0; y < 40; y++)
+				for (int x = 0; x < 92; x++)
+					sum += RoadMesh.SnowPixel(bare,x,y,92,stage,RoadKind.Trunk).r;
+			if (sum <= last) return false;
+			last = sum;
+		}
+		foreach (int finish in Buildings.RoofFinishes)
+			if (Buildings.RoofSlot(finish) < Buildings.RoofStart) return false;
+		FarGrid.Ensure();
+		byte[] summer = FarGrid.Picture(0), winter = FarGrid.Picture(1), summerAgain = FarGrid.Picture(0);
+		if (!System.Linq.Enumerable.SequenceEqual(summer,summerAgain) || System.Linq.Enumerable.SequenceEqual(summer,winter)) return false;
+		Console.WriteLine("snow: five increasing road stages, separate roof slots, winter far picture and summer restored pass");
+		return true;
 	}
 
 	private static bool ChristmasChecks()

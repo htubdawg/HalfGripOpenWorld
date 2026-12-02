@@ -11,6 +11,29 @@ using HalfGripOpenWorld;
 // (Storms.Fill) against Storms.At at its samples, and what a field costs. Exits 1 if a check fails.
 internal static class Program
 {
+	private static bool CheckSnow()
+	{
+		for (int seed = 0; seed < 500; seed++)
+		{
+			for (int day = 20; day <= 26; day++)
+			{
+				var st = new Storms(seed,new RaceSeason(seed,SeasonMode.Auto,new DateTime(2026,12,day)));
+				if (st.SnowCover < 0.78 || st.CoverAt(0,0,0,0).At(RoadKind.Trunk) >= st.CoverAt(0,0,0,0).At(RoadKind.Lane)) return false;
+			}
+		}
+		var shortFall = new Storms.RoadSnow(0);
+		var longFall = new Storms.RoadSnow(0);
+		shortFall.Fall(0.1,0);
+		for (int age = 0; age <= 600; age += 45) longFall.Fall(0.1,age);
+		if (longFall.At(RoadKind.Lane) <= shortFall.At(RoadKind.Lane) ||
+			longFall.At(RoadKind.Trunk) >= longFall.At(RoadKind.Street)) return false;
+		var cleared = new Storms.RoadSnow(0);
+		cleared.Fall(1,950);
+		if (cleared.At(RoadKind.Lane) != 0) return false;
+		Console.WriteLine("Christmas snow, duration of snowfall and road clearing pass");
+		return true;
+	}
+
 	private static bool CheckSeason()
 	{
 		foreach ((DateTime date, bool dressed) in new[] {
@@ -64,7 +87,7 @@ internal static class Program
 		string output = args.Length > 0 ? args[0] : "storms.ppm";
 		int seed = args.Length > 1 ? int.Parse(args[1]) : 12345;
 		double apart = (args.Length > 2 ? double.Parse(args[2]) : 10.0) * 60.0;
-		bool ok = CheckSeason();
+		bool ok = CheckSeason() && CheckSnow();
 
 		Console.WriteLine("seed   rainy  wet day  snow line  wind      raining: mean  min  max   overcast  wet");
 		double all = 0.0;

@@ -19,8 +19,8 @@ namespace HalfGripOpenWorld
 		private static float rain, snow, cloud, wetness, hour;
 		private static Vector3 wind;
 
-		/// <summary>The contract's version: 1. Goes up only if a member's meaning changes; new members may come without it.</summary>
-		public static int ApiVersion => 1;
+		/// <summary>The contract's version: 2. Goes up only if a member's meaning changes; new members may come without it.</summary>
+		public static int ApiVersion => 2;
 
 		/// <summary>
 		/// True while an Open World race is loaded and its sky is running. False before the sky has taken over the scene's weather, on a
@@ -46,6 +46,10 @@ namespace HalfGripOpenWorld
 		/// <summary>How wet the road is at the car, 0 to 1: it stays wet a while after a shower and dries.</summary>
 		public static float Wetness => Active ? wetness : 0f;
 
+		/// <summary>Fraction of the surface at the car covered by lying snow, including in dry weather.</summary>
+		public static float SnowCover => Active ? cover : 0f;
+		private static float cover;
+
 		/// <summary>The time of day, 0 to 24 (12 is noon).</summary>
 		public static float Hour => Active ? hour : 0f;
 
@@ -62,7 +66,7 @@ namespace HalfGripOpenWorld
 			return active;
 		}
 
-		internal static void Set(float rainNow, float snowNow, Vector3 windNow, float cloudNow, float wetNow, float hourNow)
+		internal static void Set(float rainNow, float snowNow, Vector3 windNow, float cloudNow, float wetNow, float hourNow, float coverNow)
 		{
 			rain = rainNow;
 			snow = snowNow;
@@ -70,6 +74,7 @@ namespace HalfGripOpenWorld
 			cloud = cloudNow;
 			wetness = wetNow;
 			hour = hourNow;
+			cover = coverNow;
 			live = true;
 		}
 

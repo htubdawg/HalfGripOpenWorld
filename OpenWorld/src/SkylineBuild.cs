@@ -25,9 +25,10 @@ namespace HalfGripOpenWorld
 		private static readonly double[] RowTan = new double[Rows];
 		private static readonly double[] ColX = new double[SkyPaint.W], ColZ = new double[SkyPaint.W];
 
-		private static volatile float[] coarse;
-		private static int coarseN;
-		private static readonly object gate = new object();
+		private float[] coarse;
+		private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], float[]> softened = new System.Runtime.CompilerServices.ConditionalWeakTable<byte[], float[]>();
+		private static int coarseN => FarGrid.Pixels / Coarse;
+
 
 		static Skyline()
 		{
@@ -51,10 +52,10 @@ namespace HalfGripOpenWorld
 		/// sea goes on; past the other edges (the walls) nothing. About 1024 columns of 300 to 600 steps; on a worker. <see cref="FarGrid"/>
 		/// must be built.
 		/// </summary>
-		internal void Build(double x, double z, double eye, double from)
+		internal void Build(double x, double z, double eye, double from, byte[] picture = null)
 		{
 			Stopwatch watch = Stopwatch.StartNew();
-			Coarsen();
+			coarse = softened.GetValue(picture ?? FarGrid.Colours, Coarsen);
 			X = x;
 			Z = z;
 			Eye = eye;
@@ -152,7 +153,7 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>The softened picture's colour at world (x, z), read between its cells.</summary>
-		private static void Paint(double x, double z, out byte r, out byte g, out byte b)
+		private void Paint(double x, double z, out byte r, out byte g, out byte b)
 		{
 			int m = coarseN;
 			double cell = FarGrid.Pixel * Coarse;
@@ -174,45 +175,32 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>Averages <see cref="FarGrid"/>'s picture into cells of <see cref="Coarse"/> pixels, once (it is the same world every time).</summary>
-		private static void Coarsen()
+		private static float[] Coarsen(byte[] colours)
 		{
-			if (coarse != null)
+			int p = FarGrid.Pixels, m = p / Coarse;
+			float[] c = new float[m * m * 3];
+			for (int j = 0; j < m; j++)
 			{
-				return;
-			}
-			lock (gate)
-			{
-				if (coarse != null)
+				for (int i = 0; i < m; i++)
 				{
-					return;
-				}
-				int p = FarGrid.Pixels, m = p / Coarse;
-				byte[] colours = FarGrid.Colours;
-				float[] c = new float[m * m * 3];
-				for (int j = 0; j < m; j++)
-				{
-					for (int i = 0; i < m; i++)
+					float r = 0f, g = 0f, b = 0f;
+					for (int q = 0; q < Coarse; q++)
 					{
-						float r = 0f, g = 0f, b = 0f;
-						for (int q = 0; q < Coarse; q++)
+						for (int s = 0; s < Coarse; s++)
 						{
-							for (int s = 0; s < Coarse; s++)
-							{
-								int o = ((j * Coarse + q) * p + i * Coarse + s) * 4;
-								r += colours[o];
-								g += colours[o + 1];
-								b += colours[o + 2];
-							}
+							int o = ((j * Coarse + q) * p + i * Coarse + s) * 4;
+							r += colours[o];
+							g += colours[o + 1];
+							b += colours[o + 2];
 						}
-						float k = 1f / (Coarse * Coarse);
-						c[(j * m + i) * 3] = r * k;
-						c[(j * m + i) * 3 + 1] = g * k;
-						c[(j * m + i) * 3 + 2] = b * k;
 					}
+					float k = 1f / (Coarse * Coarse);
+					c[(j * m + i) * 3] = r * k;
+					c[(j * m + i) * 3 + 1] = g * k;
+					c[(j * m + i) * 3 + 2] = b * k;
 				}
-				coarseN = m;
-				coarse = c;
 			}
+			return c;
 		}
 	}
 }

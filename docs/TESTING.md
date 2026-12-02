@@ -26,3 +26,9 @@ owner has reported on it.
    - With Auto on December 1, look to the right of the store from the Shoopz spawn bays. Drive past the decorated fir and check the front row of bays and store entrance stay clear. Check the larger tree at the main market and the trees on the park lawns.
    - Cross 17:00 and 07:00 with the weather skip. The warm bulbs and star should light at dusk and go out in the morning. Drive far enough to shift the origin, then return and check the trunk still collides where the tree is drawn.
    - Start a race with Off, then another with ForceDecorations. Check the trees disappear and return. In a room, check once the guest has the host's date. With ForceWinter, look for snow showers and winter deer coats. With Off, check high-ground showers fall as rain.
+
+94. Snow cover (0.41.0).
+   - Use ForceWinter and start a race. Fields, park lawns and home roofs should carry snow, with roof tiles showing through lighter cover. Walls, windows, road signs and water retain their colours. Grass tufts should disappear.
+   - Drive from the trunk onto a lane. The trunk starts mostly cleared. The lane is whiter and has less grip. During a snow shower the roads gain cover and their markings disappear. After the shower the trunk clears before the lane. Check tracks, drives, sidewalks and car parks too.
+   - Look from a hill across the loaded tiles to the distant country and horizon. Start another race with Off, then ForceWinter again. The far terrain should change with the near terrain each time.
+   - Join a room with a different local Season override and check your cover and grip follow your setting once the host date arrives.

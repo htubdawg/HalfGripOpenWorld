@@ -1651,6 +1651,61 @@ namespace HalfGripOpenWorld
 		/// with the road (a player may drive across it). The junctions' openings and bays are painted over it (<see cref="TrunkPaint"/>),
 		/// sampling its columns: <see cref="TrunkSolid"/>, <see cref="TrunkYellow"/>.
 		/// </summary>
+		internal static int SnowStage(double cover, int previous)
+		{
+			// Hold the current stage through a narrow band at its edges. A newly streamed tile takes the nearest stage.
+			if (previous >= 0 && cover >= previous * 0.22 - 0.055 && cover < (previous + 1) * 0.22 - 0.025) return previous;
+			return Math.Min(4, (int)((cover + 0.04) / 0.22));
+		}
+
+		/// <summary>Both the pavement and junction paint read the same UV columns. Cover those columns too as the ruts close.</summary>
+		internal static Color32 SnowPixel(Color32 bare, int x, int y, int width, int stage, RoadKind? wheels)
+		{
+			if (stage == 0) return bare;
+			double u = (x + 0.5) / width, distance = 1;
+			double jitter = ((Noise.Mix((ulong)(y / 4 + 17)) >> 60) - 7.5) * 0.0015;
+			if (wheels.HasValue)
+			{
+				double side = Math.Abs(u - 0.5 + jitter);
+				if (wheels == RoadKind.Trunk)
+				{
+					double across = side * TrunkLanes.Width;
+					distance = Math.Abs(Math.Min(Math.Abs(across - TrunkLanes.InnerMid), Math.Abs(across - TrunkLanes.OuterMid)) - 2.5) / 2;
+				}
+				else
+				{
+					bool two = wheels <= RoadKind.Street;
+					distance = Math.Abs(Math.Abs(side - (two ? 0.25 : 0)) - (two ? 0.085 : 0.17)) / (two ? 0.075 : 0.12);
+				}
+			}
+			double grain = (Noise.Mix((ulong)(x + 497 * y + 1)) >> 56) / 255.0;
+			double rut = Math.Min(1, distance);
+			double amount = stage switch {
+				1 => Math.Max(0, grain + Math.Abs(u - 0.5) * 0.9 - 0.85) * rut,
+				2 => (0.13 + 0.70 * rut) * (0.83 + 0.17 * grain),
+				3 => 0.78 + 0.20 * rut, _ => 1 };
+			LandUse.Rgb c = LandUse.UnderSnow(new LandUse.Rgb(bare.r, bare.g, bare.b), amount);
+			int speck = (int)(amount * grain * 10);
+			return new Color32((byte)(c.R - Math.Min(c.R,speck)), (byte)(c.G - Math.Min(c.G,speck)), (byte)(c.B - Math.Min(c.B,speck)), bare.a);
+		}
+
+		internal static Texture2D SnowTexture(Texture2D source, int stage, RoadKind? wheels)
+		{
+			int w = source.width, h = source.height;
+			Color32[] pixels = source.GetPixels32();
+			for (int y = 0; y < h; y++)
+				for (int x = 0; x < w; x++)
+					pixels[y*w+x] = SnowPixel(pixels[y*w+x], x, y, w, stage, wheels);
+			Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, source.mipmapCount > 1)
+			{
+				name = source.name + " snow " + stage, wrapModeU = source.wrapModeU, wrapModeV = source.wrapModeV,
+				filterMode = source.filterMode, hideFlags = HideFlags.HideAndDontSave
+			};
+			t.SetPixels32(pixels);
+			t.Apply(true, true);
+			return t;
+		}
+
 		private static Texture2D Trunk()
 		{
 			Color asphalt = new Color(0.27f, 0.27f, 0.29f);

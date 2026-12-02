@@ -121,6 +121,66 @@ namespace HalfGripOpenWorld
 
 		private readonly RaceSeason season;
 		private readonly double snowDraw;
+		private readonly double coverDraw, depthDraw;
+
+		/// <summary>Settled snow at the start, held for the race. The extra Christmas week is included in December's monthly odds.</summary>
+		internal double SnowCover
+		{
+			get
+			{
+				if (season?.Date == null || season.Mode == SeasonMode.Off) return 0;
+				DateTime date = season.Date.Value;
+				bool guaranteed = season.Mode == SeasonMode.ForceWinter || (date.Month == 12 && date.Day >= 20 && date.Day <= 26);
+				double odds = season.ClimateMonth switch { 11 => 0.06, 12 => 0.16, 1 => 0.56, 2 => 0.50, 3 => 0.19, _ => 0 };
+				if (!guaranteed && coverDraw >= odds) return 0;
+				return guaranteed ? 0.78 + 0.22 * depthDraw : 0.36 + 0.64 * depthDraw;
+			}
+		}
+
+		/// <summary>Snow retained from the start and from each snowfall sample. Ploughing and salt clear the trunk first.</summary>
+		internal struct RoadSnow
+		{
+			private double trunk, main, minor, street, lane;
+			internal RoadSnow(double settled)
+			{
+				trunk = settled * 0.10;
+				main = settled * 0.19;
+				minor = settled * 0.38;
+				street = settled * 0.64;
+				lane = settled;
+			}
+
+			internal void Fall(double amount, double age)
+			{
+				trunk += amount * Math.Max(0, 1 - age / 120);
+				main += amount * Math.Max(0, 1 - age / 210);
+				minor += amount * Math.Max(0, 1 - age / 360);
+				street += amount * Math.Max(0, 1 - age / 540);
+				lane += amount * Math.Max(0, 1 - age / 900);
+			}
+
+			internal double At(RoadKind kind) => Math.Min(1, kind switch {
+				RoadKind.Trunk => trunk, RoadKind.Primary => main, RoadKind.Secondary => minor,
+				RoadKind.Street => street, _ => lane });
+		}
+
+		/// <summary>Integrate snowfall since the race began on fixed 45-second intervals. A late join or a clock skip costs at most 21 samples.</summary>
+		internal RoadSnow CoverAt(double x, double z, double t, double height)
+		{
+			RoadSnow result = new RoadSnow(SnowCover);
+			double share = SnowShare(height);
+			if (share <= 0 || t <= 0) return result;
+			const double step = 45;
+			double start = Math.Max(0, t - 900);
+			for (double bin = Math.Floor(start / step) * step; bin < t; bin += step)
+			{
+				double lo = Math.Max(start, bin), hi = Math.Min(t, bin + step);
+				double mid = (lo + hi) * 0.5;
+				At(x, z, mid, height, out double rain, out _);
+				result.Fall(rain * share * (hi - lo) / 95, t - mid);
+			}
+			return result;
+		}
 
 		/// <summary>The wind's direction at the start (radians, 0 = towards +x, east) and speed (units a second).</summary>
 		internal readonly double WindAngle;
@@ -135,6 +195,9 @@ namespace HalfGripOpenWorld
 			Raininess = 0.1 + 0.9 * rng.Next();
 			snowDraw = rng.Next();
 			this.season = season;
+			Rng cover = new Rng(Noise.Mix(salt ^ 0x5A0C0UL));
+			coverDraw = cover.Next();
+			depthDraw = cover.Next();
 			WindAngle = rng.Range(0.0, 2.0 * DetMath.Pi);
 			WindSpeed = rng.Range(4.0, 11.0);
 			windPhase = rng.Range(0.0, 2.0 * DetMath.Pi);

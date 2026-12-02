@@ -229,6 +229,7 @@ namespace HalfGripOpenWorld
 		private Material[] grassMaterials;
 		private int carTx = int.MinValue, carTz = int.MinValue;
 		private bool broken;
+		internal bool SnowLying;
 		/// <summary>Where each tree model's draws start in <see cref="treeDraws"/>.</summary>
 		private int[] modelStart = new int[0];
 
@@ -527,7 +528,7 @@ namespace HalfGripOpenWorld
 						}
 					}
 					int near = Math.Max(Math.Abs(t.Tx - carTx), Math.Abs(t.Tz - carTz));
-					if (t.Grass != null && t.Grass.Length > 0 && near <= reach)
+					if (!SnowLying && t.Grass != null && t.Grass.Length > 0 && near <= reach)
 					{
 						t.GrassMatrices ??= GrassMatrices(t.Grass, at);
 						Bounds box = new Bounds(t.GrassBox.center + at, t.GrassBox.size);

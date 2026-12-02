@@ -24,6 +24,7 @@ namespace HalfGripOpenWorld
 		/// <summary>The seed this race's sky comes from.</summary>
 		internal static int Seed;
 		internal static RaceSeason Season;
+		internal static Storms Storms;
 		private static double nextDateRequest;
 
 		internal static void RequestDate(double clock)
@@ -70,6 +71,7 @@ namespace HalfGripOpenWorld
 					Seed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
 				}
 				Season = new RaceSeason(Seed, Mod.Season.Value, !EventLink.InRoom || HalfGripTools.Net.IsHost ? DateTime.Today : (DateTime?)null);
+				Storms = new Storms(Seed, Season);
 				nextDateRequest = 0.0;
 				if (Season.Date.HasValue)
 				{

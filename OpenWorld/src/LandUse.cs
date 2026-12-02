@@ -55,6 +55,20 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		/// <summary>How readily this ground holds snow. The underlying colour still shows the field rows and forest litter.</summary>
+		internal static byte SnowMask(Cover cover, double slope, Rgb colour)
+		{
+			double shelter = cover switch { Cover.Forest => 0.69, Cover.Hedge => 0.62, Cover.Rock => 0.55, Cover.Paving => 0.70, _ => 1 };
+			double grain = 0.80 + Math.Min(0.20, (colour.R + colour.G) / 1600.0);
+			return (byte)(255 * shelter * grain * Math.Max(0.12, 1 - Math.Max(0, slope - 0.35)));
+		}
+
+		internal static Rgb UnderSnow(Rgb baseColour, double amount)
+		{
+			return new Rgb((int)(baseColour.R + (238 - baseColour.R) * amount),
+				(int)(baseColour.G + (242 - baseColour.G) * amount), (int)(baseColour.B + (246 - baseColour.B) * amount));
+		}
+
 		private static readonly Rgb Snow = new Rgb(232, 236, 240);
 		private static readonly Rgb Rock = new Rgb(120, 112, 104);
 		private static readonly Rgb Sand = new Rgb(214, 198, 150);

@@ -5885,6 +5885,22 @@ namespace HalfGripOpenWorld
 		/// Distance from (x, z) to the nearest road of class <paramref name="kind"/> or smaller (and <paramref name="smallest"/> or
 		/// bigger), up to <paramref name="most"/>.
 		/// </summary>
+		internal static RoadKind? SnowRoad(double x, double z)
+		{
+			int cell = CellOf(z) * Cells + CellOf(x);
+			RoadKind? found = null;
+			for (int k = cellStart[cell]; k < cellStart[cell + 1]; k++)
+			{
+				long item = cellItems[k];
+				Road road = Roads[(int)(item >> 32)];
+				if (found.HasValue && road.Kind >= found.Value) continue;
+				int i = (int)(uint)item;
+				Lines.Project(road.X, road.Z, i, x, z, out double t, out double distance);
+				if (distance <= Widened(road, i, t)) found = road.Kind;
+			}
+			return found;
+		}
+
 		internal static double Nearest(double x, double z, double most, RoadKind kind, RoadKind smallest = RoadKind.Path)
 		{
 			if (cellStart == null)

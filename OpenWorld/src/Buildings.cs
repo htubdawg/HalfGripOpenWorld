@@ -30,10 +30,17 @@ namespace HalfGripOpenWorld
 		internal const int Brick = 0, Render = 1, White = 2, Stone = 3, Wood = 4, RedTile = 5, Slate = 6, Metal = 7, Flat = 8;
 		internal const int Glass = 9, Shopfront = 10, Cladding = 11, Sign = 12, Canopy = 13, Asphalt = 14, Bays = 15, Concrete = 16, GarageDoor = 17, Seats = 18;
 		internal const int Gravel = 19, Straw = 20, Banner = 21, Board = 22;
-		internal const int Stock = 23, Sage = 24, Rose = 25, BrownTile = 26, Thatch = 27, Trim = 28, ShoopzRed = 29, ShoopzSign = 30, Count = 31;
+		internal const int Stock = 23, Sage = 24, Rose = 25, BrownTile = 26, Thatch = 27, Trim = 28, ShoopzRed = 29, ShoopzSign = 30, RoofStart = 31, Count = 37;
 
 		/// <summary>No roof (a box drawn with walls only).</summary>
 		private const int None = -1;
+		internal static readonly int[] RoofFinishes = { RedTile, Slate, Metal, Flat, BrownTile, Thatch };
+
+		internal static int RoofSlot(int finish)
+		{
+			int index = Array.IndexOf(RoofFinishes, finish);
+			return index < 0 ? finish : RoofStart + index;
+		}
 
 		/// <summary>
 		/// The rows of a wall atlas (<see cref="WallAtlas"/>), each one bay by one storey: two kinds of window (a sash, a wider casement),
@@ -1233,7 +1240,7 @@ namespace HalfGripOpenWorld
 				Vector3 eave = Vector3.up * top;
 				if (k.Roof == Flat)
 				{
-					Quad(p0 + eave, p1 + eave, p3 + eave, p2 + eave, Vector3.up, k.Roof, w / Bay, d / Bay);
+					Quad(p0 + eave, p1 + eave, p3 + eave, p2 + eave, Vector3.up, RoofSlot(k.Roof), w / Bay, d / Bay);
 					Quad(p0 + eave, p1 + eave, p3 + eave, p2 + eave, Vector3.down, k.Roof, w / Bay, d / Bay);
 					if (atlas && k.Parapet)
 					{
@@ -1445,7 +1452,7 @@ namespace HalfGripOpenWorld
 					Vector3 r = under[i] - under[0];
 					uvs[i] = new Vector2(Vector3.Dot(r, e) / Bay, Vector3.Dot(r, s) / Bay);
 				}
-				Fan(over, uvs, normal, roof);
+				Fan(over, uvs, normal, RoofSlot(roof));
 				Fan(under, uvs, -normal, soffit);
 			}
 
@@ -1848,6 +1855,7 @@ namespace HalfGripOpenWorld
 			m[Trim] = Make(shader, Plain(new Color(0.91f, 0.90f, 0.86f)), "Trim");
 			m[ShoopzRed] = Make(shader, Plain(ShoopzColour), "Shoopz Red");
 			m[ShoopzSign] = Make(shader, ShoopzLettering(), "Shoopz Sign");
+			for (int i = 0; i < RoofFinishes.Length; i++) m[RoofStart + i] = m[RoofFinishes[i]];
 			return m;
 		}
 

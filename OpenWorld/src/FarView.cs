@@ -72,7 +72,8 @@ namespace HalfGripOpenWorld
 		private bool built;
 
 		/// <summary>The picture's mipmaps being made on a worker (see <see cref="Mips"/>), before the texture is made.</summary>
-		private Task<byte[][]> mipping;
+		private Task<(byte[] picture, byte[][] mips)> mipping;
+		internal byte[] RacePicture { get; private set; }
 
 		private readonly List<int> order = new List<int>();
 
@@ -114,7 +115,7 @@ namespace HalfGripOpenWorld
 		/// <summary>Called by <see cref="Streamer"/> at the end of its frame's streaming, with the car at world (x, z).</summary>
 		internal void Follow(double x, double z, Streamer streamer)
 		{
-			bool want = Mod.ShowFarView.Value && FarGrid.Ready;
+			bool want = Mod.ShowFarView.Value && FarGrid.Ready && Weather.Season?.Date != null;
 			if (want && texture == null)
 			{
 				Prepare();
@@ -352,9 +353,13 @@ namespace HalfGripOpenWorld
 		{
 			if (mipping == null)
 			{
-				byte[] colours = FarGrid.Colours;
+				double snow = Weather.Storms?.SnowCover ?? 0;
 				int p = FarGrid.Pixels;
-				mipping = Task.Run(() => Mips(colours, p));
+				mipping = Task.Run(() =>
+				{
+					byte[] colours = FarGrid.Picture(snow);
+					return (colours, Mips(colours, p));
+				});
 				return;
 			}
 			if (!mipping.IsCompleted)
@@ -364,12 +369,13 @@ namespace HalfGripOpenWorld
 			byte[][] chain = null;
 			if (mipping.Status == TaskStatus.RanToCompletion)
 			{
-				chain = mipping.Result;
+				(RacePicture, chain) = mipping.Result;
 			}
 			else
 			{
 				Mod.Log.LogWarning("Far view: the picture's mipmaps could not be made on a worker (Unity makes them): " + mipping.Exception?.GetBaseException().Message);
 			}
+			RacePicture ??= FarGrid.Picture(Weather.Storms?.SnowCover ?? 0);
 			mipping = null;
 			Picture(chain);
 		}
@@ -422,7 +428,7 @@ namespace HalfGripOpenWorld
 				anisoLevel = 4,
 				hideFlags = HideFlags.HideAndDontSave,
 			};
-			texture.SetPixelData(FarGrid.Colours, 0);
+			texture.SetPixelData(RacePicture, 0);
 			if (chain != null && chain.Length == texture.mipmapCount - 1)
 			{
 				for (int m = 1; m < texture.mipmapCount; m++)

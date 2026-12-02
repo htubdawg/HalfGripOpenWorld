@@ -4,6 +4,10 @@ The plan for the season, snow lying on the ground and the roads, and Christmas d
 on 2026-12-01 (first implementation on `gpt-christmas-branch`). Branch: `christmas-branch`. The owner's decisions are also in `docs/PLAN.md`'s
 standing decisions.
 
+## Snow cover
+
+0.41.0 adds settled snow on the ground and roofs, five road texture stages, accumulation from storm snowfall and faster clearing on main roads. The local grip and WeatherView.SnowCover follow snow at the car. Each race owns its seasonal far-view picture, shared by the horizon painter. Monthly odds currently use the rough values agreed below. The NOAA data endpoint returned HTTP 403 during implementation, so the climate calibration remains approximate.
+
 ## On the branch
 
 The race calendar, seasonal snow line, winter deer coat, and decorated trees at Shoopz, in every park and in the market squares are implemented. The bulbs and stars glow from 17:00 until 07:00 on the sky clock. The picture below is a model preview rendered from the game mesh.

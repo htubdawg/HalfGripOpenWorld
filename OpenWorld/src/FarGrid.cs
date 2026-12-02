@@ -69,6 +69,23 @@ namespace HalfGripOpenWorld
 
 		/// <summary>The picture, RGBA, row by row from the south (Unity's bottom row first).</summary>
 		internal static byte[] Colours;
+		private static byte[] snowMask;
+
+		/// <summary>A race owns its winter picture. The cached summer picture and world heights can be reused by every race.</summary>
+		internal static byte[] Picture(double snow)
+		{
+			if (snow <= 0) return Colours;
+			byte[] result = (byte[])Colours.Clone();
+			for (int i = 0; i < snowMask.Length; i++)
+			{
+				int p = 4 * i;
+				LandUse.Rgb c = LandUse.UnderSnow(new LandUse.Rgb(result[p], result[p+1], result[p+2]), snow * snowMask[i] / 255);
+				result[p] = c.R;
+				result[p+1] = c.G;
+				result[p+2] = c.B;
+			}
+			return result;
+		}
 
 		/// <summary>How long the build took, in milliseconds.</summary>
 		internal static double BuildMs;
@@ -122,6 +139,7 @@ namespace HalfGripOpenWorld
 
 				int p = Pixels;
 				byte[] colours = new byte[p * p * 4];
+				byte[] mask = new byte[p * p];
 				bool[] woods = new bool[p * p];
 				Parallel.For(0, p, pj =>
 				{
@@ -132,16 +150,19 @@ namespace HalfGripOpenWorld
 						Bilinear(land, n, x, z, out float h, out float sx, out float sz);
 						Cover cover = LandUse.Classify(x, z, h - lift, Math.Sqrt(sx * sx + sz * sz), out int crop);
 						LandUse.Rgb rgb = LandUse.Colour(cover, crop, x, z);
+						byte snow = LandUse.SnowMask(cover, Math.Sqrt(sx * sx + sz * sz), rgb);
 						woods[pj * p + pi] = cover == Cover.Forest;
 						if (Rivers.Water(x, z, out double level) && level + lift > h)
 						{
 							rgb = WaterColour;
+							snow = 0;
 							woods[pj * p + pi] = false;
 						}
 						Town.Lot lot = Town.At(x, z, out bool building);
 						if (lot != null)
 						{
 							rgb = building ? Roof : LotColour;
+							snow = building ? (byte)244 : (byte)145;
 						}
 						switch (Circuit.SurfaceAt(x, z))
 						{
@@ -156,6 +177,7 @@ namespace HalfGripOpenWorld
 								rgb = Sandtrap;
 								break;
 						}
+						mask[pj * p + pi] = snow;
 						int o = (pj * p + pi) * 4;
 						colours[o] = rgb.R;
 						colours[o + 1] = rgb.G;
@@ -163,7 +185,8 @@ namespace HalfGripOpenWorld
 						colours[o + 3] = 255;
 					}
 				});
-				Roads(colours);
+				Roads(colours, mask);
+				snowMask = mask;
 
 				// The canopy: a sample stands up by the share of woods in the 4 by 4 pixels round it (100 units), so a forest's edge slopes.
 				float[] top = new float[n * n];
@@ -284,7 +307,7 @@ namespace HalfGripOpenWorld
 		/// paved width across a 25-unit pixel), so a lane is a faint line and the trunk road a solid one. Tracks and footpaths are left
 		/// out: from afar they do not show.
 		/// </summary>
-		private static void Roads(byte[] colours)
+		private static void Roads(byte[] colours, byte[] mask)
 		{
 			int p = Pixels;
 			for (int kind = (int)RoadKind.Climb; kind >= 0; kind--)
@@ -328,6 +351,9 @@ namespace HalfGripOpenWorld
 									continue;
 								}
 								double f = (cover - had) / (1.0 - had);
+								int pixel = o / 4;
+								int retained = k switch { RoadKind.Trunk => 25, RoadKind.Primary => 48, RoadKind.Secondary => 97, RoadKind.Street => 163, _ => 240 };
+								mask[pixel] = (byte)Math.Round(mask[pixel] + (retained - mask[pixel]) * f);
 								colours[o] = (byte)Math.Round(colours[o] + (colour.R - colours[o]) * f);
 								colours[o + 1] = (byte)Math.Round(colours[o + 1] + (colour.G - colours[o + 1]) * f);
 								colours[o + 2] = (byte)Math.Round(colours[o + 2] + (colour.B - colours[o + 2]) * f);
