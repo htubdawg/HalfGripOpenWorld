@@ -32,3 +32,8 @@ owner has reported on it.
    - Drive from the trunk onto a lane. The trunk starts mostly cleared. The lane is whiter and has less grip. During a snow shower the roads gain cover and their markings disappear. After the shower the trunk clears before the lane. Check tracks, drives, sidewalks and car parks too.
    - Look from a hill across the loaded tiles to the distant country and horizon. Start another race with Off, then ForceWinter again. The far terrain should change with the near terrain each time.
    - Join a room with a different local Season override and check your cover and grip follow your setting once the host date arrives.
+
+95. Snow correction (0.41.1).
+   - Compare the frame timings and FPS in the same place with Auto, then ForceWinter in a fresh race. Bare road slots now use the original materials. Snow stages use shared materials and tile history is sampled on workers.
+   - ForceWinter should show ground and roof cover immediately and snow whenever a storm passes, including at sea level. Check the Season log for lying snow at least 0.78 and snow line -100.
+   - Auto outside December 20–26 can start without lying snow. The Season log reports the drawn cover and snow line.

@@ -69,7 +69,7 @@ internal static class Program
 					!guest.Accept(season.Packet()) || local.SnowLine != storms.SnowLine)) return false;
 				var forced = new Storms(seed, new RaceSeason(seed, SeasonMode.ForceWinter, season.Date));
 				var off = new Storms(seed, new RaceSeason(seed, SeasonMode.Off, season.Date));
-				if (forced.SnowShare(300) != 1 || off.SnowShare(1000) != 0) return false;
+				if (forced.SnowCover < 0.78 || forced.SnowShare(0) != 1 || forced.SnowShare(300) != 1 || off.SnowShare(1000) != 0) return false;
 			}
 		}
 		Console.WriteLine("Season dates, local overrides, seasonal snowfall and race-date packets pass");

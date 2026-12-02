@@ -55,7 +55,7 @@ namespace HalfGripOpenWorld
 
 		private static void LogSeason()
 		{
-			Mod.Log.LogInfo($"Season for race {Seed}: {Season.Date:yyyy-MM-dd}, {Season.Mode}, decorations {(Season.Decorations ? "on" : "off")}");
+			Mod.Log.LogInfo($"Season for race {Seed}: {Season.Date:yyyy-MM-dd}, {Season.Mode}, decorations {(Season.Decorations ? "on" : "off")}, lying snow {Storms?.SnowCover:0.00}, snow line {Storms?.SnowLine:0}");
 		}
 
 		/// <summary>The look for the night, blended to by <see cref="Sky"/> (the day's is the active weather). Null if none could be drawn.</summary>

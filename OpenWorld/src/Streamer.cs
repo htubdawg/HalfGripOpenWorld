@@ -63,13 +63,21 @@ namespace HalfGripOpenWorld
 		private int layer;
 		private int roadLayer;
 		private MaterialPropertyBlock block;
-		private readonly Dictionary<(Texture2D, int, RoadKind?), Texture2D> snowTextures = new Dictionary<(Texture2D, int, RoadKind?), Texture2D>();
-		internal Texture2D SnowTexture(Texture2D source, int stage, RoadKind? wheels)
+		private readonly Dictionary<(Material, int, RoadKind?), Material> snowMaterials = new Dictionary<(Material, int, RoadKind?), Material>();
+		internal Material SnowMaterial(Material source, int stage, RoadKind? wheels)
 		{
+			if (stage == 0) return source;
 			var key = (source, stage, wheels);
-			if (!snowTextures.TryGetValue(key, out Texture2D t))
-				snowTextures[key] = t = RoadMesh.SnowTexture(source, stage, wheels);
-			return t;
+			if (!snowMaterials.TryGetValue(key, out Material material))
+			{
+				string property = source.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex";
+				Texture2D texture = RoadMesh.SnowTexture((Texture2D)source.GetTexture(property), stage, wheels);
+				material = new Material(source) { name = source.name + " snow " + stage, hideFlags = HideFlags.HideAndDontSave };
+				if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
+				if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
+				snowMaterials[key] = material;
+			}
+			return material;
 		}
 		private float underwater;
 
@@ -1436,8 +1444,8 @@ namespace HalfGripOpenWorld
 
 		private void OnDestroy()
 		{
-			foreach (Texture2D t in snowTextures.Values) Destroy(t);
-			snowTextures.Clear();
+			WorldAssets.Free(snowMaterials.Values);
+			snowMaterials.Clear();
 			FramePerf.Remove();
 			if (Instance == this)
 			{
@@ -1489,10 +1497,11 @@ namespace HalfGripOpenWorld
 		private readonly Texture2D ground;
 		private readonly Color32[] bare;
 		private readonly byte[] mask;
-		private readonly List<(MeshRenderer renderer, int slot, Texture2D texture, RoadKind? kind, bool settled)> surfaces =
-			new List<(MeshRenderer, int, Texture2D, RoadKind?, bool)>();
+		private readonly List<(MeshRenderer renderer, int slot, Material material, RoadKind? kind, bool settled)> surfaces =
+			new List<(MeshRenderer, int, Material, RoadKind?, bool)>();
 		private readonly List<int> stages = new List<int>();
-		private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
+		private Task<Storms.RoadSnow> sampling;
+		private Storms.RoadSnow road;
 		private double shown = -1;
 		private float next;
 		internal bool Removed;
@@ -1532,18 +1541,33 @@ namespace HalfGripOpenWorld
 			}
 			Texture2D texture = material.GetTexture(material.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex") as Texture2D;
 			if (texture == null) return;
-			surfaces.Add((renderer, slot, texture, kind, settled));
-			stages.Add(-1);
+			surfaces.Add((renderer, slot, material, kind, settled));
+			stages.Add(0);
 		}
 
 		internal bool Refresh()
 		{
 			if (Weather.Season?.Date == null) return true;
-			if (Time.unscaledTime < next) return true;
-			next = Time.unscaledTime + 2;
+			if (sampling != null)
+			{
+				if (!sampling.IsCompleted) return true;
+				if (sampling.Status == TaskStatus.RanToCompletion) road = sampling.Result;
+				else Mod.Log.LogWarning("Snow sampling failed: " + sampling.Exception?.GetBaseException().Message);
+				sampling = null;
+			}
+			else if (Time.unscaledTime < next) return true;
+			else
+			{
+				Storms weather = Weather.Storms;
+				double time = Sky.SnowClock;
+				if (shown < 0) road = new Storms.RoadSnow(weather.SnowCover);
+				if (weather.SnowLine < height + 50 && time > 0)
+					sampling = Task.Run(() => weather.CoverAt(x, z, time, height));
+				next = Time.unscaledTime + 5;
+			}
 			Storms storms = Weather.Storms;
 			double snow = storms.SnowCover;
-			if (shown != snow)
+			if (shown != snow && !(shown < 0 && snow == 0))
 			{
 				Color32[] pixels = new Color32[bare.Length];
 				for (int i = 0; i < pixels.Length; i++)
@@ -1553,22 +1577,19 @@ namespace HalfGripOpenWorld
 				}
 				ground.SetPixels32(pixels);
 				ground.Apply(false,false);
-				shown = snow;
 			}
+			shown = snow;
 			if (storms.SnowLine >= 10000 && snow == 0) return false;
-			double clock = Sky.SnowClock;
-			Storms.RoadSnow road = storms.CoverAt(x,z,clock,height);
+
 			for (int i = 0; i < surfaces.Count; i++)
 			{
 				var surface = surfaces[i];
 				int stage = RoadMesh.SnowStage(surface.settled ? snow : road.At(surface.kind.Value), stages[i]);
 				if (stage == stages[i]) continue;
 				stages[i] = stage;
-				Texture2D texture = stage == 0 ? surface.texture : owner.SnowTexture(surface.texture,stage,surface.kind);
-				block.Clear();
-				block.SetTexture("_BaseMap",texture);
-				block.SetTexture("_MainTex",texture);
-				surface.renderer.SetPropertyBlock(block,surface.slot);
+				Material[] materials = surface.renderer.sharedMaterials;
+				materials[surface.slot] = owner.SnowMaterial(surface.material, stage, surface.kind);
+				surface.renderer.sharedMaterials = materials;
 			}
 			return true;
 		}

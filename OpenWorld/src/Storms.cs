@@ -107,6 +107,7 @@ namespace HalfGripOpenWorld
 		{
 			get
 			{
+				if (season?.Mode == SeasonMode.ForceWinter) return -100;
 				switch (season?.ClimateMonth ?? 0)
 				{
 					case 11: return 180 + 400 * snowDraw;

@@ -234,7 +234,7 @@ floating origin. Current release: see `OpenWorld/mod.json`.
   at it after any change to `FarGrid`, `Skyline`, the land use or how the far view is lit.
 - In game: see the test checklist in `docs/TESTING.md`. The owner tests in game and reports with screenshots and `LogOutput.log`.
 
-Snow cover lives in Storms.CoverAt and SnowCover. Streamer.TileSnow applies shared stage textures through material property blocks and whitens each ground picture. Buildings keeps separate top-facing roof slots, so metal walls retain their finish. FarGrid.Picture makes a seasonal copy, and Skyline caches its softened colours by that picture's identity.
+Snow cover lives in Storms.CoverAt and SnowCover. Streamer.TileSnow applies shared snow stage materials, with storm history sampled on workers and whitens each ground picture. Buildings keeps separate top-facing roof slots, so metal walls retain their finish. FarGrid.Picture makes a seasonal copy, and Skyline caches its softened colours by that picture's identity.
 
 ## What is next
 
