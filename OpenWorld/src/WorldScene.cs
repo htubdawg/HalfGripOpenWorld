@@ -166,7 +166,9 @@ namespace HalfGripOpenWorld
 			List<Material> unpaved = new List<Material>(tracks) { verge, gravel, ground, farGround };
 			root.AddComponent<Sky>().Setup(tm, paved.ToArray(), unpaved.ToArray());
 			// The deer, drawn from the race's seed as the sky is (placed on a worker; seen once they are).
-			root.AddComponent<Deer>().Setup(tm, lit);
+			Deer deer = root.AddComponent<Deer>();
+			deer.Setup(tm, lit);
+			root.AddComponent<SantaFlyover>().Setup(tm, lit, assets, deer);
 			root.AddComponent<TownDecorations>().Setup(lit, assets);
 			root.AddComponent<ChristmasPerf>().Setup(tm);
 			// The traffic, from the race's seed too (its plans made on a worker; simulated and drawn once they are).

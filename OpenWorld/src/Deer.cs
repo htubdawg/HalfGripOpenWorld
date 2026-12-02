@@ -1690,33 +1690,61 @@ namespace HalfGripOpenWorld
 			live.Clear();
 		}
 
+		internal bool FlyoverBuck(WorldAssets assets, out Mesh model, out Material[] materials)
+		{
+			model = buckMesh;
+			materials = null;
+			if (failed || model == null) return false;
+			Material coat = new Material(material) { name = "Santa's winter buck", hideFlags = HideFlags.HideAndDontSave };
+			assets.Add(coat);
+			if (paintedCoat != null)
+			{
+				Color winter = new Color(0.84f, 0.88f, 0.93f);
+				if (coat.HasProperty("_BaseColor")) coat.SetColor("_BaseColor", winter);
+				if (coat.HasProperty("_Color")) coat.SetColor("_Color", winter);
+			}
+			else
+			{
+				Texture2D palette = DeerMesh.Palette(true);
+				if (coat.HasProperty("_BaseMap")) coat.SetTexture("_BaseMap", palette);
+				if (coat.HasProperty("_MainTex")) coat.SetTexture("_MainTex", palette);
+			}
+			materials = new[] { coat, antlerMaterial };
+			return true;
+		}
+
 		private View Make()
 		{
-			int bones = DeerMesh.Offsets.Length;
 			GameObject go = new GameObject("Deer") { layer = layer };
 			go.SetActive(false);
 			go.transform.SetParent(transform, false);
-			Transform[] t = new Transform[bones];
-			for (int b = 0; b < bones; b++)
+			SkinnedMeshRenderer renderer = MakeRig(go, mesh, doeMaterials, out Transform[] bones);
+			return new View { Go = go, Root = go.transform, Bones = bones, Renderer = renderer, From = new Quaternion[bones.Length], Shown = new Quaternion[bones.Length] };
+		}
+
+		internal static SkinnedMeshRenderer MakeRig(GameObject go, Mesh model, Material[] materials, out Transform[] bones)
+		{
+			bones = new Transform[DeerMesh.Offsets.Length];
+			for (int b = 0; b < bones.Length; b++)
 			{
-				GameObject bone = new GameObject(DeerModel.BoneNames[b]) { layer = layer };
-				int p = DeerModel.BoneParents[b];
-				bone.transform.SetParent(p < 0 ? go.transform : t[p], false);
+				GameObject bone = new GameObject(DeerModel.BoneNames[b]) { layer = go.layer };
+				int parent = DeerModel.BoneParents[b];
+				bone.transform.SetParent(parent < 0 ? go.transform : bones[parent], false);
 				bone.transform.localPosition = DeerMesh.Offsets[b];
-				t[b] = bone.transform;
+				bones[b] = bone.transform;
 			}
-			SkinnedMeshRenderer r = go.AddComponent<SkinnedMeshRenderer>();
-			r.sharedMesh = mesh;
-			r.bones = t;
-			r.rootBone = t[0];
-			r.sharedMaterials = doeMaterials;
-			r.shadowCastingMode = ShadowCastingMode.On;
-			r.receiveShadows = true;
-			r.updateWhenOffscreen = false;
-			r.quality = SkinQuality.Bone4;
+			SkinnedMeshRenderer renderer = go.AddComponent<SkinnedMeshRenderer>();
+			renderer.sharedMesh = model;
+			renderer.bones = bones;
+			renderer.rootBone = bones[0];
+			renderer.sharedMaterials = materials;
+			renderer.shadowCastingMode = ShadowCastingMode.On;
+			renderer.receiveShadows = true;
+			renderer.updateWhenOffscreen = false;
+			renderer.quality = SkinQuality.Bone4;
 			// Room for every pose about the hips (the bounds are the root bone's), a buck's antlers held high included.
-			r.localBounds = new Bounds(new Vector3(0f, 0f, 0.6f), new Vector3(4f, 7.4f, 9f));
-			return new View { Go = go, Root = go.transform, Bones = t, Renderer = r, From = new Quaternion[bones], Shown = new Quaternion[bones] };
+			renderer.localBounds = new Bounds(new Vector3(0f, 0f, 0.6f), new Vector3(4f, 7.4f, 9f));
+			return renderer;
 		}
 
 		private void OnDestroy()

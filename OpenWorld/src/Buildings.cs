@@ -562,9 +562,7 @@ namespace HalfGripOpenWorld
 				double dx = p.Dx, dz = p.Dz;
 				if (p.Towers)
 				{
-					// Back from the paving's edge all along its front (a road widened for a bay widens under a tower's 40 or so).
-					double at = p.K * p.Spacing, half = Math.Max(Network.Widened(road, at), Math.Max(Network.Widened(road, at - 25.0), Network.Widened(road, at + 25.0)));
-					Tower(b, data, r, p.Px, p.Pz, dx * side, dz * side, p.Nx, p.Nz, half, p.From, h);
+					Tower(b, data, road, p);
 					continue;
 				}
 				bool terrace = p.Terrace, high = p.High, village = p.Village, thatched = p.Thatched;
@@ -617,14 +615,10 @@ namespace HalfGripOpenWorld
 		/// </summary>
 		private static void Market(Builder b, Data data, Town.Lot lot)
 		{
-			const double width = 25.5, depth = 26.0;
-			// The fronts stand behind the lot's back edge, measured from its road's edge as a house's setback is.
-			double setback = Network.Verge + lot.D + 3.0;
 			for (int k = 0; k < 5; k++)
 			{
-				double u = (k - 2) * 26.0;
 				ulong h = Noise.Mix(Salt ^ lot.Hash ^ (ulong)k * 0x9E3779B97F4A7C15UL);
-				Town.World(lot, u, lot.D + 3.0 + depth * 0.5, out double cx, out double cz);
+				HalfGripOpenWorld.Plots.Market(lot, k, out double cx, out double cz, out double setback);
 				int floors = 3 + (int)(Unit(h, 3) * 2.0);
 				Look look = Look.Of(WallFor(h, true, false), RoofFor(h, true, false), floors * Storey);
 				look.Style = Sash;
@@ -632,7 +626,7 @@ namespace HalfGripOpenWorld
 				look.Chimneys = Unit(h, 13) < 0.5 ? 1 : 2;
 				look.Front = Shopfront;
 				look.Variant = (int)(Unit(h, 7) * 4.0);
-				House(b, data, lot.Road, setback, cx, cz, lot.Dx, lot.Dz, width, depth, look, out float _);
+				House(b, data, lot.Road, setback, cx, cz, lot.Dx, lot.Dz, HalfGripOpenWorld.Plots.MarketWidth, HalfGripOpenWorld.Plots.MarketDepth, look, out float _);
 			}
 		}
 
@@ -689,16 +683,14 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>
-		/// A glass tower on a plot by road <paramref name="r"/> at (px, pz), if it fits: 8 to 14 storeys (the taller the nearer the town's
-		/// middle), in two or three stacked blocks, each set back from the one under it, with plant rooms on its roof.
+		/// A glass tower on a roadside plot, if it fits: 8 to 14 storeys in two or three stacked blocks with plant rooms on its roof.
 		/// </summary>
-		private static void Tower(Builder b, Data data, int r, double px, double pz, double dx, double dz, double nx, double nz, double half, double from, ulong h)
+		private static void Tower(Builder b, Data data, Network.Road road, HalfGripOpenWorld.Plots.Plot plot)
 		{
-			double w = 40.0 + 6.0 * Unit(h, 1), d = 34.0 + 10.0 * Unit(h, 2);
-			const double setback = Network.Verge + 1.0;
-			double off = half + setback + d * 0.5;
-			double cx = px + nx * off, cz = pz + nz * off;
-			if (!HalfGripOpenWorld.Plots.Fits(r, setback, cx, cz, dx, dz, w, d, 1.5, out double lo, out double hi))
+			HalfGripOpenWorld.Plots.Tower(plot, road, out double cx, out double cz, out double w, out double d, out double setback);
+			double dx = plot.Dx * plot.Side, dz = plot.Dz * plot.Side, nx = plot.Nx, nz = plot.Nz, from = plot.From;
+			ulong h = plot.Hash;
+			if (!HalfGripOpenWorld.Plots.Fits(plot.Road, setback, cx, cz, dx, dz, w, d, 1.5, out double lo, out double hi))
 			{
 				return;
 			}
@@ -774,8 +766,7 @@ namespace HalfGripOpenWorld
 		/// <summary>A farmhouse, a barn and a shed round a farm's yard, at angles from the farm's own hash.</summary>
 		private static void Farm(Builder b, Data data, Places.Place p)
 		{
-			ulong h = Noise.Mix(Salt ^ (ulong)(long)Math.Floor(p.X) * 0x632BE59BUL ^ (ulong)(long)Math.Floor(p.Z));
-			double a = Unit(h, 0) * 2.0 * DetMath.Pi;
+			double a = HalfGripOpenWorld.Plots.FarmAngle(p, out ulong h);
 			double ax = DetMath.Cos(a), az = DetMath.Sin(a);
 			Look house = Look.Of(Unit(h, 1) < 0.5 ? Stone : Unit(h, 3) < 0.5 ? Render : White, Unit(h, 2) < 0.5 ? Slate : RedTile, 2f * Storey);
 			house.Style = Casement;
@@ -787,7 +778,7 @@ namespace HalfGripOpenWorld
 			shed.EndOver = 0.4f;
 			(double dist, double turn, double w, double d, Look look)[] parts =
 			{
-				(45.0, 0.0, 24.0, 20.0, house),
+				(HalfGripOpenWorld.Plots.FarmhouseOffset, 0.0, HalfGripOpenWorld.Plots.FarmhouseWidth, HalfGripOpenWorld.Plots.FarmhouseDepth, house),
 				(55.0, 2.2, 50.0, 30.0, barn),
 				(48.0, 4.1, 18.0, 14.0, shed),
 			};

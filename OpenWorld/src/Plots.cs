@@ -37,6 +37,34 @@ namespace HalfGripOpenWorld
 			public bool Thatched;
 		}
 
+		/// <summary>The dimensions and centre of a tower, shared with the flyover's housing survey.</summary>
+		internal static void Tower(Plot p, Network.Road road, out double cx, out double cz, out double w, out double d, out double setback)
+		{
+			double at = p.K * p.Spacing;
+			double half = Math.Max(Network.Widened(road, at), Math.Max(Network.Widened(road, at - 25.0), Network.Widened(road, at + 25.0)));
+			w = 40.0 + 6.0 * Unit(p.Hash, 1);
+			d = 34.0 + 10.0 * Unit(p.Hash, 2);
+			setback = Network.Verge + 1.0;
+			double off = half + setback + d * 0.5;
+			cx = p.Px + p.Nx * off;
+			cz = p.Pz + p.Nz * off;
+		}
+
+		internal static double FarmAngle(Places.Place p, out ulong hash)
+		{
+			hash = Noise.Mix(Salt ^ (ulong)(long)Math.Floor(p.X) * 0x632BE59BUL ^ (ulong)(long)Math.Floor(p.Z));
+			return Unit(hash, 0) * 2.0 * DetMath.Pi;
+		}
+
+		internal const double FarmhouseOffset = 45.0, FarmhouseWidth = 24.0, FarmhouseDepth = 20.0;
+		internal const double MarketWidth = 25.5, MarketDepth = 26.0;
+
+		internal static void Market(Town.Lot lot, int k, out double cx, out double cz, out double setback)
+		{
+			setback = Network.Verge + lot.D + 3.0;
+			Town.World(lot, (k - 2) * 26.0, lot.D + 3.0 + MarketDepth * 0.5, out cx, out cz);
+		}
+
 		/// <summary>A number from 0 to 1 from hash <paramref name="h"/>, the <paramref name="k"/>th of several (as <see cref="Buildings"/>' own).</summary>
 		internal static double Unit(ulong h, int k)
 		{

@@ -56,3 +56,11 @@ owner has reported on it.
    - Drive along the high streets in a town and a village with ForceDecorations. Look for a green wreath with a red bow facing the street, red ribbon spiralling down the pole and a separate string of small bulbs. Check the posts stand on the sidewalk and leave entrances and junctions clear.
    - Cross 17:00 and 07:00 with the weather skip. The lantern and its string should glow at night. Start a fresh race with Off and check the posts and night lanterns stay while the wreaths, ribbons and strings disappear. In a room, check that the trim appears once the guest receives the host's in-season date.
    - Drive far enough to shift the origin and return to check the posts and their colliders are still aligned. During the Christmas performance comparison, the hidden-decorations phase should remove the trim and firs while the street lanterns stay visible.
+
+
+99. Santa's nighttime flyover (`gpt-christmas-branch`).
+   - For a quick check at any hour, set the debug config `SantaFlyoverTest = true`. Park on open ground and look ahead. The sleigh crosses from right to left about five seconds into each 20-second cycle. Turn the setting off to check the regular flight.
+   - Set Season to Auto during December or ForceDecorations, park by the Shoopz pumps, and watch the sky clock reach 18:36. In solo you can use the weather debug controls to approach the window, then return to normal speed before the flyover starts.
+   - From the driver's seat, listen for bells first, then look for the red nose, five galloping deer, the sleigh and its fading spark trail. The pass should be about 12 real seconds after 18:36. Try it in snowfall and check the bell volume against engine and weather sounds.
+   - Watch a pass over Kingsbridge, Westhaven or a village. Check the team clears roofs and hills and that shifting the origin carries the trail with the world.
+   - In a room, compare the same pass from two clients, including one that starts the race after dark, for agreement in position and timing. Verify the sleigh is absent outside 18:36–05:24 and with Season set to Off.
