@@ -1,14 +1,13 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace HalfGripOpenWorld
 {
 	internal static class Snowmen
 	{
 		internal const double Cover = 0.25;
-		internal const float Radius = 2.1f;
+		internal const float Radius = 2.1f, Height = 7.85f;
 		internal const float LeaveDistance = 160f, ReturnDistance = 90f;
 		internal static readonly Color[] Colours =
 		{
@@ -191,7 +190,7 @@ namespace HalfGripOpenWorld
 					Ball(1, new Vector3(0, y, y > 4.4f ? 1.38f : 1.52f), Vector3.one * 0.15f, 6, 4);
 				HatBand(6.61f, 6.83f, 1.36f, 1);
 				HatBand(6.83f, 7.08f, 0.93f, 2);
-				HatBand(7.08f, 7.85f, 0.93f, 1);
+				HatBand(7.08f, Height, 0.93f, 1);
 			}
 			return new RoadMeshData { Vertices = vertices.ToArray(), Uv = uv.ToArray(),
 				Normals = normals.ToArray(), Triangles = new[] { faces.ToArray() } };
@@ -203,78 +202,31 @@ namespace HalfGripOpenWorld
 	{
 		private Rigidbody player;
 		private Renderer model;
-		private Collider trigger;
-		private Mesh fragment;
-		private ParticleSystem burst;
+		private Collider body;
+		private TreeSnowfall snowfall;
 		private bool left;
 
-		internal void Setup(Rigidbody car, Mesh debris)
+		internal void Setup(Rigidbody car, TreeSnowfall flurries)
 		{
 			player = car;
+			snowfall = flurries;
 			model = GetComponent<MeshRenderer>();
-			fragment = debris;
 			var shape = gameObject.AddComponent<CapsuleCollider>();
 			shape.center = Vector3.up * 3.4f;
 			shape.height = 7.2f;
 			shape.radius = Snowmen.Radius;
-			shape.isTrigger = true;
-			trigger = shape;
-			enabled = false; // Unity still sends physics events to disabled behaviours.
+			body = shape;
+			enabled = false; // Collision callbacks still reach disabled behaviours.
 		}
 
-		private void OnTriggerEnter(Collider other) => Hit(other);
-		private void OnTriggerStay(Collider other) => Hit(other);
-
-		private void Hit(Collider other)
+		private void OnCollisionEnter(Collision hit)
 		{
-			if (enabled || player == null || other.attachedRigidbody != player || player.linearVelocity.sqrMagnitude < 36f) return;
-			trigger.enabled = false;
+			if (enabled || player == null || hit.rigidbody != player || hit.relativeVelocity.sqrMagnitude < 36f) return;
+			body.enabled = false;
 			model.enabled = false;
 			left = false;
 			enabled = true;
-			if (burst == null) burst = CreateBurst();
-			burst.Play();
-			var rng = new Rng(Noise.Mix((ulong)Time.frameCount));
-			Vector3 motion = transform.InverseTransformDirection(player.linearVelocity);
-			Vector3 forward = motion.normalized;
-			Vector3 carry = forward * Mathf.Min(motion.magnitude * 0.3f, 24f);
-			for (int i = 0; i < 20; i++)
-			{
-				var p = new ParticleSystem.EmitParams
-				{
-					position = Vector3.up * (1.2f + 0.26f * i),
-					velocity = carry + new Vector3((float)rng.Range(-6, 6), (float)rng.Range(1, 9), (float)rng.Range(-6, 6)),
-					startSize = (float)rng.Range(0.5, 1.7),
-					startLifetime = (float)rng.Range(0.4, 0.95),
-					rotation3D = new Vector3((float)rng.Range(0, 360), (float)rng.Range(0, 360), (float)rng.Range(0, 360))
-				};
-				burst.Emit(p, 1);
-			}
-		}
-
-		private ParticleSystem CreateBurst()
-		{
-			var debris = new GameObject("Snow chunks");
-			debris.transform.SetParent(transform, false);
-			debris.SetActive(false);
-			var particles = debris.AddComponent<ParticleSystem>();
-			var main = particles.main;
-			main.loop = false;
-			main.playOnAwake = false;
-			main.gravityModifier = 2f;
-			main.simulationSpace = ParticleSystemSimulationSpace.Local;
-			main.maxParticles = 20;
-			var emission = particles.emission;
-			emission.enabled = false;
-			var shape = particles.shape;
-			shape.enabled = false;
-			var renderer = debris.GetComponent<ParticleSystemRenderer>();
-			renderer.renderMode = ParticleSystemRenderMode.Mesh;
-			renderer.mesh = fragment;
-			renderer.sharedMaterial = model.sharedMaterial;
-			renderer.shadowCastingMode = ShadowCastingMode.Off;
-			debris.SetActive(true);
-			return particles;
+			snowfall.Drop(transform.position, Snowmen.Height, Snowmen.Radius);
 		}
 
 		private void Update()
@@ -285,7 +237,7 @@ namespace HalfGripOpenWorld
 			if (distance > Snowmen.LeaveDistance * Snowmen.LeaveDistance) left = true;
 			if (!left || distance > Snowmen.ReturnDistance * Snowmen.ReturnDistance) return;
 			model.enabled = true;
-			trigger.enabled = true;
+			body.enabled = true;
 			enabled = false;
 		}
 	}

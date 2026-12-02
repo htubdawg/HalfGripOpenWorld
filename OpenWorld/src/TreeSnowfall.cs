@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace HalfGripOpenWorld
 {
-	/// <summary>Snow shaken out of a crown. The flakes and precipitation stay with the tree across origin shifts.</summary>
+	/// <summary>Snow shaken loose by an impact. The flakes and precipitation stay at the impact site across origin shifts.</summary>
 	internal sealed class TreeSnowfall : MonoBehaviour
 	{
 		private const float Duration = 2.8f;
@@ -52,7 +52,7 @@ namespace HalfGripOpenWorld
 			catch (Exception e)
 			{
 				visualFailed = true;
-				Mod.Log.LogWarning("Could not draw snow falling from a pine: " + e.Message);
+				Mod.Log.LogWarning("Could not draw an impact snow flurry: " + e.Message);
 			}
 		}
 
@@ -83,11 +83,11 @@ namespace HalfGripOpenWorld
 		private void CreateParticles()
 		{
 			RoadMeshData model = Snowmen.Build(true);
-			mesh = new Mesh { name = "OpenWorld Pine Snow Flake", vertices = model.Vertices, normals = model.Normals,
+			mesh = new Mesh { name = "OpenWorld Impact Snow Flake", vertices = model.Vertices, normals = model.Normals,
 				triangles = model.Triangles[0] };
 			material = Foliage.Plain(shader, new Color(0.91f, 0.95f, 1f));
 
-			var go = new GameObject("Pine snow flurries");
+			var go = new GameObject("Impact snow flurries");
 			go.SetActive(false);
 			go.transform.SetParent(transform, false);
 			particles = go.AddComponent<ParticleSystem>();

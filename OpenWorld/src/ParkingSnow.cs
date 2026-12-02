@@ -7,6 +7,8 @@ namespace HalfGripOpenWorld
 	/// <summary>Tracks run from painted bays into their driving aisles and out to the road frontage.</summary>
 	internal sealed class ParkingSnow
 	{
+		internal const double PileLength = 2.5 * Traffic.CarLength;
+		internal const double PileHeight = 11.25; // 2.5 times the car's roughly 4.5-unit height.
 		private readonly double ox, oz;
 		private readonly List<Vector3> vertices = new List<Vector3>();
 		private readonly List<Vector3> normals = new List<Vector3>();
@@ -26,95 +28,120 @@ namespace HalfGripOpenWorld
 		{
 			foreach (var site in PileSites(lot))
 				AddPile(lot, site.u, site.v, site.along, site.across);
-			if (lot.Kind == LotKind.CarPark)
+			var rng = new Rng(Noise.Mix(lot.Hash ^ 426UL));
+			switch (lot.Kind)
 			{
-				Town.CarParkRows(lot, out int aisles, out int per);
-				for (int k = 0; k < aisles; k++)
-				{
-					double aisle = Town.CarParkAisleU(lot, k) + Town.CarParkUnit * 0.5;
-					for (int i = 0; i < per; i++)
-					{
-						double v = Town.CarParkFront + Town.CarParkBay * (i + 0.5);
-						double turn = 8.0 + 2 * Town.Unit(lot.Hash, i + k * per);
-						double bay = (Town.CarParkAisle + Town.CarParkBayLength) * 0.5;
-						Path(lot, (aisle - bay - 3, v), (aisle, v), (aisle, v - turn));
-						Path(lot, (aisle + bay + 3, v), (aisle, v), (aisle, v - turn));
-					}
-					double exit = aisle * 0.55;
-					Path(lot, (aisle, Town.CarParkFront + Town.CarParkBay * (per - 0.5)),
-						(aisle, Town.CarParkFront * 0.55), (exit, 5), Mouth(lot, exit));
-				}
+				case LotKind.CarPark: CarParkTracks(lot, rng); break;
+				case LotKind.Shop:
+				case LotKind.Retail: ShopTracks(lot, rng); break;
+				case LotKind.Shoopz: ShoopzTracks(lot, rng); break;
 			}
-			else if (lot.Kind == LotKind.Shop || lot.Kind == LotKind.Retail)
+		}
+
+		private void CarParkTracks(Town.Lot lot, Rng rng)
+		{
+			Town.CarParkRows(lot, out int aisles, out int per);
+			for (int k = 0; k < aisles; k++)
 			{
-				var bays = new List<(double u, double v, double nu, double nv)>();
-				TrafficParking.Spaces(lot, bays);
-				double half = lot.W * 0.5;
-				foreach (var bay in bays)
+				double aisle = Town.CarParkAisleU(lot, k) + Town.CarParkUnit * 0.5;
+				double bay = (Town.CarParkAisle + Town.CarParkBayLength) * 0.5;
+				for (int i = 0; i < per; i++)
 				{
-					double aisle = lot.Kind == LotKind.Shop ? 4 : bay.v < 30 ? 7 : bay.v < 85 ? 55 : 103;
-					double side = bay.u < 0 ? -1 : 1;
-					double turn = lot.Kind == LotKind.Shop ? -side : side;
-					Path(lot, (bay.u, bay.v + bay.nv * 3), (bay.u, aisle), (bay.u + turn * 8, aisle));
-				}
-				if (lot.Kind == LotKind.Shop)
-				{
-					Path(lot, (-half + 5, 4), (half - 5, 4));
-					Path(lot, (-7, 4), (0, 4), Mouth(lot, 0));
-				}
-				else
-				{
-					foreach (double side in new[] { -1.0, 1.0 })
+					double v = Town.CarParkFront + Town.CarParkBay * (i + 0.5);
+					foreach (int side in new[] { -1, 1 })
 					{
-						double exit = side * (half - 7);
-						foreach (double aisle in new[] { 7.0, 55.0, 103.0 })
-							Path(lot, (side * 6, aisle), (exit, aisle), (exit, aisle - 7));
-						Path(lot, (exit, 100), (exit, 8), Mouth(lot, exit));
+						if (rng.Next() < 0.22) continue;
+						double line = aisle + rng.Range(-2.8, 2.8);
+						Path(lot, rng, (aisle + side * (bay + 3), v + rng.Range(-0.8, 0.8)),
+							(line, v), (line, v - rng.Range(6.5, 12)));
 					}
 				}
-			}
-			else if (lot.Kind == LotKind.Shoopz)
-			{
-				for (int i = 0; i < Town.SpawnBays; i++)
+				double exit = aisle * 0.65 + rng.Range(-4, 4);
+				Path(lot, rng, (aisle, Town.CarParkFront + Town.CarParkBay * (per - 0.5)),
+					(aisle, Town.CarParkFront - 2), (exit, 6), Mouth(lot, exit));
+				if (rng.Next() < 0.4)
 				{
-					Town.SpawnBayLocal(i, out double u, out double v);
-					double aisle = v - Town.ShoopzBayLength * 0.5 - 7;
-					double side = u < 0 ? -1 : 1;
-					Path(lot, (u, v + 3), (u, aisle), (u + side * 8, aisle));
-				}
-				foreach (double side in new[] { -1.0, 1.0 })
-				{
-					double bypass = side * 52, exit = side * 38;
-					foreach (double row in new[] { Town.ShoopzRowA, Town.ShoopzRowB })
-						Path(lot, (side * 4, row - 7), (bypass, row - 7), (bypass, row - 15));
-					Path(lot, (bypass, Town.ShoopzRowB - 9), (bypass, 15), (exit, 7), Mouth(lot, exit));
+					double cut = aisle + (k == 0 ? 1 : -1) * rng.Range(10, 14);
+					Path(lot, rng, (aisle, Town.CarParkFront + 4), (aisle, Town.CarParkFront - 3), (cut, 3));
 				}
 			}
 		}
 
+		private void ShopTracks(Town.Lot lot, Rng rng)
+		{
+			bool retail = lot.Kind == LotKind.Retail;
+			var bays = new List<(double u, double v, double nu, double nv)>();
+			TrafficParking.Spaces(lot, bays);
+			double half = lot.W * 0.5;
+			foreach (var bay in bays)
+			{
+				if (rng.Next() < 0.2) continue;
+				double aisle = (retail ? bay.v < 30 ? 7 : bay.v < 85 ? 55 : 103 : 4) + rng.Range(-1.2, 1.2);
+				double side = bay.u < 0 ? -1 : 1;
+				double turn = retail ? side : -side;
+				Path(lot, rng, (bay.u + rng.Range(-0.7, 0.7), bay.v + bay.nv * 3),
+					(bay.u, aisle), (bay.u + turn * rng.Range(6, 10), aisle));
+			}
+			if (!retail)
+			{
+				Path(lot, rng, (-half + 5, 4), (half - 5, 4 + rng.Range(-1.5, 1.5)));
+				double exit = rng.Range(-4, 4);
+				Path(lot, rng, (exit - 8, 5), (exit, 4), Mouth(lot, exit));
+				return;
+			}
+			foreach (int side in new[] { -1, 1 })
+			{
+				double exit = side * (half - rng.Range(6.5, 8.5));
+				foreach (double aisle in new[] { 7.0, 55.0, 107.0 })
+				{
+					double line = aisle + rng.Range(-1.8, 1.8);
+					Path(lot, rng, (side * 6, line), (exit, line), (exit, line - 7));
+				}
+				Path(lot, rng, (exit, 107), (exit, 8), Mouth(lot, exit));
+			}
+			double cut = rng.Range(72, 92);
+			Path(lot, rng, (-cut, 112), (cut, 119));
+		}
+
+		private void ShoopzTracks(Town.Lot lot, Rng rng)
+		{
+			for (int i = 0; i < Town.SpawnBays; i++)
+			{
+				if (rng.Next() < 0.18) continue;
+				Town.SpawnBayLocal(i, out double u, out double v);
+				double aisle = v - Town.ShoopzBayLength * 0.5 - rng.Range(6, 9);
+				double side = u < 0 ? -1 : 1;
+				Path(lot, rng, (u + rng.Range(-0.7, 0.7), v + 3), (u, aisle), (u + side * rng.Range(6, 10), aisle));
+			}
+			foreach (int side in new[] { -1, 1 })
+			{
+				double bypass = side * rng.Range(51, 54), exit = side * Town.ShoopzAccessU;
+				foreach (double row in new[] { Town.ShoopzRowA, Town.ShoopzRowB })
+				{
+					double aisle = row - rng.Range(6, 9);
+					Path(lot, rng, (side * 4, aisle), (bypass, aisle), (bypass, aisle - 8));
+				}
+				Path(lot, rng, (bypass, Town.ShoopzRowB - 9), (bypass, 11), (exit, 7), (exit, 0));
+			}
+			Path(lot, rng, (-43, 52), (39, 59));
+		}
+
 		internal static IEnumerable<(double u, double v, double along, double across)> PileSites(Town.Lot lot)
 		{
+			const double halfLength = PileLength * 0.5;
 			switch (lot.Kind)
 			{
 				case LotKind.CarPark:
-					Town.CarParkRows(lot, out int aisles, out _);
-					for (int k = 0; k < aisles; k++)
-					{
-						double edge = Town.CarParkAisleU(lot, k);
-						yield return (edge + Town.CarParkBayLength * 0.5, lot.D - 2.8, 6.7, 2.2);
-						yield return (edge + Town.CarParkUnit - Town.CarParkBayLength * 0.5, lot.D - 2.8, 6.7, 2.2);
-					}
+					yield return (0, lot.D - 2.4, halfLength, 1.9);
 					break;
 				case LotKind.Shop:
-					yield return (-lot.W * 0.5 + 2.7, 38, 1.9, 6);
+					yield return (-lot.W * 0.5 + 2.9, 30.5, 2.1, halfLength);
 					break;
 				case LotKind.Retail:
-					yield return (-lot.W * 0.27, lot.D - 2.8, 11, 2.1);
-					yield return (lot.W * 0.27, lot.D - 2.8, 11, 2.1);
+					yield return (-lot.W * 0.27, lot.D - 2.8, halfLength, 2.1);
 					break;
 				case LotKind.Shoopz:
-					yield return (-30, lot.D - 3.7, 9, 2.7);
-					yield return (30, lot.D - 3.7, 9, 2.7);
+					yield return (0, lot.D - 3.7, halfLength, 2.7);
 					break;
 			}
 		}
@@ -141,10 +168,10 @@ namespace HalfGripOpenWorld
 
 		private void AddPile(Town.Lot lot, double u, double v, double along, double across)
 		{
-			const int sides = 10;
+			const int sides = 12;
 			int start = pileVertices.Count;
 			var rng = new Rng(Noise.Mix(lot.Hash ^ (ulong)(long)(u * 103 + v * 211)));
-			double height = rng.Range(1.7, 2.6);
+			const double height = PileHeight;
 			void Point(double x, double z, double rise)
 			{
 				Town.World(lot, x, z, out double px, out double pz);
@@ -155,7 +182,7 @@ namespace HalfGripOpenWorld
 			for (int i = 0; i < sides; i++)
 			{
 				double a = i * (2 * DetMath.Pi / sides);
-				double edge = rng.Range(0.82, 1.0);
+				double edge = i % 3 == 0 ? 1 : rng.Range(0.82, 1.0);
 				double x = DetMath.Cos(a) * along * edge, z = DetMath.Sin(a) * across * edge;
 				Point(u + x, v + z, 0);
 				Point(u + x * 0.55, v + z * 0.49, height * rng.Range(0.42, 0.80));
@@ -184,8 +211,9 @@ namespace HalfGripOpenWorld
 			return (u, Math.Min(0, edge + 0.8));
 		}
 
-		private void Path(Town.Lot lot, params (double u, double v)[] route)
+		private void Path(Town.Lot lot, Rng rng, params (double u, double v)[] route)
 		{
+			float spacing = (float)rng.Range(1.72, 2.2), tread = (float)rng.Range(0.45, 0.72);
 			Vector2[] points = Array.ConvertAll(route, p => new Vector2((float)p.u, (float)p.v));
 			var curve = new List<Vector2> { points[0] };
 			for (int i = 1; i < points.Length - 1; i++)
@@ -217,10 +245,10 @@ namespace HalfGripOpenWorld
 					Vector2 across = new Vector2(-forward.y, forward.x);
 					if (i > 0) distance += Vector2.Distance(p, curve[before]);
 					// Narrow at the bay and where the branch joins the aisle so the ends blend into the snow.
-					float width = i == 0 || i == curve.Count - 1 ? 0.03f : 0.62f;
+					float width = i == 0 || i == curve.Count - 1 ? 0.03f : tread;
 					for (int side = -1; side <= 1; side += 2)
 					{
-						Vector2 edge = p + across * (2.0f * wheel + width * side);
+						Vector2 edge = p + across * (spacing * wheel + width * side);
 						Town.World(lot, edge.x, edge.y, out double x, out double z);
 						vertices.Add(new Vector3((float)(x - ox), (float)(Town.Surface(lot, edge.x) + Network.Lift + 0.035), (float)(z - oz)));
 						normals.Add(facing);

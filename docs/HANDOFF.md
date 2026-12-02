@@ -23,16 +23,9 @@ same-scene winter driving comparison against `8b30468` and the 144 FPS target ar
 
 0.43.0 completes the four remaining implementation items in [the Christmas plan](CHRISTMAS.md). The fixed map has 16 village firs on suitable church greens. 0.43.4 uses the game's existing snow-dusted needle art. All four Forest pines select the same green tile in the 648×670 `uv map foliage` atlas. The snow-dusted tile has the same alpha byte for byte. The race makes one alternate atlas with a pair of GPU texture copies and uses it on the four foliage meshes with the game's white winter tint. The trunks keep their summer materials. See the private HalfGripRefs assets at `89ada8a` for the source.
 
-Snowmen on park lawns and at Shoopz break locally when hit by the player's car. A prop rebuilds after the player moves more than 160 game units away and comes back within 90, or returns after the tile unloads. Ploughed piles at public car parks, shops, retail and Shoopz use three heights driven by the existing parking cover sample. The parking geometry checks cover lot boundaries, entrances, drive aisles and parking rows.
+Snowmen at homes, on park lawns and at Shoopz share the pines' solid collision layer and impact flurry. Parking lots have one edge pile each, with the existing three height stages and a maximum height of about 2.5 car heights. Tyre tracks vary by bay and include diagonal cuts across open paving. Shoopz has two paved connections to the road with direction arrows and frontage islands.
 
-[In-game checklist item 101](TESTING.md) covers the new features, including pine appearance, impact and respawn, pile colliders and multiplayer date arrival. The live driving performance target remains open.
-
-Open [Christmas playtest follow-ups](CHRISTMAS.md#parking-and-snowman-playtest-follow-ups)
-
-- Check all snowman placements for working collisions and breakage after a report of at least one non-colliding snowman. Match the snowy-pine impact flurry when a snowman breaks.
-- Use one ploughed pile per parking lot, about 2.5 times a car's height and length, with bays and drive aisles clear.
-- Vary parking-lot tyre marks and add occasional diagonal shortcuts.
-- Connect the Shoopz lot to the road with a proper entrance and exit where it currently meets the gravel shoulder.
+[In-game checklist item 101](TESTING.md) covers the winter props, their collisions, the Shoopz access in both seasons and the multiplayer date arrival. Live driving performance measurements are still open.
 
 ## House decorations on `gpt-christmas-branch`
 

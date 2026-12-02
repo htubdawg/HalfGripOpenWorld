@@ -71,9 +71,10 @@ owner has reported on it.
      - Start a fresh race with Off and check that the trim is gone. In a room, check that an Auto guest sees the same homes decorated once the host's in-season date arrives. During the Christmas performance comparison, check that the house trim hides and returns with the other decorations.
 
 
-101. Village firs and winter props (0.43.4).
+101. Village firs, winter props and parking follow-ups.
      - In a December Auto race, visit a village church green. Check the trunk sits on the lawn with the boughs clear of doors, paths and passing traffic. Check the bulbs at night. Repeat in July with ForceDecorations.
      - Compare the same pines in ForceWinter and Off. Check that their silhouettes, needles and trunks line up. Look for snow on the boughs and bark showing through. The game log reports the number of prepared winter textures.
-     - Drive into the snowman beside the Shoopz store and one on a park lawn. Look for a burst of chunks, then circle nearby and confirm the prop stays broken. Drive more than 160 game units away and return to confirm it rebuilds. Repeat after streaming the tile out and back in.
-     - At Shoopz, a public car park and a retail lot, check the piles are clear of entrances, aisles and bay lines. In snowfall that deepens the lot cover, compare pile heights. Drive over the edge of a pile to check the visible shape and collider agree.
+     - Drive into snowmen at homes, on park lawns and beside the Shoopz store. Check that each makes solid contact and breaks in a flurry like the snow knocked from a pine. Circle nearby to confirm the snowman stays broken. Drive more than 160 game units away and return to confirm it rebuilds. Repeat after streaming the tile out and back in.
+     - At Shoopz, a public car park, a shop and a retail lot, check there is one pile clear of entrances, aisles and marked bays. In snowfall that deepens the lot cover, compare pile heights. Drive against the edge of a pile to check that the visible shape and collider agree.
+     - Follow the varying tyre tracks and look for occasional diagonal cuts across open pavement. Drive into Shoopz via its entrance and out via its exit in ForceWinter and Off. Check that the paving joins the road and lot smoothly and the arrows are readable from the car.
      - In a room, check that joining during December Auto brings in the seasonal props after receiving the host's date. With one player set to Off, check that their race follows their own override.

@@ -103,8 +103,11 @@ namespace HalfGripOpenWorld
 		/// grass median, drawn with the trunk's own material but a part of its own so it handles as the ground does, not as tarmac.
 		/// </summary>
 		internal static RoadMeshData Build(int tx, int tz, float tileSize, TerrainGrid terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median)
+			=> Build(tx, tz, tileSize, terrain, out verges, out sidewalks, out tracks, out median, out _);
+
+		internal static RoadMeshData Build(int tx, int tz, float tileSize, TerrainGrid terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median, out RoadMeshData access)
 		{
-			verges = sidewalks = tracks = median = null;
+			verges = sidewalks = tracks = median = access = null;
 			List<long> pieces = Network.PiecesIn(tx, tz, tileSize);
 			if (pieces == null || pieces.Count == 0)
 			{
@@ -112,6 +115,7 @@ namespace HalfGripOpenWorld
 			}
 			Mesher roads = new Mesher(tx * (double)tileSize, tz * (double)tileSize, Shingles + 1);
 			Mesher sides = new Mesher(tx * (double)tileSize, tz * (double)tileSize, 1);
+			Mesher entrances = null;
 			Mesher walks = new Mesher(tx * (double)tileSize, tz * (double)tileSize, 1);
 			Mesher ribbons = new Mesher(tx * (double)tileSize, tz * (double)tileSize, DriveMaterial + 1);
 			Mesher grass = new Mesher(tx * (double)tileSize, tz * (double)tileSize, Shingles + 1);
@@ -160,7 +164,8 @@ namespace HalfGripOpenWorld
 							for (int c = 0; c < cuts; c++)
 							{
 								double a = t0 + (t1 - t0) * c / cuts, b = c == cuts - 1 ? t1 : t0 + (t1 - t0) * (c + 1) / cuts;
-								Beside(walk ? walks : sides, walk, road, r, i, a, b, side, terrain);
+								if (!ShoopzFrontage(sides, ref entrances, road, r, i, a, b, side, terrain))
+									Beside(walk ? walks : sides, walk, road, r, i, a, b, side, terrain);
 							}
 						}
 					}
@@ -183,6 +188,7 @@ namespace HalfGripOpenWorld
 				}
 			}
 			verges = sides.Done();
+			access = entrances?.Done();
 			sidewalks = walks.Done();
 			tracks = ribbons.Done();
 			median = grass.Done();
@@ -414,6 +420,60 @@ namespace HalfGripOpenWorld
 			double middleY = Math.Max((inner.y + outerY) * 0.5, terrain.At(mx, mz) + VergeLift);
 			middle = new Vector3((float)(mx - m.Ox), (float)middleY, (float)(mz - m.Oz));
 			outer = new Vector3((float)(ex - m.Ox), (float)outerY, (float)(ez - m.Oz));
+		}
+
+		/// <summary>Replace the shoulder across each Shoopz mouth with a ramp from the road edge to the lot.</summary>
+		private static bool ShoopzFrontage(Mesher verge, ref Mesher entrances, Network.Road road, int r, int i, double a, double b, int side, TerrainGrid terrain)
+		{
+			Town.Lot lot = Town.Shoopz;
+			if (lot == null || lot.Road != r) return false;
+			double along = (road.X[i + 1] - road.X[i]) * lot.Dx + (road.Z[i + 1] - road.Z[i]) * lot.Dz;
+			if (along * side <= 0) return false;
+			double ua = ShoulderU(a), ub = ShoulderU(b);
+			double start = Math.Min(ua, ub), end = Math.Max(ua, ub);
+			double inner = Town.ShoopzAccessU - Town.ShoopzAccessHalfWidth;
+			double outer = Town.ShoopzAccessU + Town.ShoopzAccessHalfWidth;
+			if (!(start < -inner && end > -outer || start < outer && end > inner)) return false;
+
+			var cuts = new List<double> { a, b };
+			foreach (int mouth in new[] { -1, 1 })
+			{
+				foreach (int edge in new[] { -1, 1 })
+				{
+					double u = mouth * Town.ShoopzAccessU + edge * Town.ShoopzAccessHalfWidth;
+					if (u > start && u < end) cuts.Add(a + (b - a) * (u - ua) / (ub - ua));
+				}
+			}
+			cuts.Sort();
+			for (int k = 1; k < cuts.Count; k++)
+			{
+				double ta = cuts[k - 1], tb = cuts[k];
+				if (!Town.ShoopzAccess(ShoulderU((ta + tb) * 0.5)))
+				{
+					Beside(verge, false, road, r, i, ta, tb, side, terrain);
+					continue;
+				}
+				Mesher m = entrances ??= new Mesher(verge.Ox, verge.Oz, 1);
+				Vector3 left = m.At(road, i, ta, side, 0), right = m.At(road, i, tb, side, 0);
+				double u0 = ShoulderU(ta), u1 = ShoulderU(tb);
+				Vector3 backLeft = LotEdge(u0), backRight = LotEdge(u1);
+				m.Quad(0, left, right, backLeft, backRight, new Vector2((float)(u0 / 8), -1),
+					new Vector2((float)(u1 / 8), -1), new Vector2((float)(u0 / 8), 0), new Vector2((float)(u1 / 8), 0));
+			}
+			return true;
+
+			double ShoulderU(double t)
+			{
+				Network.Point(road, i, t, side, Network.Verge, out double x, out double z, out _);
+				Town.Local(lot, x, z, out double u, out _);
+				return u;
+			}
+
+			Vector3 LotEdge(double u)
+			{
+				Town.World(lot, u, 0, out double x, out double z);
+				return new Vector3((float)(x - verge.Ox), (float)(Town.Surface(lot, u) + Network.Lift), (float)(z - verge.Oz));
+			}
 		}
 
 		/// <summary>Length of the bits a verge or sidewalk is cut into where it reaches another road, so it stops at that road's edge.</summary>

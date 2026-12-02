@@ -61,10 +61,12 @@ namespace HalfGripOpenWorld
 		private Material gravelMaterial;
 		private Material[] parkingTracksMaterial;
 		private Material pileMaterial, snowmanMaterial;
-		private Mesh snowmanMesh, snowmanFragments;
+		private Mesh snowmanMesh;
+		private TreeSnowfall snowFlurries;
 		private Foliage foliage;
 		private int layer;
 		private int roadLayer;
+		private Material[] accessMaterials;
 		private MaterialPropertyBlock block;
 		private const int SnowPreparations = 12;
 		private const int SnowUploadsPerFrame = 2;
@@ -238,6 +240,7 @@ namespace HalfGripOpenWorld
 			internal RoadMeshData Verges;
 			internal RoadMeshData Sidewalks;
 			internal RoadMeshData Tracks;
+			internal RoadMeshData ShoopzAccess;
 			internal RoadMeshData Water;
 			internal RoadMeshData CircuitTrack;
 			internal RoadMeshData Gravel;
@@ -258,6 +261,7 @@ namespace HalfGripOpenWorld
 			layer = groundLayer;
 			roadMaterials = roads;
 			vergeMaterial = verges;
+			accessMaterials = new[] { buildings[Buildings.Asphalt] };
 			waterMaterial = water;
 			roadLayer = roadsLayer;
 			block = new MaterialPropertyBlock();
@@ -922,6 +926,7 @@ namespace HalfGripOpenWorld
 			bool preparing = false;
 			Prepare("Roads", tile.Road, roadMaterials);
 			Prepare("Median", tile.Median, roadMaterials);
+			Prepare("Shoopz Access", tile.ShoopzAccess, accessMaterials);
 			if (tile.Verges != null) Prepare("Verges", tile.Verges, new[] { vergeMaterial });
 			if (tile.Sidewalks != null) Prepare("Sidewalks", tile.Sidewalks, new[] { sidewalkMaterial });
 			Prepare("Tracks", tile.Tracks, trackMaterials);
@@ -995,7 +1000,7 @@ namespace HalfGripOpenWorld
 			}
 			Foliage.Scatter(tx, tz, TileSize, Pixels, covers, Network.Clearance(tx, tz, TileSize, Pixels), h, side, (float)step, buildings.Footprints, out Plant[] trees, out Plant[] grass, includeGrass: !(snow > 0.25));
 			RoadMeshData circuit = CircuitMesh.Build(tx, tz, TileSize, out RoadMeshData gravel);
-			RoadMeshData road = RoadMesh.Build(tx, tz, TileSize, new TerrainGrid(x0, z0, side, h), out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
+			RoadMeshData road = RoadMesh.Build(tx, tz, TileSize, new TerrainGrid(x0, z0, side, h), out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median, out RoadMeshData access);
 			// A tile entering view during a storm should start at the current cover instead of waiting for the next sweep.
 			Storms.RoadSnow? roadCover = null;
 			Storms.TileSnowSamples roadSamples = null;
@@ -1021,6 +1026,7 @@ namespace HalfGripOpenWorld
 				Road = road,
 				Median = median,
 				Verges = verges,
+				ShoopzAccess = access,
 				Sidewalks = sidewalks,
 				Tracks = tracks,
 				Water = WaterMesh.Build(tx, tz, TileSize),
@@ -1365,6 +1371,7 @@ namespace HalfGripOpenWorld
 			Part(go.transform, "Roads", data, data.Road, roadMaterials, true, 1f, 1f);
 			Part(go.transform, "Median", data, data.Median, roadMaterials, true, GroundGrip, GroundDrag);
 			Part(go.transform, "Verges", data, data.Verges, new[] { vergeMaterial }, true, VergeGrip, VergeDrag);
+			Part(go.transform, "Shoopz Access", data, data.ShoopzAccess, accessMaterials, true, 1f, 1f);
 			Part(go.transform, "Sidewalks", data, data.Sidewalks, new[] { sidewalkMaterial }, true, 1f, 1f);
 			Part(go.transform, "Tracks", data, data.Tracks, trackMaterials, true, TrackGrip, TrackDrag);
 			Part(go.transform, "Circuit", data, data.CircuitTrack, circuitMaterials, true, 1f, 1f);
@@ -1452,11 +1459,11 @@ namespace HalfGripOpenWorld
 				if (snowmanMaterial.HasProperty("_BaseMap")) snowmanMaterial.SetTexture("_BaseMap", palette);
 				if (snowmanMaterial.HasProperty("_MainTex")) snowmanMaterial.SetTexture("_MainTex", palette);
 				snowmanMesh = SnowmanModel("OpenWorld Snowman", Snowmen.Build());
-				snowmanFragments = SnowmanModel("OpenWorld Snowman Fragment", Snowmen.Build(true));
+				snowFlurries = GetComponent<TreeSnowfall>();
 			}
 			foreach (var site in data.Buildings.Snowmen)
 			{
-				var go = new GameObject("Snowman") { layer = roadLayer };
+				var go = new GameObject("Snowman") { layer = layer };
 				go.transform.SetParent(group.transform, false);
 				go.transform.localPosition = new Vector3((float)(site.X - data.Tx * (double)TileSize),
 					site.Y, (float)(site.Z - data.Tz * (double)TileSize));
@@ -1465,7 +1472,7 @@ namespace HalfGripOpenWorld
 				var renderer = go.AddComponent<MeshRenderer>();
 				renderer.sharedMaterial = snowmanMaterial;
 				renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-				go.AddComponent<Snowman>().Setup(player.rb, snowmanFragments);
+				go.AddComponent<Snowman>().Setup(player.rb, snowFlurries);
 			}
 			return group;
 		}
@@ -1863,7 +1870,6 @@ namespace HalfGripOpenWorld
 			if (parkingTracksMaterial != null) WorldAssets.Free(parkingTracksMaterial);
 			WorldAssets.Free(new[] { pileMaterial, snowmanMaterial });
 			if (snowmanMesh != null) Destroy(snowmanMesh);
-			if (snowmanFragments != null) Destroy(snowmanFragments);
 			snowMaterials.Clear();
 			snowSourcePixels.Clear();
 			preparedSnow.Clear();
@@ -1989,6 +1995,7 @@ namespace HalfGripOpenWorld
 					break;
 				case "Median": break;
 				case "Verges": finish = RoadMesh.SnowSurface.Verge; break;
+				case "Shoopz Access": finish = RoadMesh.SnowSurface.Parking; moving = true; break;
 				case "Sidewalks": finish = RoadMesh.SnowSurface.Sidewalk; break;
 				case "Tracks": kind = RoadKind.Lane; moving = true; break;
 				case "Circuit": moving = true; break;

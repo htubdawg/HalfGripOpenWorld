@@ -728,22 +728,18 @@ internal static class Program
 			var piles = parking.Piles();
 			if (marked != (mesh != null) || marked != (piles != null)) return false;
 			if (!marked) continue;
-			foreach (var site in ParkingSnow.PileSites(lot))
+			var sites = ParkingSnow.PileSites(lot).ToArray();
+			if (sites.Length != 1) return false;
+			foreach (var site in sites)
 			{
 				if (Math.Abs(site.u) + site.along >= lot.W * 0.5 || site.v + site.across >= lot.D ||
 					Town.InBuilding(lot, site.u + site.along, site.v - site.across) ||
-					Town.InBuilding(lot, site.u - site.along, site.v - site.across))
+					Town.InBuilding(lot, site.u - site.along, site.v - site.across) ||
+					Math.Abs(2 * Math.Max(site.along, site.across) - ParkingSnow.PileLength) > 0.01)
 					return false;
-				if (lot.Kind == LotKind.CarPark)
-				{
-					Town.CarParkRows(lot, out int aisles, out _);
-					for (int k = 0; k < aisles; k++)
-					{
-						double aisle = Town.CarParkAisleU(lot, k) + Town.CarParkUnit * 0.5;
-						if (Math.Abs(site.u - aisle) < Town.CarParkAisle * 0.5 + site.along) return false;
-					}
-					if (site.v - site.across <= lot.D - Town.CarParkBack) return false;
-				}
+				if (lot.Kind == LotKind.CarPark && site.v - site.across <= lot.D - Town.CarParkBack) return false;
+				if (lot.Kind == LotKind.Shoopz && site.v - site.across <= Town.ShoopzStoreV + Town.ShoopzStoreD) return false;
+				if (Math.Abs(piles.Vertices.Select((p, i) => p.y - piles.Ground[i]).Max() - ParkingSnow.PileHeight) > 0.01) return false;
 				foreach (Vector3 edge in mesh.Vertices)
 				{
 					Town.Local(lot, lot.X + edge.x, lot.Z + edge.z, out double u, out double v);
@@ -2495,9 +2491,9 @@ internal static class Program
 		{
 			for (int tx = -64; tx < 64; tx++)
 			{
-				RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
+				RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median, out RoadMeshData access);
 				RoadMeshData circuit = CircuitMesh.Build(tx, tz, 250f, out RoadMeshData gravel);
-				foreach (RoadMeshData d in new[] { road, median, verges, sidewalks, tracks, WaterMesh.Build(tx, tz, 250f), circuit, gravel })
+				foreach (RoadMeshData d in new[] { road, median, access, verges, sidewalks, tracks, WaterMesh.Build(tx, tz, 250f), circuit, gravel })
 				{
 					if (d == null)
 					{
@@ -3741,8 +3737,40 @@ internal static class Program
 				}
 			}
 		}
+		if (!ShoopzAccessChecks(lot)) Fail("the entrance or exit does not connect to the paved road");
 		Console.WriteLine("spawn:   Shoopz " + Town.ShoopzReport + "; " + Town.SpawnBays + " bays, " + bad + " faults");
 		return bad == 0;
+	}
+
+	private static bool ShoopzAccessChecks(Town.Lot lot)
+	{
+		const int pixels = 440;
+		const double span = 110, step = span / pixels;
+		int[] kind = new int[pixels * pixels];
+		float[] top = new float[kind.Length];
+		Town.World(lot, 0, -7, out double cx, out double cz);
+		Raster(cx, cz, span, pixels, kind, top);
+		int At(double u, double v)
+		{
+			Town.World(lot, u, v, out double x, out double z);
+			int i = (int)Math.Floor((x - cx + span / 2) / step);
+			int j = (int)Math.Floor((z - cz + span / 2) / step);
+			return kind[j * pixels + i];
+		}
+		foreach (int side in new[] { -1, 1 })
+		{
+			for (int across = -7; across <= 7; across++)
+			{
+				double u = side * Town.ShoopzAccessU + across;
+				for (double v = -0.35; v >= Town.Foot(lot, u) - Network.Verge - 2; v -= 0.5)
+				{
+					if (At(u, v) == 0) continue;
+					Console.WriteLine($"  spawn: missing paving at mouth ({u:F1}, {v:F1}), surface {At(u, v)}");
+					return false;
+				}
+			}
+		}
+		return At(0, Town.Foot(lot, 0) - Network.Verge / 2) == 1;
 	}
 
 	/// <summary>Whether lot-frame (u, v) is on one of the things standing on a lot's open surface (as Buildings lays them out), with a unit to spare.</summary>
@@ -3787,10 +3815,10 @@ internal static class Program
 			return found;
 		}
 		List<(Vector3, Vector3, Vector3, int)> list = new List<(Vector3, Vector3, Vector3, int)>();
-		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
+		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median, out RoadMeshData access);
 		Vector3 o = new Vector3(tx * 250f, 0f, tz * 250f);
 		// The trunk's median is the road's surface as these checks see it (its own part only for its grip).
-		foreach ((RoadMeshData d, int kind) in new[] { (road, 0), (median, 0), (verges, 1), (sidewalks, 2), (tracks, 3) })
+		foreach ((RoadMeshData d, int kind) in new[] { (road, 0), (median, 0), (access, 0), (verges, 1), (sidewalks, 2), (tracks, 3) })
 		{
 			if (d != null)
 			{
@@ -4303,10 +4331,10 @@ internal static class Program
 			return found;
 		}
 		List<(Vector3, Vector3, Vector3, int)> list = new List<(Vector3, Vector3, Vector3, int)>();
-		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
+		RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median, out RoadMeshData access);
 		Vector3 o = new Vector3(tx * 250f, 0f, tz * 250f);
 		// The trunk's median is the road's surface as these checks see it (its own part only for its grip).
-		foreach ((RoadMeshData d, int kind) in new[] { (road, 0), (median, 0), (verges, 1), (sidewalks, 2), (tracks, 3) })
+		foreach ((RoadMeshData d, int kind) in new[] { (road, 0), (median, 0), (access, 0), (verges, 1), (sidewalks, 2), (tracks, 3) })
 		{
 			if (d != null)
 			{

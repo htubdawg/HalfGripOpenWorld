@@ -275,6 +275,9 @@ namespace HalfGripOpenWorld
 		internal static string ShoopzReport = "";
 
 		internal const double ShoopzW = 140.0, ShoopzD = 184.0;
+		internal const double ShoopzAccessU = 36.0, ShoopzAccessHalfWidth = 10.0;
+		internal static bool ShoopzAccess(double u) => Math.Abs(Math.Abs(u) - ShoopzAccessU) < ShoopzAccessHalfWidth;
+
 		internal const double ShoopzCanopyV = 30.0, ShoopzCanopyW = 124.0, ShoopzCanopyD = 30.0;
 		/// <summary>The pump islands: their middles along the road, their size (across, back from the road) and the curb's height.</summary>
 		internal static readonly double[] ShoopzIslands = { -45.0, -27.0, -9.0, 9.0, 27.0, 45.0 };

@@ -1096,6 +1096,16 @@ namespace HalfGripOpenWorld
 			b.Apron(lot, Asphalt);
 			b.Kerb(lot);
 
+			// Three low islands define the frontage and leave a mouth on either side of the forecourt.
+			double inner = Town.ShoopzAccessU - Town.ShoopzAccessHalfWidth;
+			double outer = Town.ShoopzAccessU + Town.ShoopzAccessHalfWidth;
+			Block(b, lot, 0, 2.8, 2 * inner, 3.8, 0.55f, Concrete, Flat);
+			foreach (int side in new[] { -1, 1 })
+			{
+				Block(b, lot, side * (outer + half - 3) * 0.5, 2.8, half - outer - 3, 3.8, 0.55f, Concrete, Flat);
+				b.ShoopzArrow(lot, side);
+			}
+
 			// The islands, each with its pumps and the canopy's posts at its ends (the posts on the islands, out of the cars' way).
 			double iw = Town.ShoopzIslandW, id = Town.ShoopzIslandD, cv = Town.ShoopzCanopyV;
 			foreach (double u in Town.ShoopzIslands)
@@ -1756,7 +1766,8 @@ namespace HalfGripOpenWorld
 					(double u0, double v0) = outline[k];
 					(double u1, double v1) = outline[(k + 1) % outline.Count];
 					double len = Math.Sqrt((u1 - u0) * (u1 - u0) + (v1 - v0) * (v1 - v0));
-					if (len < 0.01)
+					if (len < 0.01 || lot.Kind == LotKind.Shoopz && k + 3 < outline.Count &&
+						Town.ShoopzAccess((u0 + u1) * 0.5))
 					{
 						continue;
 					}
@@ -1769,6 +1780,26 @@ namespace HalfGripOpenWorld
 				}
 			}
 
+			internal void ShoopzArrow(Town.Lot lot, int direction)
+			{
+				double u = direction * Town.ShoopzAccessU;
+				const double middle = 9.5, lift = 0.018;
+				double tail = middle - 3.6 * direction, neck = middle + 0.7 * direction;
+				Quad(Point(lot, u - 0.55, tail, lift), Point(lot, u + 0.55, tail, lift),
+					Point(lot, u - 0.55, neck, lift), Point(lot, u + 0.55, neck, lift),
+					Vector3.up, White, 0f, 1f, 0f, 1f);
+				int first = v.Count;
+				v.Add(Point(lot, u - 1.9, neck, lift));
+				v.Add(Point(lot, u + 1.9, neck, lift));
+				v.Add(Point(lot, u, middle + 3.6 * direction, lift));
+				for (int k = 0; k < 3; k++)
+				{
+					n.Add(Vector3.up);
+					uv.Add(Vector2.zero);
+				}
+				Add(White, first, first + 1, first + 2, Vector3.up);
+			}
+
 			/// <summary>The strip of a lot's surface in front of its front line, out to the foot of the road's verge.</summary>
 			internal void Apron(Town.Lot lot, int material)
 			{
@@ -1778,7 +1809,7 @@ namespace HalfGripOpenWorld
 				{
 					(double u0, double v0) = front[k];
 					(double u1, double v1) = front[k + 1];
-					if (v0 > -0.01 && v1 > -0.01)
+					if (v0 > -0.01 && v1 > -0.01 || lot.Kind == LotKind.Shoopz && Town.ShoopzAccess((u0 + u1) * 0.5))
 					{
 						continue;
 					}
@@ -1801,6 +1832,18 @@ namespace HalfGripOpenWorld
 					}
 				}
 				points.Add((half, Town.Foot(lot, half)));
+				if (lot.Kind == LotKind.Shoopz)
+				{
+					foreach (int side in new[] { -1, 1 })
+					{
+						foreach (int edge in new[] { -1, 1 })
+						{
+							double u = side * Town.ShoopzAccessU + edge * Town.ShoopzAccessHalfWidth;
+							if (!points.Exists(p => Math.Abs(p.u - u) < 1e-6)) points.Add((u, Town.Foot(lot, u)));
+						}
+					}
+					points.Sort((a, b) => a.u.CompareTo(b.u));
+				}
 				return points;
 			}
 
