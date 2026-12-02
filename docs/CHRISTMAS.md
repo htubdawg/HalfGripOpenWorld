@@ -80,6 +80,11 @@ whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the p
   and colour setup `Buildings` and `Foliage` already do.
 - **Later, not first**: frozen ponds; the traffic slower in snow (it touches the lockstep simulation and its checks).
 
+## Snowmen and ploughed snow
+
+- **Snowmen**: breakable winter props. A broken snowman stays broken while the player is in the area and respawns when they leave and return.
+- **Parking-lot snow piles**: build up where ploughing pushes snow aside, such as at lot edges and at the ends of parking rows. Keep parking bays, driving aisles and entrances clear.
+
 ## Decorations
 
 - **Light strings everywhere share one emissive material**, on at night by the hour `Sky` already has (maybe a twinkle by swapping
