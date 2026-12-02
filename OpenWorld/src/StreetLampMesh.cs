@@ -87,6 +87,13 @@ namespace HalfGripOpenWorld
 			if (decorated)
 			{
 				Wreath(body);
+				// Local +Z points across the road. Turn the wreath toward traffic approaching along this kerb.
+				for (int i = 0; i < body.V.Count; i++)
+				{
+					Vector3 vertex = body.V[i], normal = body.N[i];
+					body.V[i] = new Vector3(-vertex.z, vertex.y, vertex.x);
+					body.N[i] = new Vector3(-normal.z, normal.y, normal.x);
+				}
 				Spiral(body, lamps);
 			}
 			else
