@@ -31,7 +31,7 @@ namespace HalfGripOpenWorld
 		/// <summary>Rain falling at the car, 0 to 1. <c>Rain + Snow</c> is at most 1; both above 0 is sleet.</summary>
 		public static float Rain => Active ? rain : 0f;
 
-		/// <summary>Snow falling at the car, 0 to 1 (on high ground, above the day's snow line).</summary>
+		/// <summary>Snow falling at the car, 0 to 1, including brief flurries from struck pines.</summary>
 		public static float Snow => Active ? snow : 0f;
 
 		/// <summary>

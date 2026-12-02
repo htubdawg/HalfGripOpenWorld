@@ -277,9 +277,9 @@ member's meaning ever changes, `ApiVersion` goes up. All static, all main thread
 
 | Member | |
 |---|---|
-| `int ApiVersion` | 2. |
+| `int ApiVersion` | 1. |
 | `bool Active` | True while an Open World race is loaded and its sky is running. False before the sky starts, on a scene change, after it stopped on an error, and outside the Open World; then every value reads 0. |
-| `float Rain`, `float Snow` | What falls at the car, 0 to 1 each, `Rain + Snow` at most 1 (both above 0 is sleet). Eased, after the cut-off under which nothing falls, split by height round the day's snow line; independent of the particles' graphics budget. |
+| `float Rain`, `float Snow` | What falls at the car, 0 to 1 each, with `Rain + Snow` at most 1. Ambient precipitation is eased, cut off below a minimum, and split by height around the day's snow line. `Snow` also includes brief flurries from struck pines. Both values are independent of the particles' graphics budget. |
 | `Vector3 Wind` | The wind the storms drift on, in world units a second, the way the air moves: x east, z north, y 0. About 4 to 11 (a car is about 14 long), fixed for a race. The floating origin moves only positions, so it is the same in scene coordinates. |
 | `float Cloud` | Cloud over the car, 0 to 1 (comes before a storm and stays after it). |
 | `float SnowCover` | Lying snow at the car, 0 to 1, including in dry weather. |

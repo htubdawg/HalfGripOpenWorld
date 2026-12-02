@@ -222,6 +222,14 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		internal static void TreeSnowToAll(long tile, int tree)
+		{
+			if (InRoom && ctx != null)
+			{
+				ctx.Net.Send(TreeSnowRoom.Write(Weather.Seed, tile, tree));
+			}
+		}
+
 		private static void Received(ulong from, byte[] data)
 		{
 			try
@@ -244,6 +252,12 @@ namespace HalfGripOpenWorld
 				if (data != null && data.Length > 0 && data[0] == RailRoom.Tag)
 				{
 					RailRoom.Received(from, data);
+					return;
+				}
+				if (data != null && data.Length > 0 && data[0] == TreeSnowRoom.Tag)
+				{
+					if (InRoom && TreeSnowRoom.TryRead(data, Weather.Seed, out long tile, out int tree))
+						Streamer.Instance?.ReceiveTreeSnow(tile, tree);
 					return;
 				}
 				bool sync = EventRoom.IsSync(data);

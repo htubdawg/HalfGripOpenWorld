@@ -15,7 +15,8 @@ namespace HalfGripOpenWorld
 		private const int AtlasWidth = 648, AtlasHeight = 670;
 		private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
 		private readonly string folder;
-		private readonly Dictionary<(Material source, bool stockFoliage), Material> materials = new Dictionary<(Material, bool), Material>();
+		private readonly Dictionary<(Material source, bool stockFoliage), (Material snow, Material cleared)> materials =
+			new Dictionary<(Material, bool), (Material, Material)>();
 		private readonly Dictionary<Texture2D, Texture2D> textures = new Dictionary<Texture2D, Texture2D>();
 		private readonly Dictionary<Texture2D, Texture2D> stockTextures = new Dictionary<Texture2D, Texture2D>();
 
@@ -24,14 +25,15 @@ namespace HalfGripOpenWorld
 			folder = Path.Combine(modFolder, "textures", "winter-pines");
 		}
 
-		internal Material WinterMaterial(Mesh mesh, Material source)
+		internal (Material snow, Material cleared) WinterMaterials(Mesh mesh, Material source)
 		{
-			if (source == null) return null;
+			if (source == null) return (null, null);
 			// The four original Forest canopies share the atlas with separate, opaque trunk meshes.
 			bool stockFoliage = mesh.name is "Cube.036" or "Cube.002" or "Cube.004" or "Cube.005";
 			var key = (source, stockFoliage);
-			if (materials.TryGetValue(key, out Material winter)) return winter ?? source;
+			if (materials.TryGetValue(key, out var cached)) return (cached.snow ?? source, cached.cleared ?? source);
 
+			Material winter = null, cleared = null;
 			foreach (int property in source.GetTexturePropertyNameIDs())
 			{
 				if (!(source.GetTexture(property) is Texture2D original)) continue;
@@ -53,8 +55,23 @@ namespace HalfGripOpenWorld
 				// The stock winter material uses white. The summer green tint would tint the snow too.
 				if (useStockSnow && winter.HasProperty("_BaseColor")) winter.SetColor("_BaseColor", Color.white);
 			}
-			materials.Add(key, winter);
-			return winter ?? source;
+			if (winter != null)
+			{
+				// Keep the bare needles' texture and wind shader, with a muted blue-green winter tint.
+				cleared = new Material(source)
+				{
+					name = source.name + " (winter, snow shed)", enableInstancing = source.enableInstancing,
+					hideFlags = HideFlags.HideAndDontSave
+				};
+				string colour = cleared.HasProperty("_BaseColor") ? "_BaseColor" : "_Color";
+				if (cleared.HasProperty(colour))
+				{
+					Color tint = cleared.GetColor(colour);
+					cleared.SetColor(colour, new Color(tint.r * 0.80f, tint.g * 0.90f, tint.b, tint.a));
+				}
+			}
+			materials.Add(key, (winter, cleared));
+			return (winter ?? source, cleared ?? source);
 		}
 
 		internal void Report()
@@ -133,8 +150,11 @@ namespace HalfGripOpenWorld
 
 		internal void Free()
 		{
-			foreach (Material material in materials.Values)
-				if (material != null) Object.Destroy(material);
+			foreach (var (snow, cleared) in materials.Values)
+			{
+				if (snow != null) Object.Destroy(snow);
+				if (cleared != null) Object.Destroy(cleared);
+			}
 			foreach (Texture2D texture in textures.Values)
 				if (texture != null) Object.Destroy(texture);
 			foreach (Texture2D texture in stockTextures.Values)

@@ -211,23 +211,29 @@ namespace HalfGripOpenWorld
 			public Transform Tile;
 			public int Tx;
 			public int Tz;
+			public Plant[] Trees;
 			public Plant[] Grass;
+			public HashSet<int> Cleared;
 			/// <summary>Each tree draw's instances (as <see cref="treeDraws"/>), in the scene's coordinates as of <see cref="PlacedAt"/>.</summary>
 			public Matrix4x4[][] TreeMatrices;
+			public Matrix4x4[][] ClearedMatrices;
 			/// <summary>Each grass kind's instances, made while the tile is near the car and dropped when it is not.</summary>
 			public Matrix4x4[][] GrassMatrices;
 			/// <summary>The tile's position the matrices were made for; when the origin shifts the tile moves and they follow.</summary>
 			public Vector3 PlacedAt;
 			/// <summary>Bounds round the trees and the grass, relative to the tile.</summary>
 			public Bounds TreeBox;
+			public Bounds ClearedBox;
 			public Bounds GrassBox;
 		}
 
 		private readonly Dictionary<long, TileFoliage> tiles = new Dictionary<long, TileFoliage>();
+		private readonly List<TileFoliage> clearedTiles = new List<TileFoliage>();
 		private readonly List<(Mesh mesh, int sub, Material material)> treeDraws = new List<(Mesh, int, Material)>();
 		private Mesh tuft;
 		private PineSnow pineSnow;
-		private Material[] winterMaterials;
+		private (Material snow, Material cleared)[] winterMaterials;
+		private TreeSnowfall snowfall;
 		private bool compareBare;
 		private Material[] grassMaterials;
 		private int carTx = int.MinValue, carTz = int.MinValue;
@@ -262,6 +268,7 @@ namespace HalfGripOpenWorld
 		{
 			Trees.Fallback(shader);
 			pineSnow = new PineSnow(modFolder);
+			snowfall = GetComponent<TreeSnowfall>();
 			tuft = Tuft();
 			grassMaterials = new[]
 			{
@@ -293,7 +300,7 @@ namespace HalfGripOpenWorld
 
 		internal void Add(long key, Transform tile, int tx, int tz, Plant[] trees, Plant[] grass)
 		{
-			TileFoliage t = new TileFoliage { Tile = tile, Tx = tx, Tz = tz, Grass = grass, PlacedAt = tile.position };
+			TileFoliage t = new TileFoliage { Tile = tile, Tx = tx, Tz = tz, Trees = trees, Grass = grass, PlacedAt = tile.position };
 			t.TreeMatrices = TreeMatrices(trees, t.PlacedAt, out t.TreeBox);
 			t.GrassBox = Box(grass, 1.5f, 4f);
 			if (tiles.TryGetValue(key, out TileFoliage old))
@@ -322,6 +329,7 @@ namespace HalfGripOpenWorld
 		/// <summary>Takes a tile out of its block (the block gathered again, or dropped when it is empty).</summary>
 		private void Leave(TileFoliage t)
 		{
+			if (t.ClearedMatrices != null) clearedTiles.Remove(t);
 			long ck = CellKey(t.Tx, t.Tz);
 			if (cells.TryGetValue(ck, out Cell cell))
 			{
@@ -335,6 +343,46 @@ namespace HalfGripOpenWorld
 		}
 
 		internal void ComparePines(bool bare) => compareBare = bare;
+
+		internal bool CanShedSnow => SnowLying && !compareBare && !broken;
+
+		internal bool ShedSnow(long key, int index)
+		{
+			if (!CanShedSnow || !tiles.TryGetValue(key, out TileFoliage t) || t.Trees == null ||
+				(uint)index >= (uint)t.Trees.Length || t.Cleared?.Contains(index) == true) return false;
+			Plant tree = t.Trees[index];
+			int model = tree.Model % Trees.Models.Count;
+			PrepareWinterPines();
+			int end = model + 1 < modelStart.Length ? modelStart[model + 1] : treeDraws.Count;
+			int draw = modelStart[model];
+			while (draw < end && winterMaterials[draw].snow == winterMaterials[draw].cleared) draw++;
+			if (draw == end) return false;
+			if (t.Cleared == null)
+			{
+				t.Cleared = new HashSet<int>();
+				clearedTiles.Add(t);
+			}
+			t.Cleared.Add(index);
+			BuildTrees(t);
+			cells[CellKey(t.Tx, t.Tz)].Dirty = true;
+			float radius = Trees.Models[model].Radius * Tall(tree) / Trees.Models[model].Height;
+			snowfall.Drop(t.Tile.TransformPoint(tree.Pos), Tall(tree), radius);
+			return true;
+		}
+
+		private void BuildTrees(TileFoliage t)
+		{
+			var snowy = new Plant[t.Trees.Length - t.Cleared.Count];
+			var bare = new Plant[t.Cleared.Count];
+			int snowIndex = 0, bareIndex = 0;
+			for (int i = 0; i < t.Trees.Length; i++)
+			{
+				if (t.Cleared.Contains(i)) bare[bareIndex++] = t.Trees[i];
+				else snowy[snowIndex++] = t.Trees[i];
+			}
+			t.TreeMatrices = TreeMatrices(snowy, t.PlacedAt, out t.TreeBox);
+			t.ClearedMatrices = TreeMatrices(bare, t.PlacedAt, out t.ClearedBox);
+		}
 
 		/// <summary>The car's tile, each frame: the grass and the trees' shadows follow it.</summary>
 		internal void Follow(int tx, int tz)
@@ -523,14 +571,8 @@ namespace HalfGripOpenWorld
 					UpdateTileFoliage(reach);
 				lastShift = Origin.Shifts;
 				grassHidden = SnowLying;
-				if (SnowLying && winterMaterials == null)
-				{
-					winterMaterials = new Material[treeDraws.Count];
-					for (int k = 0; k < treeDraws.Count; k++)
-						winterMaterials[k] = pineSnow.WinterMaterial(treeDraws[k].mesh, treeDraws[k].material);
-					pineSnow.Report();
-				}
 				bool winter = SnowLying && !compareBare;
+				if (winter) PrepareWinterPines();
 				foreach (Cell cell in cells.Values)
 				{
 					if (cell.Dirty || regather)
@@ -540,7 +582,7 @@ namespace HalfGripOpenWorld
 					for (int k = 0; k < treeDraws.Count; k++)
 					{
 						var (mesh, sub, original) = treeDraws[k];
-						Material material = winter ? winterMaterials[k] : original;
+						Material material = winter ? winterMaterials[k].snow : original;
 						if (cell.HasNear)
 						{
 							Draw(mesh, sub, material, cell.Near[k], cell.NearCount[k], cell.NearBox, ShadowCastingMode.On);
@@ -551,6 +593,20 @@ namespace HalfGripOpenWorld
 						}
 					}
 				}
+				// Only tiles with a strike need this extra draw. Untouched trees keep their usual batches.
+				foreach (TileFoliage t in clearedTiles)
+				{
+					bool near = Math.Max(Math.Abs(t.Tx - carTx), Math.Abs(t.Tz - carTz)) <= shadows;
+					var mode = near ? ShadowCastingMode.On : ShadowCastingMode.Off;
+					var box = new Bounds(t.ClearedBox.center + t.PlacedAt, t.ClearedBox.size);
+					for (int k = 0; k < treeDraws.Count; k++)
+					{
+						Matrix4x4[] list = t.ClearedMatrices[k];
+						if (list == null) continue;
+						var (mesh, sub, original) = treeDraws[k];
+						Draw(mesh, sub, winter ? winterMaterials[k].cleared : original, list, list.Length, box, mode);
+					}
+				}
 			}
 			catch (Exception e)
 			{
@@ -558,6 +614,16 @@ namespace HalfGripOpenWorld
 				broken = true;
 				Mod.Log.LogWarning("Trees and grass cannot be drawn instanced here, so they are off: " + e.Message);
 			}
+		}
+
+		private void PrepareWinterPines()
+		{
+			if (winterMaterials != null) return;
+			var prepared = new (Material, Material)[treeDraws.Count];
+			for (int k = 0; k < treeDraws.Count; k++)
+				prepared[k] = pineSnow.WinterMaterials(treeDraws[k].mesh, treeDraws[k].material);
+			winterMaterials = prepared;
+			pineSnow.Report();
 		}
 
 		private void UpdateTileFoliage(int reach)
@@ -573,6 +639,7 @@ namespace HalfGripOpenWorld
 				{
 					// The origin shifted: the tile's instances move, and its block is gathered again.
 					Move(t.TreeMatrices, at - t.PlacedAt);
+					Move(t.ClearedMatrices, at - t.PlacedAt);
 					Move(t.GrassMatrices, at - t.PlacedAt);
 					t.PlacedAt = at;
 					if (cells.TryGetValue(CellKey(t.Tx, t.Tz), out Cell moved))

@@ -17,6 +17,9 @@ The race calendar, seasonal snow line, winter deer coat, and decorated trees at 
 When snow is lying, the four Forest pines draw from a second atlas that uses the game's own snow-dusted needle tile.
 The green and snowy tiles share the same alpha mask. The original UVs, trunk materials, wind shader and instancing carry over.
 A custom `OpenWorld/textures/winter-pines/<original texture name>.winter.png` can override the stock winter atlas if it uses the original dimensions and UV layout.
+Car impacts over 10 mph shake snow off the struck pine and leave its needles winter-tinted. Nearby players in a room see the same
+tree change and the falling flurry. Cars close to the flurry get a short pulse of snowfall through `WeatherView` for Slap Pack's wipers.
+A tree gets its snow back when its tile streams back in.
 
 ![Christmas fir by day and at night](christmas-fir.png)
 

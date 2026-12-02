@@ -56,6 +56,7 @@ namespace HalfGripOpenWorld
 		private const float FastFactor = 10f;
 
 		private WeatherController controller;
+		private TreeSnowfall treeSnowfall;
 		private WeatherProfile live;
 		private WeatherProfile dayLook;
 		private WeatherProfile nightLook;
@@ -146,6 +147,7 @@ namespace HalfGripOpenWorld
 		internal void Setup(TrackManager track, Material[] pavedMaterials, Material[] unpavedMaterials)
 		{
 			tm = track;
+			treeSnowfall = GetComponent<TreeSnowfall>();
 			SnowClock = 0;
 			paved = pavedMaterials;
 			unpaved = unpavedMaterials;
@@ -766,12 +768,15 @@ namespace HalfGripOpenWorld
 
 			// ---- rain and snow ----
 			float falling = rain < 0.02f ? 0f : rain;
+			float ambientRain = falling * (1f - snowShare), ambientSnow = falling * snowShare;
+			float flurry = treeSnowfall.At(car.position) * (1f - falling);
+			treeSnowfall.SetVisible(!ChristmasPerf.HideSnow);
 			// For other mods (WeatherView): what falls here, split as the particles are, before their budget.
-			WeatherView.Set(falling * (1f - snowShare), falling * snowShare,
+			WeatherView.Set(ambientRain, ambientSnow + flurry,
 				new Vector3((float)(storms.WindSpeed * DetMath.Cos(storms.WindAngle)), 0f, (float)(storms.WindSpeed * DetMath.Sin(storms.WindAngle))),
 				cloud, wet, hour, roadCover);
-			Fall(controller.rainEffect, rainParticles, falling * (1f - snowShare), out live.rain);
-			Fall(controller.snowEffect, snowParticles, ChristmasPerf.HideSnow ? 0f : falling * snowShare, out live.snow);
+			Fall(controller.rainEffect, rainParticles, ambientRain, out live.rain);
+			Fall(controller.snowEffect, snowParticles, ChristmasPerf.HideSnow ? 0f : ambientSnow, out live.snow);
 			MovePlanes();
 			float bright = Mathf.Lerp(0.3f, 1f, daylight) * (1f - 0.3f * cloud);
 			foreach ((Material m, string colour, Color baseColour) in fallMaterials)
@@ -780,7 +785,7 @@ namespace HalfGripOpenWorld
 			}
 			if (rainSound != null)
 			{
-				float loud = 0.3f * falling * (1f - snowShare);
+				float loud = 0.3f * ambientRain;
 				rainSound.volume = loud;
 				if (loud > 0f && !rainSound.isPlaying)
 				{

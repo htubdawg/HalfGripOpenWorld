@@ -137,6 +137,7 @@ namespace HalfGripOpenWorld
 			root = new GameObject("OpenWorld");
 			SceneManager.MoveGameObjectToScene(root, scene);
 			Streamer streamer = root.AddComponent<Streamer>();
+			root.AddComponent<TreeSnowfall>().Setup(lit);
 			Trees.Capture();
 			Foliage foliage = root.AddComponent<Foliage>();
 			foliage.Setup(lit, Mod.Ctx.Folder);

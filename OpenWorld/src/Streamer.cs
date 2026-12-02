@@ -1389,16 +1389,30 @@ namespace HalfGripOpenWorld
 			}
 			GameObject go = new GameObject("Trunks") { layer = layer };
 			go.transform.SetParent(tile.transform, false);
-			foreach (Plant p in trees)
+			var colliders = new CapsuleCollider[trees.Length];
+			for (int i = 0; i < trees.Length; i++)
 			{
+				Plant p = trees[i];
 				float tall = Foliage.Tall(p);
 				CapsuleCollider c = go.AddComponent<CapsuleCollider>();
 				c.center = p.Pos + Vector3.up * (tall * 0.3f);
 				c.radius = 0.9f + 0.4f * p.Scale;
 				c.height = tall * 0.6f;
+				colliders[i] = c;
 			}
+			go.AddComponent<PineTrunks>().Setup(this, key, colliders);
 			trunks[key] = go;
 		}
+
+		internal bool CanStrikePine(Rigidbody body) => foliage != null && foliage.CanShedSnow && body != null && !body.isKinematic &&
+			(player != null && body == player.rb || body.TryGetComponent<TrafficBody>(out _));
+
+		internal void StrikePine(long tile, int tree)
+		{
+			if (foliage.ShedSnow(tile, tree)) EventLink.TreeSnowToAll(tile, tree);
+		}
+
+		internal void ReceiveTreeSnow(long tile, int tree) => foliage?.ShedSnow(tile, tree);
 
 		/// <summary>
 		/// One of the tile's parts (its roads, verges or water): a mesh with a submesh per material, a collider if it is driven on,
@@ -1938,6 +1952,40 @@ namespace HalfGripOpenWorld
 				pileCollider.sharedMesh = pileMesh;
 			}
 			pileCollider.gameObject.SetActive(stage != 0);
+		}
+	}
+
+	/// <summary>Identifies which of the tile's trunk colliders took the hit without giving every pine its own object.</summary>
+	internal sealed class PineTrunks : MonoBehaviour
+	{
+		private const float StrikeSpeed = (float)(10.0 * Traffic.Mph);
+		private Streamer streamer;
+		private long tile;
+		private CapsuleCollider[] trunks;
+
+		internal void Setup(Streamer owner, long key, CapsuleCollider[] colliders)
+		{
+			streamer = owner;
+			tile = key;
+			trunks = colliders;
+		}
+
+		private void OnCollisionEnter(Collision hit)
+		{
+			if (hit.relativeVelocity.sqrMagnitude <= StrikeSpeed * StrikeSpeed || !streamer.CanStrikePine(hit.rigidbody)) return;
+			try
+			{
+				for (int i = 0; i < hit.contactCount; i++)
+				{
+					if (!(hit.GetContact(i).thisCollider is CapsuleCollider trunk)) continue;
+					int tree = Array.IndexOf(trunks, trunk);
+					if (tree >= 0) streamer.StrikePine(tile, tree);
+				}
+			}
+			catch (Exception e)
+			{
+				Mod.Log.LogWarning("A pine could not shed its snow: " + e.Message);
+			}
 		}
 	}
 
