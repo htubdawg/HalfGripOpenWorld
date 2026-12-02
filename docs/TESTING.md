@@ -64,3 +64,8 @@ owner has reported on it.
    - From the driver's seat, listen for bells first, then look for the red nose, five galloping deer, the sleigh and its fading spark trail. The pass should be about 12 real seconds after 18:36. Try it in snowfall and check the bell volume against engine and weather sounds.
    - Watch a pass over Kingsbridge, Westhaven or a village. Check the team clears roofs and hills and that shifting the origin carries the trail with the world.
    - In a room, compare the same pass from two clients, including one that starts the race after dark, for agreement in position and timing. Verify the sleigh is absent outside 18:36–05:24 and with Season set to Off.
+
+100. House decorations (`gpt-christmas-branch`).
+     - With ForceDecorations, check that roughly four out of five houses have warm-white bulbs hanging from the eaves and a green wreath with a red bow centered on the front door. Check a terrace, a thatched cottage and a farmhouse. Shops, barns and sheds should be bare.
+     - Cross 17:00 and 07:00 and check that the bulbs start and stop glowing. Drive far enough to unload the tiles and shift the origin, then return and check the same homes are decorated and the trim stays aligned.
+     - Start a fresh race with Off and check that the trim is gone. In a room, check that an Auto guest sees the same homes decorated once the host's in-season date arrives. During the Christmas performance comparison, check that the house trim hides and returns with the other decorations.

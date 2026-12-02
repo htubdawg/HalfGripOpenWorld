@@ -17,7 +17,8 @@ namespace HalfGripOpenWorld
 			new Color32(21, 76, 42, 255), new Color32(45, 113, 58, 255),
 			new Color32(191, 32, 47, 255), new Color32(135, 25, 39, 255),
 		};
-		private const int Iron = 0, Brass = 1, Pine = 2, Tips = 3, Red = 4, Fold = 5;
+		internal const int Iron = 0, Pine = 2, Tips = 3, Red = 4;
+		private const int Brass = 1, Fold = 5;
 
 		internal sealed class Site
 		{
@@ -101,7 +102,7 @@ namespace HalfGripOpenWorld
 			return (body, lamps);
 		}
 
-		private static Vector2 Uv(int colour)
+		internal static Vector2 Uv(int colour)
 		{
 			return new Vector2((colour + 0.5f) / Palette.Length, 0.5f);
 		}

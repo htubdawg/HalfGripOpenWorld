@@ -112,6 +112,13 @@ namespace HalfGripOpenWorld
 		/// <summary>The map picture of each loaded tile, for <see cref="MapView"/>: added and dropped with the tile.</summary>
 		private readonly Dictionary<long, Color32[]> maps = new Dictionary<long, Color32[]>();
 
+		internal TownDecorations Decorations;
+		private readonly Dictionary<long, MeshRenderer> houseDecorations = new Dictionary<long, MeshRenderer>();
+		private bool showHouseDecorations;
+		// Prepare trim for room guests while the host's date is pending, then reveal it only in season.
+		private static bool? HouseDecorationSeason => Weather.Season?.Date.HasValue == true ? Weather.Season.Decorations : (bool?)null;
+		private static bool ShowHouseDecorations => HouseDecorationSeason == true && !ChristmasPerf.HideDecorations;
+
 		private float buildMs;
 		private int built;
 
@@ -223,7 +230,7 @@ namespace HalfGripOpenWorld
 					long key = Key(tx, tz);
 					if (!tiles.ContainsKey(key) && InWorld(tx, tz))
 					{
-						Make(Compute(tx, tz, SettledSnow, Weather.Storms, Sky.SnowClock));
+						Make(Compute(tx, tz));
 					}
 				}
 			}
@@ -298,6 +305,12 @@ namespace HalfGripOpenWorld
 			if (player == null)
 			{
 				return;
+			}
+			bool showTrim = ShowHouseDecorations;
+			if (showTrim != showHouseDecorations)
+			{
+				showHouseDecorations = showTrim;
+				foreach (MeshRenderer renderer in houseDecorations.Values) renderer.forceRenderingOff = !showTrim;
 			}
 			long snowStarted = FramePerf.Now;
 			UpdateSnow();
@@ -690,6 +703,7 @@ namespace HalfGripOpenWorld
 				{
 					Destroy(tiles[key]);
 					tiles.Remove(key);
+					houseDecorations.Remove(key);
 					if (snowTiles.TryGetValue(key, out TileSnow old)) old.Removed = true;
 					snowTiles.Remove(key);
 					surfaceTiles.Remove(key);
@@ -706,7 +720,7 @@ namespace HalfGripOpenWorld
 			// The tile under the car cannot wait (if a worker has it too, its result is dropped when it comes).
 			if (InWorld(cx, cz) && !tiles.ContainsKey(Key(cx, cz)))
 			{
-				Make(Compute(cx, cz, SettledSnow, Weather.Storms, Sky.SnowClock));
+				Make(Compute(cx, cz));
 			}
 
 			// Finished heights become tiles, a few a frame; one that is no longer wanted is dropped.
@@ -774,12 +788,13 @@ namespace HalfGripOpenWorld
 				double? snow = SettledSnow;
 				Storms storms = Weather.Storms;
 				double snowTime = Sky.SnowClock;
+				bool buildTrim = HouseDecorationSeason != false;
 				Task.Run(() =>
 				{
 					Heights result;
 					try
 					{
-						result = Compute(tx, tz, snow, storms, snowTime);
+						result = Compute(tx, tz, snow, storms, snowTime, buildTrim);
 					}
 					catch (Exception e)
 					{
@@ -790,8 +805,13 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		private static Heights Compute(int tx, int tz)
+		{
+			return Compute(tx, tz, SettledSnow, Weather.Storms, Sky.SnowClock, HouseDecorationSeason != false);
+		}
+
 		/// <summary>The heights of one tile: (Quads + 3) squared samples, from one before its first edge to one past its last.</summary>
-		private static Heights Compute(int tx, int tz, double? snow, Storms storms, double snowTime)
+		private static Heights Compute(int tx, int tz, double? snow, Storms storms, double snowTime, bool buildTrim)
 		{
 			int side = Quads + 3;
 			double step = TileSize / Quads;
@@ -810,7 +830,7 @@ namespace HalfGripOpenWorld
 			double elevation = h[(side / 2) * side + side / 2] - Network.Lift;
 			bool roadSnow = snow.HasValue && storms != null && storms.SnowLine < elevation + 50;
 			bool parkingTracks = !snow.HasValue || snow > 0.25 || roadSnow;
-			Buildings.Data buildings = HalfGripOpenWorld.Buildings.Build(tx, tz, TileSize, parkingTracks);
+			Buildings.Data buildings = HalfGripOpenWorld.Buildings.Build(tx, tz, TileSize, parkingTracks, buildTrim);
 			Foliage.Scatter(tx, tz, TileSize, Pixels, covers, Network.Clearance(tx, tz, TileSize, Pixels), h, side, (float)step, buildings.Footprints, out Plant[] trees, out Plant[] grass, includeGrass: !(snow > 0.25));
 			RoadMeshData circuit = CircuitMesh.Build(tx, tz, TileSize, out RoadMeshData gravel);
 			RoadMeshData road = RoadMesh.Build(tx, tz, TileSize, new TerrainGrid(x0, z0, side, h), out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median);
@@ -1187,6 +1207,14 @@ namespace HalfGripOpenWorld
 			if (buildings != null && snow.HasValue && RoadMesh.SnowStage(snow.Value) == 0)
 				Buildings.MergeBareRoofs(buildings.Triangles);
 			Part(go.transform, "Buildings", data, buildings, buildingMaterials, true, 1f, 1f);
+			if (data.Buildings?.HouseDecorations != null && HouseDecorationSeason != false)
+			{
+				GameObject trim = Part(go.transform, "Christmas house trim", data, data.Buildings.HouseDecorations,
+					Decorations.TrimMaterials(), false, 1f, 1f);
+				MeshRenderer trimRenderer = trim.GetComponent<MeshRenderer>();
+				trimRenderer.forceRenderingOff = !ShowHouseDecorations;
+				houseDecorations.Add(key, trimRenderer);
+			}
 			if (data.Surfaces != null)
 			{
 				if (data.Buildings?.ParkingTracks != null && (!snow.HasValue || snow > 0.25 || snowLine < data.Elevation + 50))

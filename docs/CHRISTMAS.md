@@ -10,7 +10,7 @@ standing decisions.
 
 ## On the branch
 
-The race calendar, seasonal snow line, winter deer coat, and decorated trees at Shoopz, in every park and in the market squares are implemented. The bulbs and stars glow from 17:00 until 07:00 on the sky clock. The picture below is a model preview rendered from the game mesh. In 0.42.0, high-street lamp posts stand year-round and carry a wreath with a red bow, spiral ribbon and warm-white lights during the decoration season. The street lanterns and Christmas bulbs glow from 17:00 to 07:00.
+The race calendar, seasonal snow line, winter deer coat, and decorated trees at Shoopz, in every park and in the market squares are implemented. The bulbs and stars glow from 17:00 until 07:00 on the sky clock. The picture below is a model preview rendered from the game mesh. In 0.42.0, high-street lamp posts stand year-round and carry a wreath with a red bow, spiral ribbon and warm-white lights during the decoration season. The street lanterns and Christmas bulbs glow from 17:00 to 07:00. About 80% of houses, cottages and farmhouses have eaves lights and a wreath on the front door in season.
 
 ![Christmas fir by day and at night](christmas-fir.png)
 
@@ -25,7 +25,7 @@ The race calendar, seasonal snow line, winter deer coat, and decorated trees at 
 - **Roads covered by degree** with how much snow is falling, not just darkened.
 - **Street lamps on the high streets only**, a permanent feature, dressed in season.
 - **A Christmas tree in each park**; in villages too where space can be found.
-- **Also wanted**: lights along the houses' eaves, wreaths on doors, a lit tree at Shoopz.
+- Lights along the eaves and wreaths on the doors of about 80% of homes, and a lit tree at Shoopz.
 
 ## The season
 
@@ -91,7 +91,7 @@ whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the p
   the traffic lights' poles and lots' fronts; lamp heads glowing at night.
 - **On each lamp in season**: a wreath with a red bow at the top, a red ribbon spiralled down the pole, a string of small lights wound
   round it.
-- **Houses**: lights along the eaves, wreaths on doors, as extra parts of the houses' meshes (not objects of their own).
+- **Houses**: a stable selection of about 80% of houses, cottages and farmhouses gets warm-white eaves lights and a front-door wreath with a red bow. The building generator places the trim on the actual eave edges and door bays. Each streamed tile batches the trim in one visual mesh.
 - The lamps' and decorations' meshes in one new file kept like `SignalMesh` (built apart from Unity's objects); that is the only new file.
 
 ## Checks

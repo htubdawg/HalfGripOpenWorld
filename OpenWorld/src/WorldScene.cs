@@ -169,7 +169,9 @@ namespace HalfGripOpenWorld
 			Deer deer = root.AddComponent<Deer>();
 			deer.Setup(tm, lit);
 			root.AddComponent<SantaFlyover>().Setup(tm, lit, assets, deer);
-			root.AddComponent<TownDecorations>().Setup(lit, assets);
+			TownDecorations decorations = root.AddComponent<TownDecorations>();
+			decorations.Setup(lit, assets);
+			streamer.Decorations = decorations;
 			root.AddComponent<ChristmasPerf>().Setup(tm);
 			// The traffic, from the race's seed too (its plans made on a worker; simulated and drawn once they are).
 			root.AddComponent<TrafficCars>().Setup(tm, lit, assets);
@@ -510,7 +512,8 @@ namespace HalfGripOpenWorld
 	{
 		private Shader shader;
 		private WorldAssets assets;
-		private Material bulbs, lampBody;
+		private Material bulbs;
+		private Material[] trimMaterials;
 		private bool glowing, hidden, lampsBuilt, seasonKnown, treesBuilt, lampTrimBuilt;
 		private bool decorate;
 		private readonly List<Mesh> meshes = new List<Mesh>();
@@ -599,22 +602,28 @@ namespace HalfGripOpenWorld
 			return bulbs;
 		}
 
-		private void BuildLamps(bool seasonal)
+		internal Material[] TrimMaterials()
 		{
-			if (lampTiles.Count == 0) return;
-			if (lampBody == null)
+			if (trimMaterials == null)
 			{
-				lampBody = MakeMaterial("OpenWorld street lamp palette", Color.white);
+				Material body = MakeMaterial("OpenWorld Christmas trim palette", Color.white);
 				var palette = new Texture2D(StreetLampMesh.Palette.Length, 1, TextureFormat.RGBA32, false)
 				{
 					filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave,
 				};
 				palette.SetPixels(StreetLampMesh.Palette);
 				palette.Apply(false, true);
-				if (lampBody.HasProperty("_BaseMap")) lampBody.SetTexture("_BaseMap", palette);
-				if (lampBody.HasProperty("_MainTex")) lampBody.SetTexture("_MainTex", palette);
+				if (body.HasProperty("_BaseMap")) body.SetTexture("_BaseMap", palette);
+				if (body.HasProperty("_MainTex")) body.SetTexture("_MainTex", palette);
+				trimMaterials = new[] { body, Bulbs() };
 			}
-			Material[] materials = { lampBody, Bulbs() };
+			return trimMaterials;
+		}
+
+		private void BuildLamps(bool seasonal)
+		{
+			if (lampTiles.Count == 0) return;
+			Material[] materials = TrimMaterials();
 			var (body, lamps) = StreetLampMesh.Build(seasonal);
 			string name = seasonal ? "Christmas lamp trim" : "Street lamps";
 			foreach (var tile in lampTiles)

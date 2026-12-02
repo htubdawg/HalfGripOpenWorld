@@ -4,6 +4,10 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
+## House decorations on `gpt-christmas-branch`
+
+The generated map dresses 1,329 of 1,670 houses, cottages and farmhouses (79.6%) with warm-white eaves lights and a wreath on the front door. The building generator batches the trim by streamed tile and shares the town decorations' materials. The lights glow from 17:00 to 07:00. The mod compiles against the game DLLs, and the generated decoration meshes passed the geometry check. In-game checks are in [item 100](TESTING.md).
+
 ## Santa's nighttime flyover on `gpt-christmas-branch`
 
 The nighttime flyover is implemented. It uses the [reviewed assets](../tools/santa/README.md) and the Christmas decorations setting. Five winter bucks pull the sleigh with animated reins and traces, an emissive lead nose and halo, runner sparks, and recorded spatial bells. The sleigh uses the reviewed empty seat.

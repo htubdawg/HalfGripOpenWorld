@@ -104,6 +104,7 @@ namespace HalfGripOpenWorld
 			internal float FrontH;
 			/// <summary>Whether a flat roof on an atlas wall has a parapet round it.</summary>
 			internal bool Parapet;
+			internal bool Decorated;
 
 			internal static Look Of(int wall, int roof, float walls)
 			{
@@ -126,6 +127,7 @@ namespace HalfGripOpenWorld
 		{
 			internal RoadMeshData Mesh;
 			internal RoadMeshData ParkingTracks;
+			internal RoadMeshData HouseDecorations;
 			/// <summary>World x, z and radius of every building, so trees and grass keep off them.</summary>
 			internal List<(double x, double z, double r)> Footprints = new List<(double, double, double)>();
 			/// <summary>The houses', wings', towers' and churches' footprints as drawn: middle, along (dx, dz), width along and depth across. For meshcheck (clear of the roads).</summary>
@@ -134,10 +136,10 @@ namespace HalfGripOpenWorld
 
 		private static readonly ulong Salt = Noise.Mix(WorldGen.Seed + 601);
 
-		internal static Data Build(int tx, int tz, float tileSize, bool snowTracks = false)
+		internal static Data Build(int tx, int tz, float tileSize, bool snowTracks = false, bool decorateHouses = false)
 		{
 			Data data = new Data();
-			Builder b = new Builder(tx * (double)tileSize, tz * (double)tileSize);
+			Builder b = new Builder(tx * (double)tileSize, tz * (double)tileSize, decorateHouses);
 			List<long> pieces = Network.PiecesIn(tx, tz, tileSize);
 			if (pieces != null)
 			{
@@ -200,6 +202,7 @@ namespace HalfGripOpenWorld
 			ClimbParts(b, data, tx, tz, tileSize);
 			SignParts(b, data, tx, tz, tileSize);
 			data.Mesh = b.Done();
+			data.HouseDecorations = b.Decorations?.Mesh();
 			data.ParkingTracks = parking?.Mesh();
 			return data;
 		}
@@ -595,6 +598,7 @@ namespace HalfGripOpenWorld
 				{
 					// A terrace's door at one end of its front (they pair up along the row), a detached house's in its middle.
 					look.Door = terrace ? (Unit(h, 14) < 0.5 ? 0 : bays - 1) : bays / 2;
+					look.Decorated = b.Decorations != null && DecorateHome(h);
 				}
 				// The house's frame turned so its across axis points away from the road on this side.
 				if (House(b, data, r, setback, cx, cz, dx * side, dz * side, width, depth, look, out float floor) && !terrace && !thatched && Unit(h, 8) < 0.4)
@@ -676,6 +680,7 @@ namespace HalfGripOpenWorld
 			look.Chimneys = 0;
 			look.Front = -1;
 			look.Door = -1;
+			look.Decorated = false;
 			// Turned so its ridge runs back from the house: along it is away from the road, its across along the road.
 			b.Building(wx, wz, (float)(lo - 0.6), nx, nz, (float)wd, (float)ww, look);
 			data.Footprints.Add((wx, wz, Math.Sqrt(ww * ww + wd * wd) * 0.5));
@@ -772,6 +777,7 @@ namespace HalfGripOpenWorld
 			house.Style = Casement;
 			house.Chimneys = 2;
 			house.Door = 1;
+			house.Decorated = b.Decorations != null && DecorateHome(h);
 			Look barn = Look.Of(Wood, Metal, 16f);
 			barn.EndOver = 0.6f;
 			Look shed = Look.Of(Wood, Metal, 9f);
@@ -802,6 +808,7 @@ namespace HalfGripOpenWorld
 			look.Style = Casement;
 			look.Chimneys = 1 + (int)(Unit(h, 5) * 2.0);
 			look.Door = 1;
+			look.Decorated = b.Decorations != null && DecorateHome(h);
 			House(b, data, -1, 0.0, home.X, home.Z, ax, az, Network.HomeWidth, Network.HomeDepth, look, out float _);
 			if (Unit(h, 6) < 0.5)
 			{
@@ -1172,6 +1179,8 @@ namespace HalfGripOpenWorld
 			return (Noise.Mix(h + (ulong)k) >> 11) * (1.0 / 9007199254740992.0);
 		}
 
+		private static bool DecorateHome(ulong hash) => Unit(hash, 18) < 0.8;
+
 		// ---- the mesh ----------------------------------------------------------------------------------------------
 
 		/// <summary>Collects the boxes and roofs of a tile into one mesh, a triangle list per material.</summary>
@@ -1183,10 +1192,13 @@ namespace HalfGripOpenWorld
 			private readonly List<Vector2> uv = new List<Vector2>();
 			private readonly List<int>[] tris = new List<int>[Count];
 
-			internal Builder(double ox, double oz)
+			internal readonly HouseDecorationMesh Decorations;
+
+			internal Builder(double ox, double oz, bool decorateHouses)
 			{
 				this.ox = ox;
 				this.oz = oz;
+				if (decorateHouses) Decorations = new HouseDecorationMesh();
 				for (int k = 0; k < Count; k++)
 				{
 					tris[k] = new List<int>();
@@ -1263,6 +1275,13 @@ namespace HalfGripOpenWorld
 				Vector3 eave = Vector3.up * top;
 				if (k.Roof == Flat)
 				{
+					if (k.Decorated)
+					{
+						Decorations.Eaves(p0 + eave, p1 + eave, -across);
+						Decorations.Eaves(p1 + eave, p2 + eave, along);
+						Decorations.Eaves(p2 + eave, p3 + eave, across);
+						Decorations.Eaves(p3 + eave, p0 + eave, -along);
+					}
 					Quad(p0 + eave, p1 + eave, p3 + eave, p2 + eave, Vector3.up, RoofSlot(k.Roof), w / Bay, d / Bay);
 					Quad(p0 + eave, p1 + eave, p3 + eave, p2 + eave, Vector3.down, k.Roof, w / Bay, d / Bay);
 					if (atlas && k.Parapet)
@@ -1287,6 +1306,11 @@ namespace HalfGripOpenWorld
 				// Where the wall is cut along: at the door's bay if it has one, and every band of it cut there alike, so no edge of one quad
 				// ends part way along another's (a T-junction opens hairline cracks).
 				int door = front && k.Door >= 0 && k.Front < 0 ? Mathf.Min(k.Door, bays - 1) : -1;
+				if (door >= 0 && k.Decorated)
+				{
+					Vector3 centre = p + (q - p) * ((door + 0.5f) / bays);
+					Decorations.Wreath(centre + up * (k.Plinth + 4.8f), (q - p) / len, facing);
+				}
 				int[] cuts = door >= 0 ? new[] { 0, door, door + 1, bays } : new[] { 0, bays };
 				if (k.Plinth > 0.01f)
 				{
@@ -1398,6 +1422,16 @@ namespace HalfGripOpenWorld
 				Vector3 eave = Vector3.up * (top - drop), ridge = Vector3.up * (top + rise);
 				Vector3 e0 = c - a - b + eave, e1 = c + a - b + eave, e2 = c + a + b + eave, e3 = c - a + b + eave;
 				Vector3 r0 = c - along * ridgeHalf + ridge, r1 = c + along * ridgeHalf + ridge;
+				if (k.Decorated)
+				{
+					Decorations.Eaves(e0, e1, -across);
+					Decorations.Eaves(e2, e3, across);
+					if (hip)
+					{
+						Decorations.Eaves(e1, e2, along);
+						Decorations.Eaves(e3, e0, -along);
+					}
+				}
 				// The walls carried on up into the slab: two faces that only meet on a line leave a crack of sky between them at a distance.
 				// (An atlas wall's band is drawn with its facade, cut where its storeys are.)
 				float tuck = Tuck(k);
