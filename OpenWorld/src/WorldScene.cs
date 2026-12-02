@@ -135,7 +135,6 @@ namespace HalfGripOpenWorld
 			int groundLayer = LayerMask.NameToLayer("Floor");
 			root = new GameObject("OpenWorld");
 			SceneManager.MoveGameObjectToScene(root, scene);
-			root.AddComponent<WorldFrameRate>();
 			Streamer streamer = root.AddComponent<Streamer>();
 			Trees.Capture();
 			Foliage foliage = root.AddComponent<Foliage>();
@@ -600,28 +599,6 @@ namespace HalfGripOpenWorld
 		private void OnDestroy()
 		{
 			if (mesh != null) Destroy(mesh);
-		}
-	}
-
-	/// <summary>Run free roam without Unity's software frame limit and restore it when the world is disabled.</summary>
-	internal sealed class WorldFrameRate : MonoBehaviour
-	{
-		private int previousLimit;
-		private bool changed;
-
-		private void OnEnable()
-		{
-			previousLimit = Application.targetFrameRate;
-			changed = previousLimit != -1;
-			if (changed) Application.targetFrameRate = -1;
-			Mod.Log.LogInfo("Open World frame pacing: uncapped (previous target " + previousLimit + ").");
-		}
-
-		private void OnDisable()
-		{
-			// A limit selected while playing belongs to the player or the game's settings.
-			if (changed && Application.targetFrameRate == -1) Application.targetFrameRate = previousLimit;
-			changed = false;
 		}
 	}
 

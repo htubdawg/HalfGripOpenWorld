@@ -80,7 +80,7 @@ generated from a fixed seed (the same for every player) the way real country com
 ![The same map with the garages (cyan discs) and the events' start boxes (chequered discs) marked as on the in-game map, and the towns, villages, race courses (the highway along the trunk road) and the start named](docs/world-labels.png)
 
 It streams in tiles 250 units (about 75 m) square around the car, and a floating origin keeps the physics as precise at the world's edge as at the spawn. It is a source
-mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.41.6**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
+mod for [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools). Version **0.41.7**, made for game version 0.419 and HalfGripTools 1.0.6 or newer.
 
 **Work in progress:** what is planned is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -101,7 +101,7 @@ everything: it installs BepInEx and HalfGripTools, and adds this mod from its Gi
 To update, open the launcher again: Open World gets an **UPDATE** button when a new version is out (everyone in a Multiplayer room
 needs the same version). To stop playing it, switch it off in the game's mod manager.
 
-If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.41.6` and
+If something does not work, `BepInEx\LogOutput.log` in the game folder should have `Loaded Open World 0.41.7` and
 `Open World map made from TokyoNeon`.
 
 ## Playing it
@@ -315,5 +315,3 @@ dotnet run -c Release --project tools/trafficsim
 ```
 
 The in-game test checklist is in [docs/TESTING.md](docs/TESTING.md); how the generator and the code work, in [docs/DESIGN.md](docs/DESIGN.md).
-
-Open World runs uncapped while its world is active and restores the previous software frame limit when you leave. The parked Christmas comparison measured roughly 193–201 FPS uncapped and 125–126 FPS with a target of 144.

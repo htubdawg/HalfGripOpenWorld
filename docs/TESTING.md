@@ -51,8 +51,3 @@ owner has reported on it.
    - Original road, roof, sidewalk, verge and lot materials appear temporarily, followed by their current snowy materials. Falling snow and decorations are hidden in separate phases and return. Ground and horizon snow colours remain throughout.
    - Check normal samples before and after each isolated change for drift. Compare mean frame times and precipitation before assigning a cause. The final normal state should match current snow accumulation.
    - During each altered phase, cancel with the setting or move the camera. Rendering should return and the log should report cancellation. Turn the setting off and on to repeat. Check pause cancellation and scene change too.
-
-98. Uncapped Open World (0.41.6).
-   - Disable ChristmasPerformanceTest for regular driving. Enter Open World with the game's FPS setting at 144. Confirm the log says Open World frame pacing is uncapped, and frame logs show target -1. Compare parked FPS with the prior uncapped result.
-   - Leave Open World and confirm the earlier frame limit returns. If a new finite frame limit is selected during the race, leaving the world should preserve that selection.
-   - Check FPS while driving and during snowfall. The previous measured result covers a dry parked view.
