@@ -37,3 +37,9 @@ owner has reported on it.
    - Compare the frame timings and FPS in the same place with Auto, then ForceWinter in a fresh race. Bare road slots now use the original materials. Snow stages use shared materials and tile history is sampled on workers.
    - ForceWinter should show ground and roof cover immediately and snow whenever a storm passes, including at sea level. Check the Season log for lying snow at least 0.78 and snow line -100.
    - Auto guarantees lying snow on every December date, and December showers fall as snow down to sea level. The Season log reports the drawn cover and snow line.
+
+96. Open snow problems from the owner’s in-game report (2026-12-02).
+   - Parking lots currently show a grid of tyre tracks through the spaces. After the fix, inspect routes from individual spaces into the aisles between spaces and from the aisles to the road. Tracks should follow organic driving routes.
+   - Performance currently loses upwards of 50 FPS. Record FPS and frame timings in matching scenes and settings before and after the performance fix, including dry weather. Verify the reported loss has been addressed.
+   - Road coverage currently jumps sharply from completely clear to snowy. Drive across the affected stretches and check the snow transitions smoothly.
+   - Some raised sidewalks and roadsides currently blend into the road under snow. Check the height changes remain visually readable from the driving view.

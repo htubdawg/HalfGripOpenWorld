@@ -4,11 +4,22 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-Last written 2026-12-01 (README tidied, the checklist gone over with the owner).
+Last written 2026-12-02 (owner’s in-game snow feedback recorded for the next agent).
+
+## Next work from the owner’s in-game report
+
+The owner says the snow now looks good overall and reports four open problems on 2026-12-02. Carry these into the next agent’s work. Checklist item 96 tracks verification.
+
+1. Parking lots have a grid of tyre tracks running through the parking spaces. Tracks should follow organic routes from each space into the aisles between spaces, then out to the road.
+2. The extreme performance hit persists, losing upwards of 50 FPS. The shared-material and worker-sampling changes in 0.41.1 have not established performance recovery. Measure the remaining cost in game.
+3. Road snow coverage has sharp transitions from completely clear to snow-covered. Smooth the visible transitions.
+4. Some sidewalks and roadsides blend perfectly with the road under snow even though the surfaces have different heights. Keep those raised or lowered edges visually readable under snow.
+
+These are the next snow fixes. The latest session recorded the report in documentation.
 
 ## Snow performance correction
 
-0.41.1 replaces per-slot texture property blocks with shared snow materials and moves tile storm-history sampling off the main thread. Bare slots keep their original materials. ForceWinter now sets the snow line below sea level and guarantees cover. 0.41.2 guarantees lying snow throughout December in Auto and makes all December showers snow down to sea level. This applies to every race seed and all 31 dates. The Season log includes cover and snow-line values. The owner reported no snow and reduced FPS in 0.41.0. In-game performance recovery remains to be measured.
+0.41.1 replaces per-slot texture property blocks with shared snow materials and moves tile storm-history sampling off the main thread. Bare slots keep their original materials. ForceWinter now sets the snow line below sea level and guarantees cover. 0.41.2 guarantees lying snow throughout December in Auto and makes all December showers snow down to sea level. This applies to every race seed and all 31 dates. The Season log includes cover and snow-line values. The owner reported no snow and reduced FPS in 0.41.0. The owner’s latest report confirms a remaining loss of upwards of 50 FPS.
 
 ## Christmas branch
 
