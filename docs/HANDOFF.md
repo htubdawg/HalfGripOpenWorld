@@ -4,6 +4,17 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
+## Santa's nighttime flyover on `gpt-christmas-branch`
+
+Implementation is pending the sleigh model the owner is sourcing.
+
+- Run one continuous flyover per in-game night. Aim to pass within 75 m horizontally of every home, including town and village houses, roadside cottages, and farmhouses. Use slower, lower passes over Kingsbridge, Westhaven, and the villages so players can make out Santa and the team. Pick up speed over open country. Use the shared race clock for route progress so everyone in a room sees the same flight and a race that starts after dark picks up the pass in progress.
+- Budget about 18 real minutes, an example window being 18:36 to 05:24. The sun is down from 18:00 to 06:00 and each game hour takes 100 real seconds (`Sky.cs`, `SkyPaint.cs`). A sample loop from Shoopz through the fixed map's 1,797 generated home locations came within 75 m of every measured home in about 110 km, requiring an average of about 366 km/h in 18 minutes. If the flight needs to fit in 10 minutes, a 40 km loop came within 75 m of every measured town and village home plus some rural homes, about 83% overall, at an average of about 243 km/h. These are straight-segment map estimates. Recheck coverage, timing, and terrain clearance on the smoothed route.
+- Reuse the existing antlered deer meshes and stagger their gallop animations. Put a small emissive red nose with a soft, steady halo on the lead deer's head bone so it follows the muzzle.
+- Leave a short trail of warm-white sparkles behind the runners. Let the particles drift and fade within a second or two, with a slightly brighter trail on banks and climbs.
+- Use spatial sleigh bells that approach from the direction of the sleigh, swell during the pass, and fade as it leaves. Use a few variations of the loose bell rhythm and tune the range and volume against engine and weather sounds.
+- First in-game check from the driver's seat by the Shoopz pumps. The player should hear the bells in time to look up, then see the red nose followed by the sleigh and trail. Check in snowfall and verify that the flight lines up across clients in a room.
+
 ## Christmas performance on `gpt-christmas-branch`
 
 0.41.7 removes the automatic frame-limit override introduced in 0.41.6. The owner wants to control the cap through their own game settings. A 144 FPS minimum performance goal does not authorize changing that setting. Normal Open World play now uses the game's chosen target. The opt-in diagnostic retains its temporary, restored override.
