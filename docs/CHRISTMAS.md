@@ -128,3 +128,48 @@ whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the p
 6. Their decorations, the houses' lights and wreaths.
 
 Each a release of its own with its checks.
+
+## Performance pass
+
+Keep the Christmas update's appearance and gameplay while reducing the work needed to produce them. Work on
+`gpt-christmas-branch`. The implementation review used `fff4d5a` (0.43.4). Keep the player's frame-limit setting and the
+existing traffic behavior.
+
+1. **Snow textures and material updates.** Start with [`Streamer.SnowMaterial`](../OpenWorld/src/Streamer.cs#L70) and
+   [`RoadMesh.SnowTexture`](../OpenWorld/src/RoadMesh.cs#L1700). A shared stage still does a source pixel read, a CPU pixel loop,
+   and a texture upload on first use. Read each source once on the main thread and run the existing `SnowPixel` calculation on
+   workers. Queue a bounded set of likely stages for main-thread upload ahead of use, with priority for tiles about to come into
+   view. Preserve texture sampling, mipmaps and all 24 snow stages, including tyre ruts, road markings and visible kerbs. Track
+   the applied stage per surface and skip repeated material lookups. Keep the original-material diagnostic and restore the
+   current snow stage when it ends.
+2. **Road accumulation.** In [`Storms.CoverAt`](../OpenWorld/src/Storms.cs#L169), reuse the rainfall samples at fixed tile
+   positions for full 45-second intervals. Bound the cache to the race, active tiles, and the current 900-second window. Recompute
+   clipped intervals at both ends and apply the existing age weights in the same order. A cache miss, a clock skip, and a late
+   join should yield the same cover as the direct calculation. Keep the exact-position query for grip and `WeatherView`.
+3. **Firs and other trim.** [`TownDecorations.BuildTrees`](../OpenWorld/src/WorldScene.cs#L661) shares the fir mesh but uses a
+   submesh per colour. Use a point-sampled palette for the opaque colours and one emissive submesh for the bulbs and star.
+   Preserve the silhouette, colours, glow, shadows and trunk collider. Houses and lamp trim already batch into two materials
+   per tile. If building that geometry costs enough to matter, reuse bulb and wreath templates with the same eave and door
+   transforms. Keep the deterministic selection of homes and the 17:00–07:00 glow.
+4. **Ploughed piles and snowmen.** [`TileSnow.ShowPiles`](../OpenWorld/src/Streamer.cs#L1937) rewrites mesh vertices, recalculates
+   normals and bounds, and reassigns the collider when a pile changes stage. Prepare the three shapes on the tile worker and
+   swap matching render and collision meshes. Reuse prepared collision meshes for nearby lots where repeated transitions
+   justify the memory and setup cost. Preserve the stage thresholds, footprints and driveable shape. Pool the snowman chunk
+   emitters and keep the same impact trigger, burst and local respawn rules.
+5. **Santa's flyover.** In [`SleighHarness`](../OpenWorld/src/SleighHarness.cs), build the fixed nosebands, collars and rings once
+   and attach them to the same bones. Batch the fixed pieces where practical. Update the flexible reins and traces with fixed
+   topology and conservative mesh bounds. In [`SantaFlyover.DrawEffects`](../OpenWorld/src/SantaFlyover.cs#L285), cache spark
+   birth positions in world coordinates at the existing 16 Hz cadence. Refill the trail on first visibility or a clock jump
+   and convert to the current origin when drawing. Keep the five animated deer, moving reins, spark spacing and fade, bells,
+   and shared flight timing.
+6. **Snowfall and existing seasonal assets.** In [`Sky.Fall`](../OpenWorld/src/Sky.cs#L1073), skip repeated emission writes
+   only when the effective rate after the game's graphics budget is unchanged. Let
+   [`TreeSnowfall`](../OpenWorld/src/TreeSnowfall.cs) skip the proximity calculation when no flurries are active. Preserve
+   particle appearance and the precipitation reported to other mods. Keep the existing shared winter pine atlas and instancing,
+   season-driven deer coats, and worker-built distant winter textures unless a measured cost warrants further work.
+
+Start with steps 1 and 2, then check the fir batching, piles, and flyover in that order. The expected gains are hypotheses.
+For each change, compare against the pre-pass build in the same scene. Check winter tile streaming for frame spikes, firs and
+snowfall for render cost, and the flyover for per-frame mesh work. Use the existing checks in [`TESTING.md`](TESTING.md), including
+the dry and snowy drive, season changes, origin shifts, and room late joins. Keep the existing 144 FPS Christmas driving target
+and report frame time separately from presentation wait.

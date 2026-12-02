@@ -102,6 +102,7 @@ when one is done, delete it here.
 
 **Performance**
 - The goal: about 130 to 140 fps (the owner's cap) on a 265K and a 3060, with ten times the highway traffic or more.
+- The [Christmas performance pass](CHRISTMAS.md#performance-pass) covers the seasonal features on `gpt-christmas-branch`.
 
 ## Goals
 

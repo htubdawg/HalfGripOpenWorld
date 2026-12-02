@@ -4,6 +4,12 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
+## Next work on `gpt-christmas-branch`
+
+Implement the [Christmas performance pass](CHRISTMAS.md#performance-pass), starting with snow texture preparation and
+reuse of completed snowfall samples. The plan describes how to keep the existing appearance and gameplay while doing less
+work. These changes are still pending. The in-game driving target remains open.
+
 ## Christmas plan items on `gpt-christmas-branch`
 
 0.43.0 completes the four remaining implementation items in [the Christmas plan](CHRISTMAS.md). The fixed map has 16 village firs on suitable church greens. 0.43.4 uses the game's existing snow-dusted needle art. All four Forest pines select the same green tile in the 648×670 `uv map foliage` atlas. The snow-dusted tile has the same alpha byte for byte. The race makes one alternate atlas with a pair of GPU texture copies and uses it on the four foliage meshes with the game's white winter tint. The trunks keep their summer materials. See the private HalfGripRefs assets at `89ada8a` for the source.
