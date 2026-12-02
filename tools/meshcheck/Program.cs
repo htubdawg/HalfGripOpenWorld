@@ -121,6 +121,7 @@ internal static class Program
 			("plants", Plants),
 			("parks", ParkChecks),
 			("christmas", ChristmasChecks),
+			("streetlamps", StreetLampChecks),
 			("snow", SnowChecks),
 			("circuit", CircuitChecks),
 			("rally", RallyChecks),
@@ -739,6 +740,56 @@ internal static class Program
 		int expected = Parks.All.Count + 1 + Town.Lots.FindAll(lot => lot.Kind == LotKind.Market).Count;
 		Console.WriteLine($"christmas: {sites} tree sites, {tree.Vertices.Count / 3} triangles per fir, {faults} faults");
 		return sites == expected && faults == 0;
+	}
+
+	private static bool StreetLampChecks()
+	{
+		SignalPoles.Build();
+		SignalAhead.Build();
+		var sites = StreetLampMesh.Sites().ToList();
+		int faults = 0;
+		var served = new HashSet<Places.Place>();
+		const float size = 250f;
+		foreach (var tile in sites.GroupBy(site => site.Tile(size)))
+		{
+			var (tx, tz) = tile.Key;
+			RoadMesh.Build(tx, tz, size, Terrain, out _, out RoadMeshData sidewalks, out _, out _);
+			foreach (var site in tile)
+			{
+				Network.Road road = Network.Roads[site.Road];
+				int i = site.Piece;
+				double mx = (road.X[i] + road.X[i + 1]) * 0.5, mz = (road.Z[i] + road.Z[i + 1]) * 0.5;
+				Places.Place place = Places.At(mx, mz);
+				if (place != null) served.Add(place);
+				double from = place == null ? 1 : Math.Sqrt((mx - place.X) * (mx - place.X) + (mz - place.Z) * (mz - place.Z)) / place.Radius;
+				double x = site.X - tx * size, z = site.Z - tz * size;
+				if (place == null || !Plots.HighStreet(road.Kind, place, from) || !RoadMesh.Sidewalk(road, i, site.Side)
+					|| !PartAt(sidewalks, x, z, site.Y - 0.2, out double y) || Math.Abs(y - site.Y) >= 0.2
+					|| Network.NearOther(site.X, site.Z, site.Road, 6)
+					|| Town.Fronting(site.X, site.Z, 0, 2) || Town.Taken(site.X, site.Z, 2)
+					|| Signs.Near(site.X, site.Z, 5, true) || SignalAhead.NearPole(site.X, site.Z)
+					|| Math.Abs(site.TowardRoad.sqrMagnitude - 1) > 0.001)
+				{
+					Console.WriteLine($"  lamp off its sidewalk or too close to another feature at ({site.X:F1}, {site.Z:F1})");
+					faults++;
+				}
+			}
+		}
+		foreach (bool decorated in new[] { false, true })
+		{
+			var (body, lamps) = StreetLampMesh.Build(decorated);
+			foreach (var part in new[] { body, lamps })
+			{
+				if (part.T.Count == 0) faults++;
+				for (int i = 0; i < part.T.Count; i += 3)
+				{
+					int a = part.T[i], b = part.T[i + 1], c = part.T[i + 2];
+					if (!(Vector3.Dot(Vector3.Cross(part.V[b] - part.V[a], part.V[c] - part.V[a]), part.N[a]) > 0)) faults++;
+				}
+			}
+		}
+		Console.WriteLine($"streetlamps: {sites.Count} high-street lamps in {served.Count} towns and villages, {faults} faults");
+		return served.Contains(Places.All[0]) && served.Count > 1 && faults == 0;
 	}
 
 	private static bool ParkChecks()

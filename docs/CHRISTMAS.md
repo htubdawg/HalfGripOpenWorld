@@ -1,7 +1,7 @@
 # Christmas and snow cover
 
 The plan for the season, snow lying on the ground and the roads, and Christmas decorations in the towns, worked out with the owner
-on 2026-12-01 (first implementation on `gpt-christmas-branch`). Branch: `christmas-branch`. The owner's decisions are also in `docs/PLAN.md`'s
+on 2026-12-01 for `gpt-christmas-branch`. The owner's decisions are also in `docs/PLAN.md`'s
 standing decisions.
 
 ## Snow cover
@@ -10,7 +10,7 @@ standing decisions.
 
 ## On the branch
 
-The race calendar, seasonal snow line, winter deer coat, and decorated trees at Shoopz, in every park and in the market squares are implemented. The bulbs and stars glow from 17:00 until 07:00 on the sky clock. The picture below is a model preview rendered from the game mesh.
+The race calendar, seasonal snow line, winter deer coat, and decorated trees at Shoopz, in every park and in the market squares are implemented. The bulbs and stars glow from 17:00 until 07:00 on the sky clock. The picture below is a model preview rendered from the game mesh. In 0.42.0, high-street lamp posts stand year-round and carry a wreath with a red bow, spiral ribbon and warm-white lights during the decoration season. The street lanterns and Christmas bulbs glow from 17:00 to 07:00.
 
 ![Christmas fir by day and at night](christmas-fir.png)
 

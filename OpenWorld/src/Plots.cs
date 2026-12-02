@@ -43,6 +43,15 @@ namespace HalfGripOpenWorld
 			return (Noise.Mix(h + (ulong)k) >> 11) * (1.0 / 9007199254740992.0);
 		}
 
+		/// <summary>Whether a main road runs through a town's core or a village centre, outside the tower district.</summary>
+		internal static bool HighStreet(RoadKind kind, Places.Place place, double from)
+		{
+			return (kind == RoadKind.Primary || kind == RoadKind.Secondary)
+				&& (place.Kind == PlaceKind.Town
+					? from < 0.35 && (place != Places.All[0] || from >= TowerReach)
+					: place.Kind == PlaceKind.Village && from < 0.3);
+		}
+
 		/// <summary>
 		/// The plots along one piece of a road (between samples i and i + 1), both sides, into <paramref name="into"/> (not cleared): those
 		/// the hash keeps. Whether a house then fits is <see cref="Fits"/> (a tower's footprint is its own, see <see cref="Buildings"/>).
@@ -65,8 +74,7 @@ namespace HalfGripOpenWorld
 			bool core = town && from < 0.35;
 			// The main town's centre has its towers; the main roads through a town's core or a village's middle are its high street.
 			bool towers = town && place == Places.All[0] && from < TowerReach;
-			bool main = road.Kind == RoadKind.Primary || road.Kind == RoadKind.Secondary;
-			bool high = main && !towers && (core || (place.Kind == PlaceKind.Village && from < 0.3));
+			bool high = HighStreet(road.Kind, place, from);
 			bool terrace = core || high;
 			bool village = place.Kind == PlaceKind.Village;
 			double spacing = towers ? 52.0 : terrace ? 26.0 : town ? 36.0 : 44.0;

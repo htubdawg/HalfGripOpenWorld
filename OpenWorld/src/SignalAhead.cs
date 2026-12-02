@@ -248,7 +248,7 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>Whether a traffic light's pole or another sign's stands within 6 of (x, z).</summary>
-		private static bool NearPole(double x, double z)
+		internal static bool NearPole(double x, double z)
 		{
 			foreach (SignalPoles.Mast m in SignalPoles.All)
 			{

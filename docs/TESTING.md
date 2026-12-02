@@ -51,3 +51,8 @@ owner has reported on it.
    - Original road, roof, sidewalk, verge and lot materials appear temporarily, followed by their current snowy materials. Falling snow and decorations are hidden in separate phases and return. Ground and horizon snow colours remain throughout.
    - Check normal samples before and after each isolated change for drift. Compare mean frame times and precipitation before assigning a cause. The final normal state should match current snow accumulation.
    - During each altered phase, cancel with the setting or move the camera. Rendering should return and the log should report cancellation. Turn the setting off and on to repeat. Check pause cancellation and scene change too.
+
+98. High-street lamp posts (0.42.0).
+   - Drive along the high streets in a town and a village with ForceDecorations. Look for a green wreath with a red bow facing the street, red ribbon spiralling down the pole and a separate string of small bulbs. Check the posts stand on the sidewalk and leave entrances and junctions clear.
+   - Cross 17:00 and 07:00 with the weather skip. The lantern and its string should glow at night. Start a fresh race with Off and check the posts and night lanterns stay while the wreaths, ribbons and strings disappear. In a room, check that the trim appears once the guest receives the host's in-season date.
+   - Drive far enough to shift the origin and return to check the posts and their colliders are still aligned. During the Christmas performance comparison, the hidden-decorations phase should remove the trim and firs while the street lanterns stay visible.
