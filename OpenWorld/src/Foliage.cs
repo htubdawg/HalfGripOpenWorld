@@ -32,7 +32,6 @@ namespace HalfGripOpenWorld
 		internal sealed class Model
 		{
 			public string Name;
-			public bool Procedural;
 			public float Height;
 			/// <summary>How far the model reaches out from its middle (any way round), in its own units.</summary>
 			public float Radius;
@@ -177,7 +176,7 @@ namespace HalfGripOpenWorld
 			Material needles = Foliage.Plain(shader, new Color(0.18f, 0.34f, 0.18f));
 			for (int k = 0; k < 2; k++)
 			{
-				Model model = new Model { Name = "Pine" + (k + 1), Procedural = true, Height = 30f, Radius = 7f };
+				Model model = new Model { Name = "Pine" + (k + 1), Height = 30f, Radius = 7f };
 				model.Parts.Add(new Part { Mesh = Foliage.Cone(1.1f, 9f, 0f, 6), Materials = new[] { bark }, Local = Matrix4x4.identity });
 				for (int c = 0; c < 3; c++)
 				{
@@ -262,7 +261,7 @@ namespace HalfGripOpenWorld
 		internal void Setup(Shader shader)
 		{
 			Trees.Fallback(shader);
-			pineSnow = new PineSnow(shader);
+			pineSnow = new PineSnow();
 			tuft = Tuft();
 			grassMaterials = new[]
 			{

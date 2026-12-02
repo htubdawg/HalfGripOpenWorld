@@ -22,56 +22,46 @@ namespace HalfGripOpenWorld
 			}
 		}
 
-		private readonly Shader shader;
 		private readonly List<Object> assets = new List<Object>();
-		private readonly Dictionary<Material, Material> snowyMaterials = new Dictionary<Material, Material>();
-		private Material fallbackMaterial;
-
-		internal PineSnow(Shader shader) => this.shader = shader;
+		private readonly Dictionary<(Material source, bool foliageOnly), Material> snowyMaterials = new Dictionary<(Material, bool), Material>();
 
 		internal void Free()
 		{
 			foreach (Object asset in assets) Object.Destroy(asset);
 		}
 
-		// A null entry uses the original draw. An empty entry is suppressed by a combined replacement mesh.
+		// A null entry keeps the original draw.
 		internal Draw[][] Build()
 		{
 			var draws = new List<Draw[]>();
 			foreach (Trees.Model model in Trees.Models)
-			{
-				if (model.Procedural || model.Parts.Exists(p => !p.Mesh.isReadable))
-				{
-					Fallback(model, draws);
-					continue;
-				}
-				int start = draws.Count;
 				foreach (Trees.Part part in model.Parts)
-					Split(model, part, draws);
-				if (draws.FindIndex(start, draw => draw != null) < 0)
-				{
-					draws.RemoveRange(start, draws.Count - start);
-					Fallback(model, draws);
-				}
-			}
+					AddDraws(model, part, draws);
 			return draws.ToArray();
 		}
 
-		private void Split(Trees.Model model, Trees.Part part, List<Draw[]> draws)
+		private void AddDraws(Trees.Model model, Trees.Part part, List<Draw[]> draws)
 		{
 			int subs = Math.Min(part.Mesh.subMeshCount, part.Materials.Length);
 			if (subs == 0) return;
-			Vector3[] points = part.Mesh.vertices;
+			bool readable = part.Mesh.isReadable;
+			Vector3[] points = readable ? part.Mesh.vertices : Array.Empty<Vector3>();
 			for (int i = 0; i < points.Length; i++) points[i] = part.Local.MultiplyPoint3x4(points[i]);
 			Mesh winter = null;
 			for (int sub = 0; sub < subs; sub++)
 			{
 				Material source = part.Materials[sub];
-				if (source == null || part.Mesh.GetTopology(sub) != MeshTopology.Triangles ||
-					source.name.IndexOf("bark", StringComparison.OrdinalIgnoreCase) >= 0 ||
-					source.name.IndexOf("trunk", StringComparison.OrdinalIgnoreCase) >= 0)
+				if (source == null || Named(source.name, "bark", "trunk") ||
+					(readable && part.Mesh.GetTopology(sub) != MeshTopology.Triangles))
 				{
 					draws.Add(null);
+					continue;
+				}
+				if (!readable)
+				{
+					// Imported meshes can be GPU-only. Keep the very same mesh and use its foliage colours.
+					Material tint = SnowMaterial(source, foliageOnly: true);
+					draws.Add(tint == null ? null : new[] { new Draw(part.Mesh, sub, tint) });
 					continue;
 				}
 				int[] faces = part.Mesh.GetTriangles(sub);
@@ -90,7 +80,7 @@ namespace HalfGripOpenWorld
 					draws.Add(null);
 					continue;
 				}
-				Material snow = SnowMaterial(source);
+				Material snow = SnowMaterial(source, foliageOnly: false);
 				if (bare.Count == 0)
 				{
 					draws.Add(new[] { new Draw(part.Mesh, sub, snow) });
@@ -98,8 +88,9 @@ namespace HalfGripOpenWorld
 				}
 				if (winter == null)
 				{
+					// Keep all of the source geometry and UVs. Only group its original faces by finish.
 					winter = Object.Instantiate(part.Mesh);
-					winter.name = part.Mesh.name + " winter boughs";
+					winter.name = part.Mesh.name + " winter materials";
 					winter.subMeshCount = subs * 2;
 					assets.Add(winter);
 				}
@@ -117,154 +108,97 @@ namespace HalfGripOpenWorld
 				normal.y * normal.y > normal.sqrMagnitude * 0.08f;
 		}
 
-		private Material SnowMaterial(Material source)
+		private static bool Named(string name, params string[] words)
 		{
-			if (snowyMaterials.TryGetValue(source, out Material material)) return material;
+			foreach (string word in words)
+				if (name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+			return false;
+		}
+
+		internal static bool NeedleColour(Color colour)
+		{
+			return colour.g > colour.r * 1.08f && colour.g > colour.b * 1.06f;
+		}
+
+		private Material SnowMaterial(Material source, bool foliageOnly)
+		{
+			var key = (source, foliageOnly);
+			if (snowyMaterials.TryGetValue(key, out Material material)) return material;
+			bool needleMaterial = foliageOnly && Named(source.name, "needle", "foliage", "leaves", "leaf");
+			Color sourceColour = source.HasProperty("_BaseColor") ? source.GetColor("_BaseColor")
+				: source.HasProperty("_Color") ? source.GetColor("_Color") : Color.white;
+			var snow = new Color(0.85f, 0.91f, 0.95f, sourceColour.a);
+			Texture2D copy = source.mainTexture is Texture2D texture
+				? SnowTexture(texture, snow, foliageOnly, needleMaterial)
+				: null;
+			if (foliageOnly && copy == null && !needleMaterial &&
+				(source.mainTexture != null || !NeedleColour(sourceColour)))
+			{
+				snowyMaterials.Add(key, null);
+				return null;
+			}
+
 			material = new Material(source) { name = source.name + " bough snow", hideFlags = HideFlags.HideAndDontSave };
 			assets.Add(material);
-			snowyMaterials.Add(source, material);
-			var snow = new Color(0.85f, 0.91f, 0.95f);
-			if (source.mainTexture is Texture2D texture)
+			snowyMaterials.Add(key, material);
+			if (copy != null)
 			{
-				// Keep the original cutout alpha, shader and UV animation. Read back compressed or non-readable textures through a blit.
-				int width = Math.Min(texture.width, 256), height = Math.Min(texture.height, 256);
-				RenderTexture rt = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-				RenderTexture previous = RenderTexture.active;
-				var copy = new Texture2D(width, height, TextureFormat.RGBA32, true)
-				{
-					name = texture.name + " bough snow", filterMode = texture.filterMode, anisoLevel = texture.anisoLevel,
-					wrapModeU = texture.wrapModeU, wrapModeV = texture.wrapModeV, hideFlags = HideFlags.HideAndDontSave
-				};
-				assets.Add(copy);
-				try
-				{
-					Graphics.Blit(texture, rt);
-					RenderTexture.active = rt;
-					copy.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
-					Color32[] pixels = copy.GetPixels32();
-					for (int i = 0; i < pixels.Length; i++)
-					{
-						Color32 old = pixels[i];
-						float shade = 0.67f + 0.23f * Mathf.Max(old.r, Mathf.Max(old.g, old.b)) / 255f;
-						Color32 pale = Color.Lerp(old, snow, shade);
-						pale.a = old.a;
-						pixels[i] = pale;
-					}
-					copy.SetPixels32(pixels);
-					copy.Apply(true, true);
-					material.mainTexture = copy;
-					if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", copy);
-					if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", copy);
-					snow = Color.white;
-				}
-				finally
-				{
-					RenderTexture.active = previous;
-					RenderTexture.ReleaseTemporary(rt);
-				}
+				material.mainTexture = copy;
+				if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", copy);
+				if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", copy);
+				if (foliageOnly && !needleMaterial) return material;
+				snow = new Color(1, 1, 1, sourceColour.a);
 			}
+			if (foliageOnly && copy == null) snow = Color.Lerp(sourceColour, snow, 0.55f);
 			if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", snow);
 			if (material.HasProperty("_Color")) material.SetColor("_Color", snow);
 			return material;
 		}
 
-		// Keep the original height and crown bounds for trees that need procedural snow caps.
-		private void Fallback(Trees.Model model, List<Draw[]> draws)
+		private Texture2D SnowTexture(Texture2D texture, Color snow, bool foliageOnly, bool needleMaterial)
 		{
-			bool replaced = false;
-			foreach (Trees.Part part in model.Parts)
+			// Read compressed textures through a blit and keep the source alpha and UV layout.
+			int width = foliageOnly ? texture.width : Math.Min(texture.width, 256);
+			int height = foliageOnly ? texture.height : Math.Min(texture.height, 256);
+			RenderTexture rt = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+			RenderTexture previous = RenderTexture.active;
+			var copy = new Texture2D(width, height, TextureFormat.RGBA32, true)
 			{
-				int subs = Math.Min(part.Mesh.subMeshCount, part.Materials.Length);
-				for (int sub = 0; sub < subs; sub++)
-				{
-					if (replaced)
-					{
-						draws.Add(Array.Empty<Draw>());
-						continue;
-					}
-					Mesh mesh = CappedPine(model.Height, model.Radius, part.Local.inverse);
-					assets.Add(mesh);
-					draws.Add(new[] { new Draw(mesh, 0, FallbackMaterial()) });
-					replaced = true;
-				}
-			}
-		}
-
-		private Material FallbackMaterial()
-		{
-			if (fallbackMaterial != null) return fallbackMaterial;
-			fallbackMaterial = Foliage.Plain(shader, Color.white);
-			var palette = new Texture2D(4, 1, TextureFormat.RGBA32, false)
-			{
-				filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave
+				name = texture.name + " bough snow", filterMode = texture.filterMode, anisoLevel = texture.anisoLevel,
+				wrapModeU = texture.wrapModeU, wrapModeV = texture.wrapModeV, hideFlags = HideFlags.HideAndDontSave
 			};
-			palette.SetPixels32(new[]
+			bool keep = false;
+			try
 			{
-				new Color32(79, 64, 49, 255), new Color32(43, 79, 55, 255),
-				new Color32(188, 207, 216, 255), new Color32(226, 237, 242, 255)
-			});
-			palette.Apply(false, true);
-			fallbackMaterial.mainTexture = palette;
-			if (fallbackMaterial.HasProperty("_BaseMap")) fallbackMaterial.SetTexture("_BaseMap", palette);
-			if (fallbackMaterial.HasProperty("_MainTex")) fallbackMaterial.SetTexture("_MainTex", palette);
-			assets.Add(fallbackMaterial);
-			assets.Add(palette);
-			return fallbackMaterial;
-		}
-
-		private static Mesh CappedPine(float height, float radius, Matrix4x4 toPart)
-		{
-			var vertices = new List<Vector3>();
-			var uv = new List<Vector2>();
-			var faces = new List<int>();
-			const int sides = 9;
-			void Face(Vector3 a, Vector3 b, Vector3 c, int colour, Vector3 outward)
-			{
-				if (Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0) (b, c) = (c, b);
-				foreach (Vector3 p in new[] { a, b, c })
+				Graphics.Blit(texture, rt);
+				RenderTexture.active = rt;
+				copy.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
+				Color32[] pixels = copy.GetPixels32();
+				bool tinted = false;
+				for (int i = 0; i < pixels.Length; i++)
 				{
-					faces.Add(vertices.Count);
-					vertices.Add(toPart.MultiplyPoint3x4(p));
-					uv.Add(new Vector2((colour + 0.5f) / 4, 0.5f));
+					Color32 old = pixels[i];
+					if (foliageOnly && !needleMaterial && !NeedleColour(old)) continue;
+					float light = Mathf.Max(old.r, Mathf.Max(old.g, old.b)) / 255f;
+					float shade = foliageOnly ? 0.37f + 0.26f * light : 0.67f + 0.23f * light;
+					Color32 pale = Color.Lerp(old, snow, shade);
+					pale.a = old.a;
+					pixels[i] = pale;
+					tinted = true;
 				}
+				if (!tinted) return null;
+				copy.SetPixels32(pixels);
+				copy.Apply(true, true);
+				assets.Add(copy);
+				keep = true;
+				return copy;
 			}
-			Vector3 Edge(int i, float y, float r, float offset)
+			finally
 			{
-				float a = i * (2 * Mathf.PI / sides) + offset;
-				return new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
+				RenderTexture.active = previous;
+				RenderTexture.ReleaseTemporary(rt);
+				if (!keep) Object.Destroy(copy);
 			}
-			for (int i = 0; i < sides; i++)
-			{
-				Vector3 a = Edge(i, 0, height * 0.035f, 0), b = Edge(i + 1, 0, height * 0.035f, 0);
-				Vector3 up = Vector3.up * (height * 0.43f);
-				Face(a, b, a + up, 0, a + b);
-				Face(b, b + up, a + up, 0, a + b);
-			}
-			for (int tier = 0; tier < 5; tier++)
-			{
-				float bottom = height * (0.23f + 0.135f * tier);
-				float width = radius * (0.90f - 0.15f * tier);
-				Vector3 peak = Vector3.up * Mathf.Min(height, bottom + height * (tier == 4 ? 0.27f : 0.29f));
-				for (int i = 0; i < sides; i++)
-				{
-					Vector3 a = Edge(i, bottom, width * (i % 2 == 0 ? 1f : 0.85f), 0.28f * tier);
-					int next = (i + 1) % sides;
-					Vector3 b = Edge(next, bottom, width * (next % 2 == 0 ? 1f : 0.85f), 0.28f * tier);
-					Vector3 c = Vector3.Lerp(a, peak, i % 3 == 0 ? 0.20f : 0.32f);
-					Vector3 d = Vector3.Lerp(b, peak, next % 3 == 0 ? 0.20f : 0.32f);
-					Vector3 outward = new Vector3(a.x + b.x, 0, a.z + b.z);
-					Face(a, b, c, 1, outward);
-					Face(b, d, c, 1, outward);
-					Face(c, d, peak, i % 3 == 0 ? 2 : 3, outward);
-					Face(a, b, Vector3.up * bottom, 1, Vector3.down);
-				}
-			}
-			var mesh = new Mesh { name = "OpenWorld Snow-Capped Pine" };
-			mesh.SetVertices(vertices);
-			mesh.SetUVs(0, uv);
-			mesh.SetTriangles(faces, 0);
-			mesh.RecalculateNormals();
-			return mesh;
 		}
 	}
 }

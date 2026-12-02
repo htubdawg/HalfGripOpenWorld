@@ -6,7 +6,7 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Christmas plan items on `gpt-christmas-branch`
 
-0.43.0 completes the four remaining implementation items in [the Christmas plan](CHRISTMAS.md). The fixed map has 16 village firs on suitable church greens. Snow settles on upward-facing pine boughs using the existing instanced draws. The winter variant uses a procedural capped pine for source models that Unity cannot read.
+0.43.0 completes the four remaining implementation items in [the Christmas plan](CHRISTMAS.md). The fixed map has 16 village firs on suitable church greens. Snow settles on upward-facing pine boughs using the existing instanced draws. 0.43.1 keeps the existing pine meshes in winter. Readable meshes group their original faces by finish. GPU-only meshes use a foliage tint on the original texture and geometry.
 
 Snowmen on park lawns and at Shoopz break locally when hit by the player's car. A prop rebuilds after the player moves more than 160 game units away and comes back within 90, or returns after the tile unloads. Ploughed piles at public car parks, shops, retail and Shoopz use three heights driven by the existing parking cover sample. The parking geometry checks cover lot boundaries, entrances, drive aisles and parking rows.
 

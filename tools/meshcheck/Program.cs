@@ -785,7 +785,10 @@ internal static class Program
 		return Snowmen.Sites.Count > 1 && PineSnow.CatchesSnow(origin, north, east, 10) &&
 			!PineSnow.CatchesSnow(origin, east, north, 10) &&
 			!PineSnow.CatchesSnow(origin, origin + Vector3.up, east, 10) &&
-			!PineSnow.CatchesSnow(Vector3.zero, Vector3.forward, Vector3.right, 10);
+			!PineSnow.CatchesSnow(Vector3.zero, Vector3.forward, Vector3.right, 10) &&
+			PineSnow.NeedleColour(new Color32(43, 79, 55, 255)) &&
+			!PineSnow.NeedleColour(new Color32(79, 64, 49, 255)) &&
+			!PineSnow.NeedleColour(new Color32(180, 180, 180, 255));
 	}
 
 	private static bool ChristmasChecks()
