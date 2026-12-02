@@ -6,6 +6,8 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Snow fixes on `gpt-christmas-branch`
 
+The owner's current scope is the Christmas update. Keep the existing traffic changes, but further performance fixes must address behavior introduced by the Christmas commits, compared with pre-Christmas commit 008ce30. The target remains at least 144 FPS. The log's near-zero snow update timing measures CPU sampling and material assignment only. It does not measure the cost of rendering snow-covered surfaces, material changes, seasonal scenery or snow particles, so it cannot rule out the Christmas update as the cause. The traffic timings likewise do not establish the cause of the regression.
+
 The supplied LogOutput.log shows race seed 1028539894, December snow cover 0.89, and four sampled seconds at 116–122 FPS (8.2–8.7 ms). Snow surfaces round to 0.00 ms, foliage to 0.09–0.10 ms. Traffic rises from 0.31 to 0.94 ms, rendering from 1.53 to 1.79 ms, with 1,302–3,612 draw calls. Behaviour Update is 2.57–3.41 ms and LateUpdate 1.92–2.09 ms. Presentation wait is 0.80–1.63 ms. The target is at least 144 FPS (6.94 ms).
 
 Traffic drawing was evaluating terrain height for every parked car every frame before checking its cached placement. Height is now evaluated only when placing a car, with one terrain query per placement. Frame logs now include traffic reads, simulation, bodies/network, drawing and contact separately, plus target FPS, vSync and display refresh. These extra timings stay out of the overlay. The mod compiles cleanly. An actual 144 FPS result remains unverified because this workspace contains game reference DLLs, without a runnable game.
