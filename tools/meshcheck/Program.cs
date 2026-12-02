@@ -781,22 +781,7 @@ internal static class Program
 				return false;
 			if (Math.Abs(Mesh(site.X, site.Z) - site.Y) > 1) return false;
 		}
-		Color32 branch = new Color32(66, 66, 66, 240), bark = new Color32(79, 64, 49, 255);
-		Color32 opaqueNeedle = PineSnow.SnowPixel(new Color32(43, 79, 55, 255), true, false, false, true);
-		Color32 cutoutNeedle = PineSnow.SnowPixel(branch, true, false, true, true);
-		Color32 retainedBark = PineSnow.SnowPixel(bark, true, false, false, true);
-		Color32 transparent = PineSnow.SnowPixel(new Color32(43, 79, 55, 0), true, true, true, true);
-		if (opaqueNeedle.r < 210 || cutoutNeedle.r < 210 || cutoutNeedle.a != branch.a ||
-			retainedBark.r != bark.r || retainedBark.g != bark.g || transparent.a != 0)
-			return false;
-		Vector3 origin = Vector3.up * 5, east = origin + Vector3.right, north = origin + Vector3.forward;
-		return Snowmen.Sites.Count > 1 && PineSnow.CatchesSnow(origin, north, east, 10) &&
-			!PineSnow.CatchesSnow(origin, east, north, 10) &&
-			!PineSnow.CatchesSnow(origin, origin + Vector3.up, east, 10) &&
-			!PineSnow.CatchesSnow(Vector3.zero, Vector3.forward, Vector3.right, 10) &&
-			PineSnow.NeedleColour(new Color32(43, 79, 55, 255)) &&
-			!PineSnow.NeedleColour(new Color32(79, 64, 49, 255)) &&
-			!PineSnow.NeedleColour(new Color32(180, 180, 180, 255));
+		return Snowmen.Sites.Count > 1;
 	}
 
 	private static bool ChristmasChecks()

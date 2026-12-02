@@ -6,7 +6,7 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Christmas plan items on `gpt-christmas-branch`
 
-0.43.0 completes the four remaining implementation items in [the Christmas plan](CHRISTMAS.md). The fixed map has 16 village firs on suitable church greens. 0.43.2 paints bright snow patches on the original pine surfaces. Upward faces use the snow material where available. Vertical cards and GPU-only meshes use it on their foliage atlas, including greyscale cutouts. The winter material binds the painted texture to URP Lit and retains the foliage alpha cutout. The game log counts coated material slots and names any tree model for which no foliage was identified.
+0.43.0 completes the four remaining implementation items in [the Christmas plan](CHRISTMAS.md). The fixed map has 16 village firs on suitable church greens. 0.43.3 selects separate authored winter PNGs when snow is lying. It uses the original meshes, shaders and material settings. The loader reports the bound source texture names and dimensions in the game log. The reference checkout contains managed DLLs and scene dumps. ILSpy found the terrain prototype references and no embedded pine atlases. The original texture atlases are still needed to paint and package winter versions.
 
 Snowmen on park lawns and at Shoopz break locally when hit by the player's car. A prop rebuilds after the player moves more than 160 game units away and comes back within 90, or returns after the tile unloads. Ploughed piles at public car parks, shops, retail and Shoopz use three heights driven by the existing parking cover sample. The parking geometry checks cover lot boundaries, entrances, drive aisles and parking rows.
 

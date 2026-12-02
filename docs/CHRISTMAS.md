@@ -12,7 +12,12 @@ standing decisions.
 
 The race calendar, seasonal snow line, winter deer coat, and decorated trees at Shoopz, in every park and in the market squares are implemented. The bulbs and stars glow from 17:00 until 07:00 on the sky clock. The picture below is a model preview rendered from the game mesh. In 0.42.0, high-street lamp posts stand year-round and carry a wreath with a red bow, spiral ribbon and warm-white lights during the decoration season. The street lanterns and Christmas bulbs glow from 17:00 to 07:00. About 80% of houses, cottages and farmhouses have eaves lights and a wreath on the front door in season.
 
-0.43.0 adds firs on suitable village church greens, snow on pine boughs, breakable snowmen and ploughed parking-lot piles. The village firs follow the decoration window. Pine snow and snowmen follow settled snow. Pile heights follow the local parking surface's snow cover.
+0.43.0 adds firs on suitable village church greens, breakable snowmen and ploughed parking-lot piles. The village firs follow the decoration window. Pine snow and snowmen follow settled snow. Pile heights follow the local parking surface's snow cover.
+
+Pine snow uses a separate PNG for each authored winter atlas. Place it at
+`OpenWorld/textures/winter-pines/<original texture name>.winter.png`, with the source atlas dimensions and its original alpha and UV layout.
+A snowy race logs the source texture names and dimensions. Trees use the source atlas when no corresponding winter PNG is installed.
+The source atlases are needed before winter art can be packaged.
 
 ![Christmas fir by day and at night](christmas-fir.png)
 

@@ -139,7 +139,7 @@ namespace HalfGripOpenWorld
 			Streamer streamer = root.AddComponent<Streamer>();
 			Trees.Capture();
 			Foliage foliage = root.AddComponent<Foliage>();
-			foliage.Setup(lit);
+			foliage.Setup(lit, Mod.Ctx.Folder);
 			Material ground = GroundMaterial(lit), verge = RoadMesh.VergeMaterial(lit), sidewalk = RoadMesh.SidewalkMaterial(lit), gravel = CircuitMesh.GravelMaterial(lit);
 			Material[] roads = RoadMesh.Materials(lit), tracks = RoadMesh.TrackMaterials(lit), circuit = CircuitMesh.Materials(lit), buildings = Buildings.Materials(lit);
 			Material water = WaterMaterial(lit);
