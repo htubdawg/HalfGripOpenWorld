@@ -527,7 +527,7 @@ namespace HalfGripOpenWorld
 				{
 					winterMaterials = new Material[treeDraws.Count];
 					for (int k = 0; k < treeDraws.Count; k++)
-						winterMaterials[k] = pineSnow.WinterMaterial(treeDraws[k].material);
+						winterMaterials[k] = pineSnow.WinterMaterial(treeDraws[k].mesh, treeDraws[k].material);
 					pineSnow.Report();
 				}
 				bool winter = SnowLying && !compareBare;

@@ -14,10 +14,9 @@ The race calendar, seasonal snow line, winter deer coat, and decorated trees at 
 
 0.43.0 adds firs on suitable village church greens, breakable snowmen and ploughed parking-lot piles. The village firs follow the decoration window. Pine snow and snowmen follow settled snow. Pile heights follow the local parking surface's snow cover.
 
-Pine snow uses a separate PNG for each authored winter atlas. Place it at
-`OpenWorld/textures/winter-pines/<original texture name>.winter.png`, with the source atlas dimensions and its original alpha and UV layout.
-A snowy race logs the source texture names and dimensions. Trees use the source atlas when no corresponding winter PNG is installed.
-The source atlases are needed before winter art can be packaged.
+When snow is lying, the four Forest pines draw from a second atlas that uses the game's own snow-dusted needle tile.
+The green and snowy tiles share the same alpha mask. The original UVs, trunk materials, wind shader and instancing carry over.
+A custom `OpenWorld/textures/winter-pines/<original texture name>.winter.png` can override the stock winter atlas if it uses the original dimensions and UV layout.
 
 ![Christmas fir by day and at night](christmas-fir.png)
 

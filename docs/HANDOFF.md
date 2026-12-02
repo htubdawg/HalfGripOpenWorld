@@ -6,7 +6,7 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Christmas plan items on `gpt-christmas-branch`
 
-0.43.0 completes the four remaining implementation items in [the Christmas plan](CHRISTMAS.md). The fixed map has 16 village firs on suitable church greens. 0.43.3 selects separate authored winter PNGs when snow is lying. It uses the original meshes, shaders and material settings. The loader reports the bound source texture names and dimensions in the game log. The reference checkout contains managed DLLs and scene dumps. ILSpy found the terrain prototype references and no embedded pine atlases. The original texture atlases are still needed to paint and package winter versions.
+0.43.0 completes the four remaining implementation items in [the Christmas plan](CHRISTMAS.md). The fixed map has 16 village firs on suitable church greens. 0.43.4 uses the game's existing snow-dusted needle art. All four Forest pines select the same green tile in the 648×670 `uv map foliage` atlas. The snow-dusted tile has the same alpha byte for byte. The race makes one alternate atlas with a pair of GPU texture copies and uses it on the four foliage meshes with the game's white winter tint. The trunks keep their summer materials. See the private HalfGripRefs assets at `89ada8a` for the source.
 
 Snowmen on park lawns and at Shoopz break locally when hit by the player's car. A prop rebuilds after the player moves more than 160 game units away and comes back within 90, or returns after the tile unloads. Ploughed piles at public car parks, shops, retail and Shoopz use three heights driven by the existing parking cover sample. The parking geometry checks cover lot boundaries, entrances, drive aisles and parking rows.
 
