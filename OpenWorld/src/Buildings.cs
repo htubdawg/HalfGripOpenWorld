@@ -70,6 +70,43 @@ namespace HalfGripOpenWorld
 			return false;
 		}
 
+		internal sealed class ShadowGeometry
+		{
+			internal Vector3[] Positions, Normals;
+			internal int[] Indices;
+		}
+
+		/// <summary>Wall and roof finishes split vertices for their UVs. Shadows can share those that also share a bias normal.</summary>
+		internal static ShadowGeometry BuildShadowGeometry(RoadMeshData visible)
+		{
+			var shared = new Dictionary<(Vector3 position, Vector3 normal), int>();
+			var positions = new List<Vector3>();
+			var normals = new List<Vector3>();
+			var remap = new int[visible.Vertices.Length];
+			for (int i = 0; i < remap.Length; i++)
+			{
+				Vector3 position = visible.Vertices[i], normal = visible.Normals[i];
+				if (!shared.TryGetValue((position, normal), out int index))
+				{
+					index = positions.Count;
+					shared.Add((position, normal), index);
+					positions.Add(position);
+					normals.Add(normal);
+				}
+				remap[i] = index;
+			}
+
+			int count = 0;
+			foreach (int[] faces in visible.Triangles) count += faces.Length;
+			var triangles = new int[count];
+			int offset = 0;
+			foreach (int[] faces in visible.Triangles)
+				foreach (int vertex in faces)
+					triangles[offset++] = remap[vertex];
+
+			return new ShadowGeometry { Positions = positions.ToArray(), Normals = normals.ToArray(), Indices = triangles };
+		}
+
 		/// <summary>
 		/// The rows of a wall atlas (<see cref="WallAtlas"/>), each one bay by one storey: two kinds of window (a sash, a wider casement),
 		/// a church's lancet, a front door, plain wall (gables, chimneys, parapets) and the plinth under the ground floor. A wall is drawn

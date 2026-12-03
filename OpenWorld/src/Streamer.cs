@@ -245,6 +245,7 @@ namespace HalfGripOpenWorld
 			/// <summary>The map picture, for <see cref="MapView"/>.</summary>
 			internal Color32[] Map;
 			internal Buildings.Data Buildings;
+			internal Buildings.ShadowGeometry BuildingShadowGeometry;
 			internal Plant[] Trees;
 			internal Plant[] Grass;
 			internal RoadMeshData Road;
@@ -940,12 +941,13 @@ namespace HalfGripOpenWorld
 				Storms storms = Weather.Storms;
 				double snowTime = Sky.SnowClock;
 				bool buildTrim = HouseDecorationSeason != false;
+				bool prepareShadows = buildingShadowPass;
 				Task.Run(() =>
 				{
 					Heights result;
 					try
 					{
-						result = Compute(tx, tz, snow, storms, snowTime, buildTrim);
+						result = Compute(tx, tz, snow, storms, snowTime, buildTrim, prepareShadows);
 					}
 					catch (Exception e)
 					{
@@ -956,13 +958,13 @@ namespace HalfGripOpenWorld
 			}
 		}
 
-		private static Heights Compute(int tx, int tz)
+		private Heights Compute(int tx, int tz)
 		{
-			return Compute(tx, tz, SettledSnow, Weather.Storms, Sky.SnowClock, HouseDecorationSeason != false);
+			return Compute(tx, tz, SettledSnow, Weather.Storms, Sky.SnowClock, HouseDecorationSeason != false, buildingShadowPass);
 		}
 
 		/// <summary>The heights of one tile: (Quads + 3) squared samples, from one before its first edge to one past its last.</summary>
-		private static Heights Compute(int tx, int tz, double? snow, Storms storms, double snowTime, bool buildTrim)
+		private static Heights Compute(int tx, int tz, double? snow, Storms storms, double snowTime, bool buildTrim, bool prepareShadows)
 		{
 			int side = Quads + 3;
 			double step = TileSize / Quads;
@@ -982,6 +984,10 @@ namespace HalfGripOpenWorld
 			bool roadSnow = snow.HasValue && storms != null && storms.SnowLine < elevation + 50;
 			bool parkingSnow = !snow.HasValue || snow > 0.25 || roadSnow;
 			Buildings.Data buildings = HalfGripOpenWorld.Buildings.BuildTile(tx, tz, TileSize, parkingSnow, buildTrim);
+			Buildings.ShadowGeometry shadows = null;
+			if (prepareShadows && (!snow.HasValue || RoadMesh.SnowStage(snow.Value) != 0) &&
+				buildings.Mesh != null && Buildings.HasSplitRoofFinish(buildings.Mesh.Triangles))
+				shadows = Buildings.BuildShadowGeometry(buildings.Mesh);
 			Foliage.Scatter(tx, tz, TileSize, Pixels, covers, Network.Clearance(tx, tz, TileSize, Pixels), h, side, (float)step, buildings.Footprints, out Plant[] trees, out Plant[] grass, includeGrass: !(snow > 0.25));
 			RoadMeshData circuit = CircuitMesh.Build(tx, tz, TileSize, out RoadMeshData gravel);
 			RoadMeshData road = RoadMesh.Build(tx, tz, TileSize, new TerrainGrid(x0, z0, side, h), out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median, out RoadMeshData access);
@@ -1005,6 +1011,7 @@ namespace HalfGripOpenWorld
 				RoadSamples = roadSamples,
 				Map = map,
 				Buildings = buildings,
+				BuildingShadowGeometry = shadows,
 				Trees = trees,
 				Grass = grass,
 				Road = road,
@@ -1725,7 +1732,8 @@ namespace HalfGripOpenWorld
 			bool building = name == "Buildings";
 			if (building && buildingShadowPass && Buildings.HasSplitRoofFinish(r.Triangles))
 			{
-				BuildingShadows(go.transform, mesh, r, materials[Buildings.Stone]);
+				BuildingShadows(go.transform, mesh, data.BuildingShadowGeometry ?? Buildings.BuildShadowGeometry(r),
+					materials[Buildings.Stone]);
 				partRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 			}
 			else if (!building && !raisedRoad)
@@ -1748,22 +1756,15 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>The opaque building faces share one draw in each shadow pass even when roof tops need different textures.</summary>
-		private static void BuildingShadows(Transform parent, Mesh visible, RoadMeshData data, Material opaque)
+		private static void BuildingShadows(Transform parent, Mesh visible, Buildings.ShadowGeometry geometry, Material opaque)
 		{
-			int count = 0;
-			foreach (int[] faces in data.Triangles) count += faces.Length;
-			int[] triangles = new int[count];
-			int offset = 0;
-			foreach (int[] faces in data.Triangles)
-			{
-				faces.CopyTo(triangles, offset);
-				offset += faces.Length;
-			}
-
-			Mesh mesh = new Mesh { name = visible.name + " Shadows", indexFormat = visible.indexFormat };
-			mesh.vertices = data.Vertices;
-			mesh.normals = data.Normals;
-			mesh.SetTriangles(triangles, 0, false);
+			// Separate Unity meshes own their buffers. Pick the index width of the welded shadow vertices.
+			Mesh mesh = new Mesh { name = visible.name + " Shadows" };
+			if (geometry.Positions.Length > 65000)
+				mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+			mesh.vertices = geometry.Positions;
+			mesh.normals = geometry.Normals;
+			mesh.SetTriangles(geometry.Indices, 0, false);
 			mesh.bounds = visible.bounds;
 			mesh.UploadMeshData(true);
 

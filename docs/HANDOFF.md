@@ -30,9 +30,10 @@ fir changes need live verification in [items 98, 101 and 102](TESTING.md).
 
 For review items 9 and 12–15, benches and mailboxes share one mesh per prop type. Box colliders match their parts, and prop
 shadows follow the configured tree-shadow reach. The tile worker prepares the three parking-pile shapes, normals and bounds. The game swaps
-meshes at the existing stage thresholds and attaches pile collision within two tiles of the car. The building shadow pass caches
-the shader check and retains the normals used by URP's shadow bias. Storm cells use a bounded slot cache that regenerates earlier
-weather after a clock rewind. Santa's fixed harness fittings follow the deer bones in two batches, and the trail reuses each
+meshes at the existing stage thresholds and attaches pile collision within two tiles of the car. The building shadow pass caches the shader check. Tile workers share vertices within the shadow mesh where both position and
+URP's bias normal match, using 16-bit indices where the compact mesh fits. Across 27 split-roof tiles, the facade check measured
+834,108 bytes of shadow geometry, down from 1,091,436, and matched every triangle and bias normal. The shadow mesh uses its own
+index buffer for its single shadow draw. Storm cells use a bounded slot cache that regenerates earlier weather after a clock rewind. Santa's fixed harness fittings follow the deer bones in two batches, and the trail reuses each
 spark's birth pose in world coordinates. For item 16, inactive flurries skip the player proximity calculation. Snowmen still use
 individual impact objects. The mod compiles cleanly. The storm, deer, snow, prop underside and room object checks pass.
 The live pile, prop and flyover checks are in [items 99, 101 and 103](TESTING.md).

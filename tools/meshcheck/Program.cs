@@ -2711,6 +2711,8 @@ internal static class Program
 			}
 		}
 		int walls = 0, mixed = 0, cut = 0, roofs = 0, paper = 0, trim = 0;
+		int shadowTiles = 0, shadowVertices = 0, originalVertices = 0;
+		long shadowBytes = 0, originalBytes = 0;
 		int[] coverings = { Buildings.RedTile, Buildings.Slate, Buildings.BrownTile, Buildings.Thatch };
 		foreach ((int tx, int tz) in tiles)
 		{
@@ -2718,6 +2720,26 @@ internal static class Program
 			if (d == null)
 			{
 				continue;
+			}
+			if (Buildings.HasSplitRoofFinish(d.Triangles))
+			{
+				Buildings.ShadowGeometry shadow = Buildings.BuildShadowGeometry(d);
+				int offset = 0;
+				foreach (int[] slot in d.Triangles)
+				{
+					foreach (int corner in slot)
+					{
+						int vertex = shadow.Indices[offset++];
+						if (!shadow.Positions[vertex].Equals(d.Vertices[corner]) || !shadow.Normals[vertex].Equals(d.Normals[corner]))
+							return false;
+					}
+				}
+				if (offset != shadow.Indices.Length) return false;
+				shadowTiles++;
+				originalVertices += d.Vertices.Length;
+				shadowVertices += shadow.Positions.Length;
+				originalBytes += 24L * d.Vertices.Length + (d.Vertices.Length > 65000 ? 4L : 2L) * offset;
+				shadowBytes += 24L * shadow.Positions.Length + (shadow.Positions.Length > 65000 ? 4L : 2L) * offset;
 			}
 			trim += d.Triangles[Buildings.Trim].Length / 3;
 			for (int m = 0; m < d.Triangles.Length; m++)
@@ -2760,7 +2782,9 @@ internal static class Program
 			}
 		}
 		Console.WriteLine("facades: " + walls + " wall triangles on " + tiles.Count + " tiles, " + mixed + " reading two atlas rows, " + cut + " with a window row cut short; " + paper + " of " + roofs + " roof covering triangles facing down; " + trim + " trim triangles");
-		return walls > 0 && mixed == 0 && cut == 0 && roofs > 0 && paper == 0 && trim > 0;
+		Console.WriteLine($"building shadows: {shadowTiles} tiles, {originalVertices} to {shadowVertices} vertices, " +
+			$"{originalBytes:N0} to {shadowBytes:N0} geometry bytes, triangle positions and bias normals match");
+		return shadowTiles > 0 && shadowBytes < originalBytes && walls > 0 && mixed == 0 && cut == 0 && roofs > 0 && paper == 0 && trim > 0;
 	}
 
 	private static bool Faces()
