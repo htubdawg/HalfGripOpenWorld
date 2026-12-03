@@ -6,7 +6,7 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Christmas review progress
 
-In [Claude's review](CHRISTMAS_REVIEW.md), items 1, 3, 4, 6, 7 and 10 are addressed. The README matches `mod.json` at 0.43.6.
+In [Claude's review](CHRISTMAS_REVIEW.md), items 1, 3, 4, 6, 7, 8, 10 and 11 are addressed. The README matches `mod.json` at 0.43.6.
 The deer room clears a pending impact when the host confirms an already known impact and restores the settled pose and kill count.
 Street lamps, their trim and Christmas firs load and unload with their tiles. Firs use a point-sampled palette for their opaque
 geometry and one emissive submesh for the bulbs and star. Fixed seasonal footprints keep pine indices and trunk positions independent
@@ -25,7 +25,7 @@ simulation pose. Keep bridge decks and approaches clear while investigating the 
 
 Item 5 has code review and passing `water`, `pondice` and `lakeice` checks. The car reset thresholds are below the ice. The deer and
 traffic water checks still keep those actors off water, and Auto guests wait for the host's date before adding ice. The ice, lamp and
-fir changes need live verification in [items 98, 101 and 102](TESTING.md). Main-thread snow material misses are the next performance
+fir changes need live verification in [items 98, 101 and 102](TESTING.md). Shared breakable prop meshes are the next performance
 item in the review.
 
 ## Gameplay fixes on `gpt-christmas-branch`
@@ -47,11 +47,12 @@ collider, and Auto guests pick up the host's date. The lot checks found 74 ploug
 grass and 32 compact mounds on tight lots. The mod compiles against the game assemblies and the pond, snow and water checks
 pass. Ice handling and the new pile shapes still need an in-game drive. See [items 101 and 102](TESTING.md).
 
-The [Christmas performance pass](CHRISTMAS.md#performance-pass) caches original pixels once per source texture and skips
-material lookups for unchanged stages. Ready streamed tiles request their exact missing stages, nearest first. The race queues
-up to 12 preparations on workers and uploads up to two prefetched materials per frame on the main thread. A regular streamed
-tile can give new preparations one frame. Immediate builds and cache misses still use the exact stage on demand. The
-original-material diagnostic continues tracking snowy materials so they can be restored when it ends.
+The [Christmas performance pass](CHRISTMAS.md#performance-pass) reads original pixels once per source texture. Workers prepare each
+requested stage and its complete mip chain. A tile keeps its original or last applied material until the current stage is ready.
+The race holds up to 12 preparations and uploads up to two shared materials per frame. The circuit changes every loaded section
+together once its materials are available. Tile building proceeds without the old completed-tile snapshot, sort or one-frame wait.
+The original-material diagnostic tracks new snowy stages and restores the latest available stage when it ends. The mod compile,
+snow mesh check and deferred material harness pass. Live checks cover the brief transitions and distant texture appearance.
 
 Road accumulation now reuses rainfall from full 45-second intervals at each active tile centre, including the first sample
 taken during tile preparation. The cache keeps at most 20 intervals from the current 900-second window. Clipped intervals

@@ -51,6 +51,7 @@ owner has reported on it.
    - Original road, roof, sidewalk, verge and lot materials appear temporarily, followed by their current snowy materials. Falling snow and decorations are hidden in separate phases and return. Ground and horizon snow colours remain throughout.
    - Check normal samples before and after each isolated change for drift. Compare mean frame times and precipitation before assigning a cause. The final normal state should match current snow accumulation.
    - During each altered phase, cancel with the setting or move the camera. Rendering should return and the log should report cancellation. Turn the setting off and on to repeat. Check pause cancellation and scene change too.
+   - In a fresh snowy race, drive or teleport into newly streamed tiles. Check that roads and roofs pick up their snow once the textures are ready. Inspect distant road markings and roof textures for flicker, and check that circuit sections change snow stage together.
 
 98. High-street lamp posts (0.42.0).
    - Drive along the high streets in a town and a village with ForceDecorations. Look for a green wreath with a red bow facing the street, red ribbon spiralling down the pole and a separate string of small bulbs. Check the posts stand on the sidewalk and leave entrances and junctions clear.

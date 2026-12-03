@@ -76,12 +76,14 @@ namespace HalfGripOpenWorld
 		{
 			internal (Material source, int stage, RoadKind wheels, RoadMesh.SnowSurface surface) Key;
 			internal Texture2D Texture;
-			internal Task<Color32[]> Pixels;
+			internal Task<Color32[][]> Pixels;
 		}
 
 		private readonly Dictionary<(Material, int, RoadKind, RoadMesh.SnowSurface), Material> snowMaterials = new Dictionary<(Material, int, RoadKind, RoadMesh.SnowSurface), Material>();
 		private readonly Dictionary<Texture2D, Color32[]> snowSourcePixels = new Dictionary<Texture2D, Color32[]>();
 		private readonly List<SnowPreparation> preparedSnow = new List<SnowPreparation>();
+		private readonly HashSet<(Material, int, RoadKind, RoadMesh.SnowSurface)> failedSnow = new HashSet<(Material, int, RoadKind, RoadMesh.SnowSurface)>();
+		private readonly Queue<TileSnow> awaitingSnowMaterials = new Queue<TileSnow>();
 
 		internal static Texture2D SnowSource(Material material) =>
 			material.GetTexture(material.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex") as Texture2D;
@@ -100,57 +102,36 @@ namespace HalfGripOpenWorld
 			Material source, int stage, RoadKind wheels, RoadMesh.SnowSurface surface) =>
 			(source, stage, surface == RoadMesh.SnowSurface.Road ? wheels : RoadKind.Street, surface);
 
+		/// <summary>Returns the shared material or queues its pixels and returns null until a frame uploads them.</summary>
 		internal Material SnowMaterial(Material source, int stage, RoadKind wheels, RoadMesh.SnowSurface surface)
 		{
 			if (stage == 0) return source;
 			var key = SnowKey(source, stage, wheels, surface);
 			if (snowMaterials.TryGetValue(key, out Material material)) return material;
 
-			SnowPreparation pending = FindSnowPreparation(key);
-			if (pending?.Pixels.Status == TaskStatus.RanToCompletion)
-				return UploadSnowMaterial(key, pending.Texture, pending.Pixels.Result);
-
-			// The car's tile and other demand misses can use the exact stage immediately without waiting on a worker.
-			Texture2D texture = SnowSource(source);
-			Color32[] pixels = RoadMesh.SnowPixels(ReadSnowSource(texture), texture.width, texture.height, stage, key.wheels, surface);
-			return UploadSnowMaterial(key, texture, pixels);
-		}
-
-		private SnowPreparation FindSnowPreparation((Material source, int stage, RoadKind wheels, RoadMesh.SnowSurface surface) key)
-		{
+			if (failedSnow.Contains(key)) return source;
 			foreach (SnowPreparation entry in preparedSnow)
-				if (entry.Key == key) return entry;
-			return null;
-		}
-
-		private bool PrepareSnowMaterial(Material source, int stage, RoadKind wheels, RoadMesh.SnowSurface surface)
-		{
-			if (stage == 0) return false;
-			var key = SnowKey(source, stage, wheels, surface);
-			if (snowMaterials.ContainsKey(key)) return false;
-			SnowPreparation pending = FindSnowPreparation(key);
-			if (pending != null) return !pending.Pixels.IsCompleted;
-			if (preparedSnow.Count >= SnowPreparations) return false;
+				if (entry.Key == key) return null;
+			if (preparedSnow.Count >= SnowPreparations) return null;
 			Texture2D texture = SnowSource(source);
-			if (texture == null || !texture.isReadable) return false;
+			if (texture == null || !texture.isReadable) return source;
 			Color32[] pixels = ReadSnowSource(texture);
-			int width = texture.width, height = texture.height;
+			int width = texture.width, height = texture.height, mipCount = texture.mipmapCount;
 			// The worker captures only pixels and scalars. Unity textures and materials stay on the main thread.
 			RoadKind layout = key.wheels;
 			preparedSnow.Add(new SnowPreparation { Key = key, Texture = texture,
-				Pixels = Task.Run(() => RoadMesh.SnowPixels(pixels, width, height, stage, layout, surface)) });
-			return true;
+				Pixels = Task.Run(() => RoadMesh.SnowMipChain(pixels, width, height, mipCount, stage, layout, surface)) });
+			return null;
 		}
 
-		private Material UploadSnowMaterial((Material source, int stage, RoadKind wheels, RoadMesh.SnowSurface surface) key,
-			Texture2D sourceTexture, Color32[] pixels)
+		private void UploadSnowMaterial((Material source, int stage, RoadKind wheels, RoadMesh.SnowSurface surface) key,
+			Texture2D sourceTexture, Color32[][] pixels)
 		{
 			Texture2D texture = RoadMesh.SnowTexture(sourceTexture, pixels, key.stage);
 			var material = new Material(key.source) { name = key.source.name + " snow " + key.stage, hideFlags = HideFlags.HideAndDontSave };
 			if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
 			if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
 			snowMaterials.Add(key, material);
-			return material;
 		}
 
 		private void UploadPreparedSnow()
@@ -164,19 +145,41 @@ namespace HalfGripOpenWorld
 					i++;
 					continue;
 				}
-				if (entry.Pixels.IsFaulted)
-					Mod.Log.LogWarning("Snow texture preparation failed: " + entry.Pixels.Exception.GetBaseException().Message);
-				else if (entry.Pixels.Status == TaskStatus.RanToCompletion && !snowMaterials.ContainsKey(entry.Key))
+				if (entry.Pixels.Status == TaskStatus.RanToCompletion)
 				{
 					if (uploaded == SnowUploadsPerFrame) break;
-					preparedSnow.RemoveAt(i);
 					UploadSnowMaterial(entry.Key, entry.Texture, entry.Pixels.Result);
 					uploaded++;
-					continue;
+				}
+				else
+				{
+					failedSnow.Add(entry.Key);
+					Mod.Log.LogWarning("Snow texture preparation failed: " + entry.Pixels.Exception?.GetBaseException().Message);
 				}
 				preparedSnow.RemoveAt(i);
 			}
 		}
+
+		internal void AwaitSnowMaterials(TileSnow tile)
+		{
+			if (tile.WaitingForMaterials) return;
+			tile.WaitingForMaterials = true;
+			awaitingSnowMaterials.Enqueue(tile);
+		}
+
+		private void UpdateSnowMaterials()
+		{
+			UploadPreparedSnow();
+			// Visit each waiting tile at most once per frame, including tiles with only settled roof slots.
+			int attempts = Math.Min(awaitingSnowMaterials.Count, 32);
+			for (int i = 0; i < attempts; i++)
+			{
+				TileSnow tile = awaitingSnowMaterials.Dequeue();
+				tile.WaitingForMaterials = false;
+				if (!tile.Removed) tile.ApplyPendingMaterials();
+			}
+		}
+
 		private float underwater;
 
 		private readonly Dictionary<long, TileSnow> surfaceTiles = new Dictionary<long, TileSnow>();
@@ -189,7 +192,7 @@ namespace HalfGripOpenWorld
 		private float nextSnowSample;
 		private readonly Dictionary<long, TileSnow> circuitSnowTiles = new Dictionary<long, TileSnow>();
 		private Storms.TileSnowSamples circuitSnowSamples;
-		private int circuitSnowStage;
+		private int circuitSnowStage, circuitSnowTarget;
 		private float nextCircuitSnowSample;
 
 		// A client may stream some tiles before receiving the race's calendar.
@@ -235,7 +238,6 @@ namespace HalfGripOpenWorld
 			internal double Elevation;
 			internal Storms.RoadSnow? RoadCover;
 			internal Storms.TileSnowSamples RoadSamples;
-			internal int SnowPreparedFrame = -1;
 			internal TileSnow Surfaces;
 			/// <summary>The map picture, for <see cref="MapView"/>.</summary>
 			internal Color32[] Map;
@@ -346,7 +348,7 @@ namespace HalfGripOpenWorld
 
 		private void UpdateSnow()
 		{
-			UploadPreparedSnow();
+			UpdateSnowMaterials();
 			if (bareSnowMaterials != ChristmasPerf.BareMaterials)
 			{
 				bareSnowMaterials = ChristmasPerf.BareMaterials;
@@ -411,14 +413,22 @@ namespace HalfGripOpenWorld
 
 		private void UpdateCircuitSnow(Storms storms)
 		{
-			if (circuitSnowTiles.Count == 0 || Time.unscaledTime < nextCircuitSnowSample) return;
-			nextCircuitSnowSample = Time.unscaledTime + 5f;
-			// Sample at the circuit itself and swap every loaded section in the same frame.
-			circuitSnowSamples ??= new Storms.TileSnowSamples(Circuit.Cx, Circuit.Cz, Circuit.P0);
-			int stage = RoadMesh.SnowStage(circuitSnowSamples.CoverAt(storms, Sky.SnowClock).At(RoadKind.Street));
-			if (stage == circuitSnowStage) return;
-			circuitSnowStage = stage;
-			foreach (TileSnow tile in circuitSnowTiles.Values) tile.ShowCircuit(stage);
+			if (circuitSnowTiles.Count == 0) return;
+			if (Time.unscaledTime >= nextCircuitSnowSample)
+			{
+				nextCircuitSnowSample = Time.unscaledTime + 5f;
+				circuitSnowSamples ??= new Storms.TileSnowSamples(Circuit.Cx, Circuit.Cz, Circuit.P0);
+				circuitSnowTarget = RoadMesh.SnowStage(circuitSnowSamples.CoverAt(storms, Sky.SnowClock).At(RoadKind.Street));
+			}
+			if (circuitSnowTarget == circuitSnowStage) return;
+			// Keep every piece on the previous stage until the whole circuit can change together.
+			bool ready = CircuitMaterial(gravelMaterial);
+			foreach (Material source in circuitMaterials) ready &= CircuitMaterial(source);
+			if (!ready) return;
+			circuitSnowStage = circuitSnowTarget;
+			foreach (TileSnow tile in circuitSnowTiles.Values) tile.ShowCircuit(circuitSnowStage);
+
+			bool CircuitMaterial(Material source) => SnowMaterial(source, circuitSnowTarget, RoadKind.Street, RoadMesh.SnowSurface.Circuit) != null;
 		}
 
 		private void Update()
@@ -837,7 +847,7 @@ namespace HalfGripOpenWorld
 					breakableProps.Remove(key);
 					houseDecorations.Remove(key);
 					pendingIce.Remove(key);
-					if (snowTiles.TryGetValue(key, out TileSnow old)) old.Removed = true;
+					if (surfaceTiles.TryGetValue(key, out TileSnow old)) old.Removed = true;
 					snowTiles.Remove(key);
 					circuitSnowTiles.Remove(key);
 					surfaceTiles.Remove(key);
@@ -861,23 +871,8 @@ namespace HalfGripOpenWorld
 			float reach = (radius + 0.5f) * (radius + 0.5f);
 			bool Near(Heights h) => (h.Tx - cx) * (h.Tx - cx) + (h.Tz - cz) * (h.Tz - cz) <= keep
 				|| (far && (h.Tx - fx) * (h.Tx - fx) + (h.Tz - fz) * (h.Tz - fz) <= farKeep);
-			double? snow = SettledSnow;
-			if (snow.HasValue && !done.IsEmpty && (snow.Value > 0 || Weather.Storms?.SnowLine < Storms.NoSnowLine))
+			for (int i = 0; i < BuildsPerFrame && done.TryDequeue(out Heights h); i++)
 			{
-				Heights[] ready = done.ToArray();
-				Array.Sort(ready, (a, b) => Distance(Key(a.Tx, a.Tz), cx, cz).CompareTo(Distance(Key(b.Tx, b.Tz), cx, cz)));
-				foreach (Heights h in ready)
-				{
-					if (h.SnowPreparedFrame < 0 && h.Error == null && Near(h) && !tiles.ContainsKey(Key(h.Tx, h.Tz)) &&
-						PrepareTileSnow(h, snow.Value))
-						h.SnowPreparedFrame = Time.frameCount;
-				}
-			}
-			for (int i = 0; i < BuildsPerFrame && done.TryPeek(out Heights next); i++)
-			{
-				// Give newly queued pixel work one frame. A late worker never holds up the car or adds another frame of delay.
-				if (next.SnowPreparedFrame == Time.frameCount && Near(next) && !tiles.ContainsKey(Key(next.Tx, next.Tz))) break;
-				if (!done.TryDequeue(out Heights h)) break;
 				working.Remove(Key(h.Tx, h.Tz));
 				if (h.Error != null)
 				{
@@ -929,6 +924,7 @@ namespace HalfGripOpenWorld
 				}
 				wanted.Sort(first, wanted.Count - first, Comparer<long>.Create((a, b) => Distance(a, fx, fz).CompareTo(Distance(b, fx, fz))));
 			}
+			double? snow = SettledSnow;
 			for (int i = 0; i < wanted.Count && working.Count < Workers; i++)
 			{
 				long key = wanted[i];
@@ -950,35 +946,6 @@ namespace HalfGripOpenWorld
 					}
 					done.Enqueue(result);
 				});
-			}
-		}
-
-		private bool PrepareTileSnow(Heights tile, double cover)
-		{
-			if (RoadMesh.SnowStage(cover) == 0 && !tile.RoadCover.HasValue && circuitSnowStage == 0) return false;
-			Storms.RoadSnow road = tile.RoadCover ?? new Storms.RoadSnow(cover);
-			bool preparing = false;
-			Prepare("Roads", tile.Road, roadMaterials);
-			Prepare("Median", tile.Median, roadMaterials);
-			Prepare("Shoopz Access", tile.ShoopzAccess, accessMaterials);
-			if (tile.Verges != null) Prepare("Verges", tile.Verges, new[] { vergeMaterial });
-			if (tile.Sidewalks != null) Prepare("Sidewalks", tile.Sidewalks, new[] { sidewalkMaterial });
-			Prepare("Tracks", tile.Tracks, trackMaterials);
-			Prepare("Circuit", tile.CircuitTrack, circuitMaterials);
-			if (tile.Gravel != null) Prepare("Gravel", tile.Gravel, new[] { gravelMaterial });
-			Prepare("Buildings", tile.Buildings?.Mesh, buildingMaterials);
-			return preparing;
-
-			void Prepare(string name, RoadMeshData mesh, Material[] materials)
-			{
-				if (mesh == null) return;
-				for (int slot = 0; slot < mesh.Triangles.Length; slot++)
-				{
-					if (mesh.Triangles[slot].Length == 0 ||
-						!TileSnow.SnowSlot(name, slot, out RoadKind kind, out RoadMesh.SnowSurface finish, out bool moving)) continue;
-					int stage = finish == RoadMesh.SnowSurface.Circuit ? circuitSnowStage : RoadMesh.SnowStage(moving ? road.At(kind) : cover);
-					preparing |= PrepareSnowMaterial(materials[slot], stage, kind, finish);
-				}
 			}
 		}
 
@@ -1958,6 +1925,8 @@ namespace HalfGripOpenWorld
 			snowMaterials.Clear();
 			snowSourcePixels.Clear();
 			preparedSnow.Clear();
+			failedSnow.Clear();
+			awaitingSnowMaterials.Clear();
 			FramePerf.Remove();
 			if (Instance == this)
 			{
@@ -2010,7 +1979,7 @@ namespace HalfGripOpenWorld
 			internal MeshRenderer Renderer;
 			internal Material[] Sources, Shown;
 			// Keep tracking the snowy materials while the original-material diagnostic is showing the sources.
-			internal byte[] SnowStages;
+			internal byte[] SnowStages, TargetStages;
 			internal List<(int index, RoadKind kind, RoadMesh.SnowSurface finish, bool dynamic)> Slots =
 				new List<(int, RoadKind, RoadMesh.SnowSurface, bool)>();
 		}
@@ -2035,6 +2004,7 @@ namespace HalfGripOpenWorld
 		private bool hasRoad;
 		internal readonly long Key;
 		internal bool Removed;
+		internal bool WaitingForMaterials;
 		internal GameObject ParkingTracks;
 		internal GameObject SnowmanGroup;
 
@@ -2109,7 +2079,8 @@ namespace HalfGripOpenWorld
 				int slot = sourceSlots == null ? index : sourceSlots[index];
 				if (!SnowSlot(name, slot, out RoadKind kind, out RoadMesh.SnowSurface finish, out bool moving)) continue;
 				if (Streamer.SnowSource(materials[index]) == null) continue;
-				group ??= new Surface { Renderer = renderer, Sources = materials, SnowStages = new byte[materials.Length] };
+				group ??= new Surface { Renderer = renderer, Sources = materials, SnowStages = new byte[materials.Length],
+					TargetStages = new byte[materials.Length] };
 				group.Slots.Add((index, kind, finish, moving));
 				hasRoad |= moving;
 			}
@@ -2140,7 +2111,7 @@ namespace HalfGripOpenWorld
 			{
 				bool changed = false;
 				foreach (var slot in group.Slots) changed |= SetStage(group, slot, stage);
-				if (changed) group.Renderer.sharedMaterials = ChristmasPerf.BareMaterials ? group.Sources : group.Shown;
+				if (changed && !ChristmasPerf.BareMaterials) group.Renderer.sharedMaterials = group.Shown;
 			}
 		}
 
@@ -2164,9 +2135,8 @@ namespace HalfGripOpenWorld
 			}
 			if (SnowmanGroup != null) SnowmanGroup.SetActive(cover > Snowmen.Cover);
 			Show(sampled ?? new Storms.RoadSnow(cover), cover, true);
-			// Once settled, the periodic road update only visits renderers with road slots.
-			foreach (Surface group in surfaces) group.Slots.RemoveAll(slot => !slot.dynamic);
-			surfaces.RemoveAll(group => group.Slots.Count == 0);
+			// Keep the settled slots for deferred uploads and the diagnostic. Only road groups need polling.
+			surfaces.RemoveAll(group => !group.Slots.Exists(slot => slot.dynamic));
 		}
 
 		private void Show(Storms.RoadSnow road, double cover, bool settling)
@@ -2187,19 +2157,36 @@ namespace HalfGripOpenWorld
 					int stage = RoadMesh.SnowStage(slot.dynamic ? road.At(slot.kind) : cover);
 					changed |= SetStage(group, slot, stage);
 				}
-				if (changed) group.Renderer.sharedMaterials = ChristmasPerf.BareMaterials ? group.Sources : group.Shown;
+				if (changed && !ChristmasPerf.BareMaterials) group.Renderer.sharedMaterials = group.Shown;
 			}
 		}
 
 		private bool SetStage(Surface group, (int index, RoadKind kind, RoadMesh.SnowSurface finish, bool dynamic) slot, int stage)
 		{
+			group.TargetStages[slot.index] = (byte)stage;
 			if (stage == group.SnowStages[slot.index]) return false;
 			Material source = group.Sources[slot.index];
 			Material material = owner.SnowMaterial(source, stage, slot.kind, slot.finish);
+			if (material == null)
+			{
+				owner.AwaitSnowMaterials(this);
+				return false;
+			}
 			group.Shown ??= (Material[])group.Sources.Clone();
 			group.Shown[slot.index] = material;
 			group.SnowStages[slot.index] = (byte)stage;
 			return true;
+		}
+
+		internal void ApplyPendingMaterials()
+		{
+			foreach (Surface group in renderSurfaces)
+			{
+				bool changed = false;
+				foreach (var slot in group.Slots)
+					changed |= SetStage(group, slot, group.TargetStages[slot.index]);
+				if (changed && !ChristmasPerf.BareMaterials) group.Renderer.sharedMaterials = group.Shown;
+			}
 		}
 
 		private void ShowPiles(double cover)

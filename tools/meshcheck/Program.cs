@@ -773,7 +773,15 @@ internal static class Program
 				}
 			}
 		}
-		return source.SequenceEqual(original);
+		if (!source.SequenceEqual(original)) return false;
+
+		// A 5×3 texture exercises odd edges. Its last column and row must contribute to the mip chain.
+		var edge = new Color32[15];
+		edge[14] = new Color32(150, 60, 30, 240);
+		Color32[][] mips = RoadMesh.SnowMipChain(edge, 5, 3, 3, 0, RoadKind.Street, RoadMesh.SnowSurface.Settled);
+		return mips[0].SequenceEqual(edge) && mips[1].Length == 2 && mips[2].Length == 1 &&
+			mips[1][0].Equals(new Color32(0, 0, 0, 0)) && mips[1][1].Equals(new Color32(17, 7, 3, 27)) &&
+			mips[2][0].Equals(new Color32(9, 4, 2, 14));
 	}
 
 	private static bool RoofSnowChecks()

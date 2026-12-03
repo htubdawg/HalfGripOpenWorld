@@ -1771,16 +1771,53 @@ namespace HalfGripOpenWorld
 			return pixels;
 		}
 
-		internal static Texture2D SnowTexture(Texture2D source, Color32[] pixels, int stage)
+		/// <summary>Prepares the snowy base level and its lower-resolution copies on the same worker.</summary>
+		internal static Color32[][] SnowMipChain(Color32[] source, int width, int height, int levels, int stage, RoadKind wheels, SnowSurface surface)
+		{
+			var mips = new Color32[levels][];
+			mips[0] = SnowPixels(source, width, height, stage, wheels, surface);
+			for (int level = 1; level < levels; level++)
+			{
+				int w = Math.Max(1, width / 2), h = Math.Max(1, height / 2);
+				Color32[] previous = mips[level - 1], next = new Color32[w * h];
+				for (int y = 0; y < h; y++)
+				{
+					int y0 = y * height / h, y1 = (y + 1) * height / h;
+					for (int x = 0; x < w; x++)
+					{
+						int x0 = x * width / w, x1 = (x + 1) * width / w;
+						int r = 0, g = 0, b = 0, a = 0;
+						for (int j = y0; j < y1; j++)
+							for (int i = x0; i < x1; i++)
+							{
+								Color32 pixel = previous[j * width + i];
+								r += pixel.r;
+								g += pixel.g;
+								b += pixel.b;
+								a += pixel.a;
+							}
+						int count = (x1 - x0) * (y1 - y0), half = count / 2;
+						next[y * w + x] = new Color32((byte)((r + half) / count), (byte)((g + half) / count),
+							(byte)((b + half) / count), (byte)((a + half) / count));
+					}
+				}
+				mips[level] = next;
+				width = w;
+				height = h;
+			}
+			return mips;
+		}
+
+		internal static Texture2D SnowTexture(Texture2D source, Color32[][] pixels, int stage)
 		{
 			int w = source.width, h = source.height;
-			Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, source.mipmapCount > 1)
+			Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, pixels.Length, false)
 			{
 				name = source.name + " snow " + stage, wrapModeU = source.wrapModeU, wrapModeV = source.wrapModeV, anisoLevel = source.anisoLevel,
 				filterMode = source.filterMode, hideFlags = HideFlags.HideAndDontSave
 			};
-			t.SetPixels32(pixels);
-			t.Apply(source.mipmapCount > 1, true);
+			for (int level = 0; level < pixels.Length; level++) t.SetPixels32(pixels[level], level);
+			t.Apply(false, true);
 			return t;
 		}
 
