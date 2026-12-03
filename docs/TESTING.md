@@ -79,6 +79,6 @@ owner has reported on it.
      - Follow the varying tyre tracks and look for occasional diagonal cuts across open pavement. Drive into Shoopz via its entrance and out via its exit in ForceWinter and Off. Check that the paving joins the road and lot smoothly and the arrows are readable from the car.
      - In a room, check that joining during December Auto brings in the seasonal props after receiving the host's date. With one player set to Off, check that their race follows their own override.
 
-102. Winter park ponds.
-     - In ForceWinter, drive from a park lawn onto a pond. Check that the frost reaches the banks, the ice supports the car and braking or turning loses grip on it. Repeat after streaming away and returning.
-     - Repeat in Off and check for open water. In a winter Auto room, check that an Auto guest gets the same ice after receiving the host's date. Check that rivers and lakes still show open water in winter.
+102. Winter lakes and park ponds.
+     - In ForceWinter, approach a lake from beyond the loaded tiles and check its ice colour in the far view. Drive onto the lake and a park pond. Check that the ice supports the car and reduces tyre grip. Cross a lake tile boundary and check for seams in the surface or grip. Repeat after streaming away and returning.
+     - In Off, check that lakes and ponds are open water. In a winter Auto room, check that an Auto guest gets the same ice after receiving the host's date. Check that rivers and the bay stay open in winter, including where a river meets a lake.

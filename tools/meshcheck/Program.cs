@@ -121,6 +121,7 @@ internal static class Program
 			("plants", Plants),
 			("parks", ParkChecks),
 			("pondice", PondIceChecks),
+			("lakeice", LakeIceChecks),
 			("christmas", ChristmasChecks),
 			("streetlamps", StreetLampChecks),
 			("snow", SnowChecks),
@@ -2253,25 +2254,98 @@ internal static class Program
 		foreach (SeasonMode mode in Enum.GetValues(typeof(SeasonMode)))
 		{
 			var season = new RaceSeason(18, mode, null);
-			if (season.FrozenPonds != (mode == SeasonMode.ForceWinter)) return false;
+			if (season.FrozenInlandWater != (mode == SeasonMode.ForceWinter)) return false;
 			for (int month = 1; month <= 12; month++)
 			{
 				var host = new RaceSeason(18, SeasonMode.Auto, new DateTime(2026, month, 1));
 				season = new RaceSeason(18, mode, null);
 				if (!season.Accept(host.Packet())) return false;
 				bool frozen = mode == SeasonMode.ForceWinter || mode != SeasonMode.Off && (month <= 2 || month == 12);
-				if (season.FrozenPonds != frozen) return false;
+				if (season.FrozenInlandWater != frozen) return false;
 			}
 		}
 		Console.WriteLine($"pondice: {count} flat park pond surfaces, season modes and host date checked");
 		return count > 0;
 	}
 
+	private static bool LakeIceChecks()
+	{
+		const float tile = WorldGen.TileSize;
+		bool Covers(RoadMeshData mesh, int tx, int tz, double x, double z, double level)
+		{
+			if (mesh == null) return false;
+			for (int k = 0; k < mesh.Vertices.Length; k += 4)
+			{
+				Vector3 a = mesh.Vertices[k], b = mesh.Vertices[k + 3];
+				if (x >= tx * tile + a.x && x <= tx * tile + b.x && z >= tz * tile + a.z && z <= tz * tile + b.z &&
+					Math.Abs(a.y - level - Network.Lift) < 0.01 && mesh.Vertices[k + 1].x == a.x && mesh.Vertices[k + 2].z == a.z)
+					return true;
+			}
+			return false;
+		}
+
+		var tiles = new Dictionary<(int tx, int tz), RoadMeshData>();
+		int wetCells = 0;
+		foreach (var (level, cells) in Rivers.Lakes)
+		{
+			foreach (int cell in cells)
+			{
+				double x = Rivers.GridMin + (cell % Rivers.GridN + 0.5) * Rivers.GridSize;
+				double z = Rivers.GridMin + (cell / Rivers.GridN + 0.5) * Rivers.GridSize;
+				if (!Rivers.Water(x, z, out double surface, out bool inland) || !inland || surface != level) return false;
+				int tx = (int)Math.Floor(x / tile), tz = (int)Math.Floor(z / tile);
+				if (!tiles.TryGetValue((tx, tz), out RoadMeshData lake))
+				{
+					WaterMesh.Build(tx, tz, tile, out lake);
+					if (lake == null || lake.Vertices.Length % 4 != 0) return false;
+					tiles.Add((tx, tz), lake);
+					for (int k = 0; k < lake.Vertices.Length; k++)
+					{
+						Vector3 v = lake.Vertices[k];
+						if (v.y <= WorldGen.SeaLevel + Network.Lift ||
+							Math.Abs(lake.Uv[k].x * 256 - (v.x + tx * tile)) > 0.01 ||
+							Math.Abs(lake.Uv[k].y * 256 - (v.z + tz * tile)) > 0.01) return false;
+					}
+				}
+				if (!Covers(lake, tx, tz, x, z, level)) return false;
+				wetCells++;
+			}
+		}
+		// Here the lake's shoreline ring extends over an outlet's lower channel, outside the lake itself.
+		const double outletX = 5855.0, outletZ = -5961.0;
+		int outletTx = (int)Math.Floor(outletX / tile), outletTz = (int)Math.Floor(outletZ / tile);
+		double shore = Rivers.DrawnWater(outletX, outletZ);
+		RoadMeshData outlet = WaterMesh.Build(outletTx, outletTz, tile, out RoadMeshData outletIce);
+		if (!Rivers.Water(outletX, outletZ, out double channel, out bool outletInland) || outletInland || !(shore > channel) ||
+			!Covers(outlet, outletTx, outletTz, outletX, outletZ, shore) || Covers(outletIce, outletTx, outletTz, outletX, outletZ, shore))
+			return false;
+
+		FarGrid.Ensure();
+		byte[] summer = FarGrid.Picture(0), winter = FarGrid.Picture(0, true);
+		int frozenPixels = 0, riverPixels = 0, seaPixels = 0;
+		for (int p = 0; p < summer.Length; p += 4)
+		{
+			// Check the picture's unobstructed water pixels, skipping bridges and antialiased banks.
+			if (summer[p] != 44 || summer[p + 1] != 79 || summer[p + 2] != 120) continue;
+			int i = p / 4;
+			double x = -WorldGen.Half + (i % FarGrid.Pixels + 0.5) * FarGrid.Pixel;
+			double z = -WorldGen.Half + (i / FarGrid.Pixels + 0.5) * FarGrid.Pixel;
+			if (!Rivers.Water(x, z, out double level, out bool inland)) continue;
+			if (inland != (winter[p] > summer[p])) return false;
+			if (inland) frozenPixels++;
+			else if (level == WorldGen.SeaLevel) seaPixels++;
+			else riverPixels++;
+		}
+		Console.WriteLine($"lakeice: {Rivers.Lakes.Count} lakes, {wetCells} grid cells covered by lake meshes; " +
+			$"{frozenPixels} inland water pixels frozen, {riverPixels} river and {seaPixels} sea pixels open in the far view");
+		return wetCells > 0 && frozenPixels > 0 && riverPixels > 0 && seaPixels > 0;
+	}
+
 	private static bool SeaStrip()
 	{
 		const float tile = 250f;
 		int tx = (int)Math.Floor(7500.0 / tile), tz = (int)Math.Floor(-9006.0 / tile);
-		RoadMeshData water = WaterMesh.Build(tx, tz, tile);
+		RoadMeshData water = WaterMesh.Build(tx, tz, tile, out _);
 		double ox = tx * tile, oz = tz * tile;
 		int exposed = 0, samples = 0;
 		double worst = 0.0;
@@ -2595,7 +2669,8 @@ internal static class Program
 			{
 				RoadMeshData road = RoadMesh.Build(tx, tz, 250f, Terrain, out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median, out RoadMeshData access);
 				RoadMeshData circuit = CircuitMesh.Build(tx, tz, 250f, out RoadMeshData gravel);
-				foreach (RoadMeshData d in new[] { road, median, access, verges, sidewalks, tracks, WaterMesh.Build(tx, tz, 250f),
+				RoadMeshData water = WaterMesh.Build(tx, tz, 250f, out RoadMeshData lakes);
+				foreach (RoadMeshData d in new[] { road, median, access, verges, sidewalks, tracks, water, lakes,
 					WaterMesh.BuildPonds(tx, tz, 250f), circuit, gravel })
 				{
 					if (d == null)

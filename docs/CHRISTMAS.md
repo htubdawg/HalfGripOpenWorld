@@ -87,7 +87,7 @@ whole map (`RoadMesh.Materials`). So no smooth blend on the graphics card; the p
   change covers the near ground, the far view and the horizon. Set once a race from `SnowCover`.
 - **Roofs** white, **pines** tinted white on their upward faces, **grass tufts** not scattered with snow lying: in the per-race material
   and colour setup `Buildings` and `Foliage` already do.
-- **Park ponds** freeze in December through February and in ForceWinter. Their ice has a solid surface with low tyre grip. Other water uses its usual surface. An Auto guest uses the host's date as soon as it arrives.
+- **Lakes and park ponds** freeze in December through February and in ForceWinter. The ice supports cars and has low tyre grip. Rivers and the bay stay liquid. An Auto guest uses the host's date as soon as it arrives.
 - **Later**: slower traffic in snow (it touches the lockstep simulation and its checks).
 
 ## Snowmen and ploughed snow

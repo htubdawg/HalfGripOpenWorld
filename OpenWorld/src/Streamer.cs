@@ -56,7 +56,7 @@ namespace HalfGripOpenWorld
 		private Material sidewalkMaterial;
 		private Material[] trackMaterials;
 		private Material waterMaterial;
-		private Material pondIceMaterial;
+		private Material lakeIceMaterial, pondIceMaterial;
 		private Material[] buildingMaterials;
 		private Material[] circuitMaterials;
 		private Material gravelMaterial;
@@ -215,7 +215,8 @@ namespace HalfGripOpenWorld
 		internal TownDecorations Decorations;
 		private readonly Dictionary<long, MeshRenderer> houseDecorations = new Dictionary<long, MeshRenderer>();
 		private bool showHouseDecorations;
-		private readonly Dictionary<long, MeshRenderer> pendingPonds = new Dictionary<long, MeshRenderer>();
+		private readonly Dictionary<long, (MeshRenderer lake, MeshRenderer pond)> pendingIce =
+			new Dictionary<long, (MeshRenderer lake, MeshRenderer pond)>();
 		// Prepare trim for room guests while the host's date is pending, then reveal it only in season.
 		private static bool? HouseDecorationSeason => Weather.Season?.Date.HasValue == true ? Weather.Season.Decorations : (bool?)null;
 		private static bool ShowHouseDecorations => HouseDecorationSeason == true && !ChristmasPerf.HideDecorations;
@@ -249,6 +250,7 @@ namespace HalfGripOpenWorld
 			internal RoadMeshData Tracks;
 			internal RoadMeshData ShoopzAccess;
 			internal RoadMeshData Water;
+			internal RoadMeshData Lakes;
 			internal RoadMeshData Ponds;
 			internal RoadMeshData CircuitTrack;
 			internal RoadMeshData Gravel;
@@ -433,11 +435,11 @@ namespace HalfGripOpenWorld
 				showHouseDecorations = showTrim;
 				foreach (MeshRenderer renderer in houseDecorations.Values) renderer.forceRenderingOff = !showTrim;
 			}
-			if (pendingPonds.Count > 0 && Weather.Season?.Date.HasValue == true)
+			if (pendingIce.Count > 0 && Weather.Season?.Date.HasValue == true)
 			{
-				if (Weather.Season.FrozenPonds)
-					foreach (MeshRenderer pond in pendingPonds.Values) FreezePond(pond);
-				pendingPonds.Clear();
+				if (Weather.Season.FrozenInlandWater)
+					foreach (var (lake, pond) in pendingIce.Values) FreezeInlandWater(lake, pond);
+				pendingIce.Clear();
 			}
 			long snowStarted = FramePerf.Now;
 			UpdateSnow();
@@ -832,7 +834,7 @@ namespace HalfGripOpenWorld
 					tiles.Remove(key);
 					breakableProps.Remove(key);
 					houseDecorations.Remove(key);
-					pendingPonds.Remove(key);
+					pendingIce.Remove(key);
 					if (snowTiles.TryGetValue(key, out TileSnow old)) old.Removed = true;
 					snowTiles.Remove(key);
 					circuitSnowTiles.Remove(key);
@@ -1059,7 +1061,8 @@ namespace HalfGripOpenWorld
 				ShoopzAccess = access,
 				Sidewalks = sidewalks,
 				Tracks = tracks,
-				Water = WaterMesh.Build(tx, tz, TileSize),
+				Water = WaterMesh.Build(tx, tz, TileSize, out RoadMeshData lakes),
+				Lakes = lakes,
 				Ponds = WaterMesh.BuildPonds(tx, tz, TileSize),
 				CircuitTrack = circuit,
 				Gravel = gravel,
@@ -1408,14 +1411,15 @@ namespace HalfGripOpenWorld
 			Part(go.transform, "Tracks", data, data.Tracks, trackMaterials, true, TrackGrip, TrackDrag);
 			Part(go.transform, "Circuit", data, data.CircuitTrack, circuitMaterials, true, 1f, 1f);
 			Part(go.transform, "Gravel", data, data.Gravel, new[] { gravelMaterial }, true, GravelGrip, GravelDrag);
-			Part(go.transform, "Water", data, data.Water, new[] { waterMaterial }, false, 1f, 1f);
-			if (data.Ponds != null)
+			if (data.Water != null || data.Lakes != null || data.Ponds != null)
 			{
-				GameObject pond = Part(go.transform, "Park Ponds", data, data.Ponds, new[] { waterMaterial }, false, 1f, 1f);
-				MeshRenderer pondRenderer = pond.GetComponent<MeshRenderer>();
-				if (Weather.Season?.FrozenPonds == true) FreezePond(pondRenderer);
-				else if (Weather.Season != null && !Weather.Season.Date.HasValue && Weather.Season.Mode != SeasonMode.Off)
-					pendingPonds.Add(key, pondRenderer);
+				Material[] water = { waterMaterial };
+				Part(go.transform, "Water", data, data.Water, water, false, 1f, 1f);
+				MeshRenderer lake = Part(go.transform, "Lakes", data, data.Lakes, water, false, 1f, 1f)?.GetComponent<MeshRenderer>();
+				MeshRenderer pond = Part(go.transform, "Park Ponds", data, data.Ponds, water, false, 1f, 1f)?.GetComponent<MeshRenderer>();
+				if (Weather.Season?.FrozenInlandWater == true) FreezeInlandWater(lake, pond);
+				else if ((lake != null || pond != null) && Weather.Season != null && !Weather.Season.Date.HasValue && Weather.Season.Mode != SeasonMode.Off)
+					pendingIce.Add(key, (lake, pond));
 			}
 			RoadMeshData buildings = data.Buildings?.Mesh;
 			if (buildings != null && snow.HasValue && RoadMesh.SnowStage(snow.Value) == 0)
@@ -1473,12 +1477,17 @@ namespace HalfGripOpenWorld
 			}
 		}
 
-		private void FreezePond(MeshRenderer pond)
+		private void FreezeInlandWater(MeshRenderer lake, MeshRenderer pond)
 		{
-			pondIceMaterial ??= WaterMesh.IceMaterial(waterMaterial.shader);
-			pond.sharedMaterial = pondIceMaterial;
-			pond.gameObject.AddComponent<MeshCollider>().sharedMesh = pond.GetComponent<MeshFilter>().sharedMesh;
-			HandlingModifier handling = pond.gameObject.AddComponent<HandlingModifier>();
+			if (lake != null) FreezeWater(lake, lakeIceMaterial ??= WaterMesh.IceMaterial(waterMaterial.shader, true));
+			if (pond != null) FreezeWater(pond, pondIceMaterial ??= WaterMesh.IceMaterial(waterMaterial.shader, false));
+		}
+
+		private static void FreezeWater(MeshRenderer water, Material ice)
+		{
+			water.sharedMaterial = ice;
+			water.gameObject.AddComponent<MeshCollider>().sharedMesh = water.GetComponent<MeshFilter>().sharedMesh;
+			HandlingModifier handling = water.gameObject.AddComponent<HandlingModifier>();
 			handling.gripModifier = 0.30f;
 			handling.resistanceModifier = 1f;
 			handling.background = true;
@@ -1956,7 +1965,7 @@ namespace HalfGripOpenWorld
 		{
 			WorldAssets.Free(snowMaterials.Values);
 			if (parkingTracksMaterial != null) WorldAssets.Free(parkingTracksMaterial);
-			WorldAssets.Free(new[] { pileMaterial, snowmanMaterial, pondIceMaterial });
+			WorldAssets.Free(new[] { pileMaterial, snowmanMaterial, lakeIceMaterial, pondIceMaterial });
 			if (snowmanMesh != null) Destroy(snowmanMesh);
 			snowMaterials.Clear();
 			snowSourcePixels.Clear();

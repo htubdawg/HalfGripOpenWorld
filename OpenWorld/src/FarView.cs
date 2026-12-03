@@ -354,10 +354,11 @@ namespace HalfGripOpenWorld
 			if (mipping == null)
 			{
 				double snow = Weather.Storms?.SnowCover ?? 0;
+				bool frozen = Weather.Season?.FrozenInlandWater == true;
 				int p = FarGrid.Pixels;
 				mipping = Task.Run(() =>
 				{
-					byte[] colours = FarGrid.Picture(snow);
+					byte[] colours = FarGrid.Picture(snow, frozen);
 					return (colours, Mips(colours, p));
 				});
 				return;
@@ -375,7 +376,7 @@ namespace HalfGripOpenWorld
 			{
 				Mod.Log.LogWarning("Far view: the picture's mipmaps could not be made on a worker (Unity makes them): " + mipping.Exception?.GetBaseException().Message);
 			}
-			RacePicture ??= FarGrid.Picture(Weather.Storms?.SnowCover ?? 0);
+			RacePicture ??= FarGrid.Picture(Weather.Storms?.SnowCover ?? 0, Weather.Season?.FrozenInlandWater == true);
 			mipping = null;
 			Picture(chain);
 		}

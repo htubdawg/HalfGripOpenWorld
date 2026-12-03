@@ -710,13 +710,19 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>The water surface at (x, z) if (x, z) is in a river's channel, a lake, the sea or a park's pond.</summary>
-		internal static bool Water(double x, double z, out double level)
+		internal static bool Water(double x, double z, out double level) => Water(x, z, out level, out _);
+
+		/// <summary>Also reports whether this water is a lake or pond that can freeze.</summary>
+		internal static bool Water(double x, double z, out double level, out bool inland)
 		{
 			if (Parks.Pond(x, z, 0.0, out level))
 			{
+				inland = true;
 				return true;
 			}
 			level = SurfaceAt(x, z);
+			// The lake generator only fills hollows above the sea's level.
+			inland = level > WorldGen.SeaLevel;
 			if (!double.IsNaN(level))
 			{
 				return true;
@@ -728,6 +734,32 @@ namespace HalfGripOpenWorld
 			}
 			level = w;
 			return true;
+		}
+
+		/// <summary>Whether a low river ribbon can overlap a lake's shoreline cell outside the lake proper.</summary>
+		internal static bool RiverUnder(double x, double z, double size, double level)
+		{
+			double right = x + size, top = z + size;
+			int x0 = CellOf(x), x1 = CellOf(right), z0 = CellOf(z), z1 = CellOf(top);
+			for (int j = z0; j <= z1; j++)
+			{
+				for (int i = x0; i <= x1; i++)
+				{
+					int cell = j * Cells + i;
+					for (int k = cellStart[cell]; k < cellStart[cell + 1]; k++)
+					{
+						long item = cellItems[k];
+						River river = All[(int)(item >> 32)];
+						int a = (int)(uint)item, b = a + 1;
+						if (Math.Min(river.W[a], river.W[b]) > level + 0.02) continue;
+						double width = Edge(Math.Max(river.Half[a], river.Half[b]));
+						if (Math.Max(river.X[a], river.X[b]) + width > x && Math.Min(river.X[a], river.X[b]) - width < right &&
+							Math.Max(river.Z[a], river.Z[b]) + width > z && Math.Min(river.Z[a], river.Z[b]) - width < top)
+							return true;
+					}
+				}
+			}
+			return false;
 		}
 
 		/// <summary>

@@ -13,7 +13,7 @@ namespace HalfGripOpenWorld
 		private static Dictionary<long, List<long>> pieces;
 		private static readonly object gate = new object();
 
-		internal static RoadMeshData Build(int tx, int tz, float tileSize)
+		internal static RoadMeshData Build(int tx, int tz, float tileSize, out RoadMeshData lakes)
 		{
 			Network.Ensure();
 			double ox = tx * (double)tileSize, oz = tz * (double)tileSize;
@@ -68,7 +68,9 @@ namespace HalfGripOpenWorld
 				}
 			}
 
-			// Lakes and sea, cell by cell.
+			// Preserve the drawn shoreline, splitting the inland quads from the rivers and sea so only they can freeze.
+			List<Vector3> lakeVertices = null;
+			List<int> lakeTris = null;
 			double size = Rivers.GridSize;
 			int i0 = (int)Math.Floor((ox - Rivers.GridMin) / size), i1 = (int)Math.Floor((ox + tileSize - Rivers.GridMin) / size);
 			int j0 = (int)Math.Floor((oz - Rivers.GridMin) / size), j1 = (int)Math.Floor((oz + tileSize - Rivers.GridMin) / size);
@@ -99,15 +101,21 @@ namespace HalfGripOpenWorld
 						continue;
 					}
 					float y = (float)level + lift;
-					int b = v.Count;
-					v.Add(new UnityEngine.Vector3((float)(x0 - ox), y, (float)(z0 - oz)));
-					v.Add(new UnityEngine.Vector3((float)(x0 - ox), y, (float)(z1 - oz)));
-					v.Add(new UnityEngine.Vector3((float)(x1 - ox), y, (float)(z0 - oz)));
-					v.Add(new UnityEngine.Vector3((float)(x1 - ox), y, (float)(z1 - oz)));
-					Up(tris, v, b, b + 1, b + 2);
-					Up(tris, v, b + 2, b + 1, b + 3);
+					// The extra shoreline ring can extend over a lower river outlet; keep those quads liquid.
+					bool lake = level > WorldGen.SeaLevel && (Surface(i, j) > WorldGen.SeaLevel ||
+						!Rivers.RiverUnder(Rivers.GridMin + i * size, Rivers.GridMin + j * size, size, level));
+					List<Vector3> vertices = lake ? (lakeVertices ??= new List<Vector3>()) : v;
+					List<int> faces = lake ? (lakeTris ??= new List<int>()) : tris;
+					int b = vertices.Count;
+					vertices.Add(new Vector3((float)(x0 - ox), y, (float)(z0 - oz)));
+					vertices.Add(new Vector3((float)(x0 - ox), y, (float)(z1 - oz)));
+					vertices.Add(new Vector3((float)(x1 - ox), y, (float)(z0 - oz)));
+					vertices.Add(new Vector3((float)(x1 - ox), y, (float)(z1 - oz)));
+					Up(faces, vertices, b, b + 1, b + 2);
+					Up(faces, vertices, b + 2, b + 1, b + 3);
 				}
 			}
+			lakes = SurfaceMesh(lakeVertices, lakeTris, ox: ox, oz: oz, scale: 256.0);
 			return SurfaceMesh(v, tris);
 		}
 
@@ -148,7 +156,8 @@ namespace HalfGripOpenWorld
 			return SurfaceMesh(v, tris, uv?.ToArray());
 		}
 
-		private static RoadMeshData SurfaceMesh(List<UnityEngine.Vector3> v, List<int> tris, Vector2[] uv = null)
+		private static RoadMeshData SurfaceMesh(List<UnityEngine.Vector3> v, List<int> tris, Vector2[] uv = null,
+			double ox = 0, double oz = 0, double scale = 40.0)
 		{
 			if (v == null || v.Count == 0)
 			{
@@ -161,19 +170,19 @@ namespace HalfGripOpenWorld
 			{
 				uv = new Vector2[v.Count];
 				for (int k = 0; k < v.Count; k++)
-					uv[k] = new Vector2(v[k].x / 40f, v[k].z / 40f);
+					uv[k] = new Vector2((float)((v[k].x + ox) / scale), (float)((v[k].z + oz) / scale));
 			}
 			return new RoadMeshData { Vertices = v.ToArray(), Normals = normals, Uv = uv, Triangles = new[] { tris.ToArray() } };
 		}
 
-		internal static Material IceMaterial(Shader shader)
+		internal static Material IceMaterial(Shader shader, bool lake)
 		{
 			const int size = 64;
 			var texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
 			{
-				name = "OpenWorld Pond Ice",
+				name = lake ? "OpenWorld Lake Ice" : "OpenWorld Pond Ice",
 				filterMode = FilterMode.Point,
-				wrapMode = TextureWrapMode.Clamp,
+				wrapMode = lake ? TextureWrapMode.Repeat : TextureWrapMode.Clamp,
 				hideFlags = HideFlags.HideAndDontSave
 			};
 			var pixels = new Color32[size * size];
@@ -184,8 +193,8 @@ namespace HalfGripOpenWorld
 				for (int x = 0; x < size; x++)
 				{
 					double u = (x + 0.5) / size - 0.5, v = (z + 0.5) / size - 0.5;
-					double shore = Noise.Step(0.22, 0.43, Math.Sqrt(u * u + v * v));
-					double cloud = Noise.Fbm(623UL, x, z, 22.0, 3, 0.5);
+					double shore = lake ? 0.0 : Noise.Step(0.22, 0.43, Math.Sqrt(u * u + v * v));
+					double cloud = lake ? LakeFrost(x + 0.5f, z + 0.5f, size) : Noise.Fbm(623UL, x, z, 22.0, 3, 0.5);
 					float amount = (float)Noise.Step(-0.42, 0.52, cloud + shore * 0.46);
 					pixels[z * size + x] = Color32.Lerp(clearIce, frost, amount);
 				}
@@ -196,6 +205,15 @@ namespace HalfGripOpenWorld
 			material.mainTexture = texture;
 			if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.66f);
 			return material;
+		}
+
+		/// <summary>Blend shifted samples at the repeat boundary so the lake's surface reads continuously across tiles.</summary>
+		private static float LakeFrost(float x, float z, int size)
+		{
+			float Sample(float a, float b) => (float)Noise.Fbm(623UL, a, b, 17.0, 3, 0.5);
+			float u = (float)Noise.Fade(x / size), v = (float)Noise.Fade(z / size);
+			return Mathf.Lerp(Mathf.Lerp(Sample(x, z), Sample(x - size, z), u),
+				Mathf.Lerp(Sample(x, z - size), Sample(x - size, z - size), u), v);
 		}
 
 		/// <summary>

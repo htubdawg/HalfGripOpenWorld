@@ -26,7 +26,7 @@ namespace HalfGripOpenWorld
 		internal bool WinterCoat => ClimateMonth == 11 || ClimateMonth == 12 ||
 			(ClimateMonth >= 1 && ClimateMonth <= 3);
 
-		internal bool FrozenPonds => ClimateMonth == 12 || ClimateMonth == 1 || ClimateMonth == 2;
+		internal bool FrozenInlandWater => ClimateMonth == 12 || ClimateMonth == 1 || ClimateMonth == 2;
 
 		internal bool Decorations => Mode == SeasonMode.ForceDecorations ||
 			(Mode != SeasonMode.Off && Date.HasValue &&
