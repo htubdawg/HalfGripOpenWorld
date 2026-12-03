@@ -288,9 +288,10 @@ namespace HalfGripOpenWorld
 				return false;
 			}
 			int key = Key(kill.Group, kill.Member);
-			if (kill.Fatal && (!bodies.TryGetValue(key, out Body previous) || !previous.Kill.Fatal))
+			bool wasFatal = bodies.TryGetValue(key, out Body previous) && previous.Kill.Fatal;
+			if (kill.Fatal != wasFatal)
 			{
-				Count++;
+				Count += kill.Fatal ? 1 : -1;
 			}
 			bodies[key] = new Body(kill, kill.T);
 			return true;

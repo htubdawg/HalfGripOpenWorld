@@ -171,7 +171,7 @@ namespace HalfGripOpenWorld
 			deer.Setup(tm, lit);
 			root.AddComponent<SantaFlyover>().Setup(tm, lit, assets, deer);
 			TownDecorations decorations = root.AddComponent<TownDecorations>();
-			decorations.Setup(lit, assets);
+			decorations.Setup(lit, assets, streamer);
 			streamer.Decorations = decorations;
 			root.AddComponent<ChristmasPerf>().Setup(tm);
 			// The traffic, from the race's seed too (its plans made on a worker; simulated and drawn once they are).
@@ -508,31 +508,38 @@ namespace HalfGripOpenWorld
 		}
 	}
 
-	/// <summary>Permanent street lamps and seasonal decorations, carried by the world root through origin shifts.</summary>
+	/// <summary>Permanent street lamps and seasonal decorations, owned by the streamed tiles they stand on.</summary>
 	internal sealed class TownDecorations : MonoBehaviour
 	{
 		private Shader shader;
 		private WorldAssets assets;
+		private Streamer streamer;
 		private Material bulbs, houseBulbs, trimBody;
-		private Material[] trimMaterials, houseTrimMaterials;
-		private bool glowing, hidden, lampsBuilt, seasonKnown, treesBuilt, lampTrimBuilt;
+		private Material[] trimMaterials, houseTrimMaterials, treeMaterials;
+		private Mesh treeMesh;
+		private (SignalMesh.Builder body, SignalMesh.Builder lamps) lampModel, lampTrimModel;
+		private bool glowing, hidden, lampsLaidOut, seasonKnown;
 		private bool decorate;
-		private readonly List<Mesh> meshes = new List<Mesh>();
-		private readonly List<MeshRenderer> decorations = new List<MeshRenderer>();
+		private readonly Dictionary<(int x, int z), List<MeshRenderer>> decorations =
+			new Dictionary<(int x, int z), List<MeshRenderer>>();
 		private readonly Dictionary<(int x, int z), List<StreetLampMesh.Site>> lampTiles =
 			new Dictionary<(int x, int z), List<StreetLampMesh.Site>>();
+		private readonly Dictionary<(int x, int z), List<(string name, double x, float y, double z, float scale)>> treeTiles =
+			new Dictionary<(int x, int z), List<(string, double, float, double, float)>>();
 
-		internal void Setup(Shader lit, WorldAssets owner)
+		internal void Setup(Shader lit, WorldAssets owner, Streamer tiles)
 		{
 			shader = lit;
 			assets = owner;
+			streamer = tiles;
 		}
 
 		private void Update()
 		{
 			try
 			{
-				if (!lampsBuilt && SignalHeads.LaidOut)
+				bool addLamps = !lampsLaidOut && SignalHeads.LaidOut;
+				if (addLamps)
 				{
 					foreach (StreetLampMesh.Site site in StreetLampMesh.Sites())
 					{
@@ -543,37 +550,41 @@ namespace HalfGripOpenWorld
 						}
 						sites.Add(site);
 					}
-					BuildLamps(false);
-					lampsBuilt = true;
+					lampsLaidOut = true;
 				}
 
+				bool addTrees = false;
 				if (!seasonKnown && Weather.Season?.Date.HasValue == true)
 				{
 					seasonKnown = true;
 					decorate = Weather.Season.Decorations;
+					if (decorate)
+					{
+						foreach (var site in ChristmasMesh.Sites())
+						{
+							var key = ((int)Math.Floor(site.x / Streamer.TileSize), (int)Math.Floor(site.z / Streamer.TileSize));
+							if (!treeTiles.TryGetValue(key, out var sites))
+								treeTiles.Add(key, sites = new List<(string, double, float, double, float)>());
+							sites.Add(site);
+						}
+						addTrees = true;
+					}
 				}
-				if (decorate && !treesBuilt)
-				{
-					BuildTrees();
-					treesBuilt = true;
-				}
-				if (decorate && lampsBuilt && !lampTrimBuilt)
-				{
-					BuildLamps(true);
-					lampTrimBuilt = true;
-				}
+				// Spawn tiles may already be present when the signal layout or the host's date arrives.
+				if (addLamps || addTrees)
+					streamer.AddTownDecorations(addLamps, addTrees, lampsLaidOut && decorate);
 			}
 			catch (Exception e)
 			{
-				enabled = false;
-				Mod.Log.LogWarning("Could not build town decorations: " + e);
+				StopOnError(e);
 				return;
 			}
 
 			if (hidden != ChristmasPerf.HideDecorations)
 			{
 				hidden = ChristmasPerf.HideDecorations;
-				foreach (MeshRenderer renderer in decorations) renderer.forceRenderingOff = hidden;
+				foreach (List<MeshRenderer> tile in decorations.Values)
+					foreach (MeshRenderer renderer in tile) renderer.forceRenderingOff = hidden;
 			}
 			bool night = WeatherView.Active && (WeatherView.Hour < 7 || WeatherView.Hour >= 17);
 			if (glowing != night)
@@ -641,69 +652,108 @@ namespace HalfGripOpenWorld
 			return houseTrimMaterials ??= new[] { TrimBody(), houseBulbs };
 		}
 
-		private void BuildLamps(bool seasonal)
+		internal void AddTile(Transform tile, int tx, int tz)
 		{
-			if (lampTiles.Count == 0) return;
-			Material[] materials = trimMaterials ??= new[] { TrimBody(), Bulbs() };
-			var (body, lamps) = StreetLampMesh.Build(seasonal);
-			string name = seasonal ? "Christmas lamp trim" : "Street lamps";
-			foreach (var tile in lampTiles)
+			try
 			{
-				double x = tile.Key.x * (double)Streamer.TileSize, z = tile.Key.z * (double)Streamer.TileSize;
-				Mesh mesh = StreetLampMesh.Batch(tile.Value, x, z, body, lamps, name);
-				meshes.Add(mesh);
-				var group = new GameObject(name);
-				group.transform.SetParent(transform, false);
-				group.transform.position = Origin.Local(x, 0, z);
-				group.AddComponent<MeshFilter>().sharedMesh = mesh;
-				MeshRenderer renderer = group.AddComponent<MeshRenderer>();
-				renderer.sharedMaterials = materials;
-				renderer.shadowCastingMode = ShadowCastingMode.Off;
-				if (seasonal)
-				{
-					renderer.forceRenderingOff = hidden;
-					decorations.Add(renderer);
-					continue;
-				}
-				foreach (StreetLampMesh.Site site in tile.Value)
-				{
-					var post = new GameObject("Street lamp post");
-					post.transform.SetParent(group.transform, false);
-					post.transform.localPosition = new Vector3((float)(site.X - x), site.Y, (float)(site.Z - z));
-					CapsuleCollider pole = post.AddComponent<CapsuleCollider>();
-					pole.radius = 0.33f;
-					pole.height = StreetLampMesh.PostHeight;
-					pole.center = Vector3.up * (pole.height * 0.5f);
-				}
+				AddTile(tile, tx, tz, lampsLaidOut, decorate, lampsLaidOut && decorate);
+			}
+			catch (Exception e)
+			{
+				StopOnError(e);
 			}
 		}
 
-		private void BuildTrees()
+		private void StopOnError(Exception e)
+		{
+			enabled = false;
+			Mod.Log.LogWarning("Could not build town decorations: " + e);
+		}
+
+		internal void AddTile(Transform tile, int tx, int tz, bool lamps, bool trees, bool trim)
+		{
+			if (!enabled) return;
+			var key = (tx, tz);
+			if ((lamps || trim) && lampTiles.TryGetValue(key, out var posts))
+			{
+				if (lamps) BuildLamps(tile, key, posts, false);
+				if (trim) BuildLamps(tile, key, posts, true);
+			}
+			if (trees && treeTiles.TryGetValue(key, out var firs))
+				BuildTrees(tile, key, firs);
+		}
+
+		internal void RemoveTile(int tx, int tz) => decorations.Remove((tx, tz));
+
+		private void TrackDecoration((int x, int z) key, MeshRenderer renderer)
+		{
+			renderer.forceRenderingOff = hidden;
+			if (!decorations.TryGetValue(key, out List<MeshRenderer> renderers))
+				decorations.Add(key, renderers = new List<MeshRenderer>());
+			renderers.Add(renderer);
+		}
+
+		private void BuildLamps(Transform tile, (int x, int z) key, List<StreetLampMesh.Site> sites, bool seasonal)
+		{
+			Material[] materials = trimMaterials ??= new[] { TrimBody(), Bulbs() };
+			if (seasonal && lampTrimModel.body == null) lampTrimModel = StreetLampMesh.Build(true);
+			if (!seasonal && lampModel.body == null) lampModel = StreetLampMesh.Build(false);
+			var (body, lamps) = seasonal ? lampTrimModel : lampModel;
+			string name = seasonal ? "Christmas lamp trim" : "Street lamps";
+			double x = key.x * (double)Streamer.TileSize, z = key.z * (double)Streamer.TileSize;
+			Mesh mesh = StreetLampMesh.Batch(sites, x, z, body, lamps, name);
+			var group = new GameObject(name);
+			group.transform.SetParent(tile, false);
+			group.AddComponent<TileMesh>().Mesh = mesh;
+			group.AddComponent<MeshFilter>().sharedMesh = mesh;
+			MeshRenderer renderer = group.AddComponent<MeshRenderer>();
+			renderer.sharedMaterials = materials;
+			renderer.shadowCastingMode = ShadowCastingMode.Off;
+			if (seasonal)
+			{
+				TrackDecoration(key, renderer);
+				return;
+			}
+			foreach (StreetLampMesh.Site site in sites)
+			{
+				var post = new GameObject("Street lamp post");
+				post.transform.SetParent(group.transform, false);
+				post.transform.localPosition = new Vector3((float)(site.X - x), site.Y, (float)(site.Z - z));
+				CapsuleCollider pole = post.AddComponent<CapsuleCollider>();
+				pole.radius = 0.33f;
+				pole.height = StreetLampMesh.PostHeight;
+				pole.center = Vector3.up * (pole.height * 0.5f);
+			}
+		}
+
+		private void MakeTreeMesh()
 		{
 			ChristmasMesh model = new ChristmasMesh();
-			Mesh mesh = new Mesh { name = "OpenWorld Christmas fir" };
-			meshes.Add(mesh);
-			mesh.SetVertices(model.Vertices);
-			mesh.subMeshCount = model.Faces.Length;
-			Material[] materials = new Material[model.Faces.Length];
-			for (int i = 0; i < materials.Length; i++)
-			{
-				mesh.SetTriangles(model.Faces[i], i);
-				materials[i] = i == ChristmasMesh.Lamps ? Bulbs() : MakeMaterial("Christmas fir " + i, ChristmasMesh.Colours[i]);
-			}
-			mesh.RecalculateNormals();
-			mesh.RecalculateBounds();
-			foreach (var site in ChristmasMesh.Sites())
+			treeMesh = new Mesh { name = "OpenWorld Christmas fir" };
+			treeMesh.SetVertices(model.Vertices);
+			treeMesh.SetUVs(0, model.Uv);
+			treeMesh.subMeshCount = 2;
+			treeMesh.SetTriangles(model.Body, 0);
+			treeMesh.SetTriangles(model.Lights, 1);
+			treeMaterials = new[] { PaletteMaterial("OpenWorld Christmas fir palette", ChristmasMesh.Colours), Bulbs() };
+			treeMesh.RecalculateNormals();
+			treeMesh.RecalculateBounds();
+		}
+
+		private void BuildTrees(Transform tile, (int x, int z) key, List<(string name, double x, float y, double z, float scale)> sites)
+		{
+			if (treeMesh == null) MakeTreeMesh();
+			double x = key.x * (double)Streamer.TileSize, z = key.z * (double)Streamer.TileSize;
+			foreach (var site in sites)
 			{
 				GameObject tree = new GameObject("Christmas tree at " + site.name);
-				tree.transform.SetParent(transform, false);
-				tree.transform.position = Origin.Local(site.x, site.y, site.z);
+				tree.transform.SetParent(tile, false);
+				tree.transform.localPosition = new Vector3((float)(site.x - x), site.y, (float)(site.z - z));
 				tree.transform.localScale = Vector3.one * site.scale;
-				tree.AddComponent<MeshFilter>().sharedMesh = mesh;
+				tree.AddComponent<MeshFilter>().sharedMesh = treeMesh;
 				MeshRenderer renderer = tree.AddComponent<MeshRenderer>();
-				renderer.sharedMaterials = materials;
-				renderer.forceRenderingOff = hidden;
-				decorations.Add(renderer);
+				renderer.sharedMaterials = treeMaterials;
+				TrackDecoration(key, renderer);
 				CapsuleCollider trunk = tree.AddComponent<CapsuleCollider>();
 				trunk.radius = 1.5f;
 				trunk.height = 30;
@@ -713,7 +763,7 @@ namespace HalfGripOpenWorld
 
 		private void OnDestroy()
 		{
-			foreach (Mesh mesh in meshes) Destroy(mesh);
+			if (treeMesh != null) Destroy(treeMesh);
 		}
 	}
 }

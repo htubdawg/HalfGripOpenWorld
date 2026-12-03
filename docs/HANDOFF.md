@@ -4,10 +4,27 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-## Review findings to work through first
+## Christmas review progress
 
-[`CHRISTMAS_REVIEW.md`](CHRISTMAS_REVIEW.md) lists issues and performance fixes from a review of 0.43.6, agreed with the owner: the README's version, a trafficsim run, the decorations built for the whole map, main-thread snow textures, per-prop meshes and more. Work through it before new features.
-The multiplayer tree and prop index finding is open again as [item 7](CHRISTMAS_REVIEW.md#should-fix-correctness).
+In [Claude's review](CHRISTMAS_REVIEW.md), items 1, 3, 4, 6, 7 and 10 are addressed. The README matches `mod.json` at 0.43.6.
+The deer room clears a pending impact when the host confirms an already known impact and restores the settled pose and kill count.
+Street lamps, their trim and Christmas firs load and unload with their tiles. Firs use a point-sampled palette for their opaque
+geometry and one emissive submesh for the bulbs and star. Fixed seasonal footprints keep pine indices and trunk positions independent
+of local season settings and the host date's arrival. The room mesh check matched 10,250 pine strikes and 221 prop breaks across
+161 tiles. The tree-strike message version is 2 to keep earlier builds from interpreting the new indices.
+
+Item 2 ran all three traffic modes on seeds 1–32. The truck day and save/load suite passed. The full suite found an overlap on seed 13,
+a deadlock on 15, a deadlock and two unfinished trips on 18, and an overlap and blocked box on 32. The main baseline at `008ce30`
+also has the seed 18 failures and a blocked box on 17. The room suite found playback error on seed 3, stand-in coverage or hit failures
+on 19, 27 and 28, and too few state comparisons on 31. The baseline reproduced the coverage and hit failures on 19 and 27. The other
+room seeds passed on the baseline. In a test copy with `NearBridge` disabled, the household fleet rises from 3,248 to 3,252 cars,
+the micro failures on 13, 15 and 32 disappear, and room seeds 3 and 28 pass. The micro failures on 17 and 18 match the baseline
+in that copy. Keep bridge decks and approaches clear while investigating the traffic failures.
+
+Item 5 has code review and passing `water`, `pondice` and `lakeice` checks. The car reset thresholds are below the ice. The deer and
+traffic water checks still keep those actors off water, and Auto guests wait for the host's date before adding ice. The ice, lamp and
+fir changes need live verification in [items 98, 101 and 102](TESTING.md). Main-thread snow material misses are the next performance
+item in the review.
 
 ## Gameplay fixes on `gpt-christmas-branch`
 
@@ -38,8 +55,7 @@ Road accumulation now reuses rainfall from full 45-second intervals at each acti
 taken during tile preparation. The cache keeps at most 20 intervals from the current 900-second window. Clipped intervals
 and age weights are recalculated each time. Grip and `WeatherView` still use the car's exact position.
 
-Next, batch the decorated firs' opaque colours into a point-sampled palette mesh with a separate emissive submesh. The
-same-scene winter driving comparison against `8b30468` and the 144 FPS target are still open.
+The same-scene winter driving comparison against `8b30468` and the 144 FPS target are still open.
 
 ## Christmas plan items on `gpt-christmas-branch`
 

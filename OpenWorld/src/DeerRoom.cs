@@ -80,6 +80,8 @@ namespace HalfGripOpenWorld
 			/// <summary>This machine settles (the room's host, or alone).</summary>
 			bool IsHost { get; }
 
+			bool IsFromHost(ulong from);
+
 			void ToHost(byte[] data);
 
 			void ToAll(byte[] data);
@@ -357,19 +359,22 @@ namespace HalfGripOpenWorld
 							}
 							return;
 						}
-						if (link.IsHost)
+						if (link.IsHost || !link.IsFromHost(from))
 						{
 							return;
 						}
-						// Ignore duplicates and snapshots that arrive after a newer impact.
+						// The host can answer a rejected claim with an impact we already know.
+						bool shown = myKills.Remove(key, out DeerKills.Kill own);
 						bool known = kills.TryGetValue(key, out DeerKills.Kill previous) && SameKill(previous, k);
 						if (known || !CanApply(k, key))
 						{
+							if (shown && !SameKill(own, previous))
+							{
+								KillChanged?.Invoke(previous);
+							}
 							return;
 						}
 						kills[key] = k;
-						bool shown = myKills.TryGetValue(key, out DeerKills.Kill own);
-						myKills.Remove(key);
 						if (!shown || !SameKill(own, k))
 						{
 							KillChanged?.Invoke(k);

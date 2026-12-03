@@ -154,6 +154,30 @@ namespace HalfGripOpenWorld
 
 		private static readonly ulong Salt = Noise.Mix(WorldGen.Seed + 601);
 
+		/// <summary>Fixed seasonal footprints keep the streamed pines and their room indices the same in every season.</summary>
+		internal static Data BuildTile(int tx, int tz, float tileSize, bool snowTracks, bool decorateHouses)
+		{
+			Data data = Build(tx, tz, tileSize, snowTracks, decorateHouses, snowmen: true);
+			double ox = tx * (double)tileSize, oz = tz * (double)tileSize;
+			foreach (var site in ChristmasMesh.VillageTrees)
+				Reserve(site.x, site.z, 13);
+			if (data.Snowmen != null)
+				foreach (var site in data.Snowmen) Reserve(site.X, site.Z, 5);
+			foreach (var site in Snowmen.Sites)
+			{
+				Reserve(site.X, site.Z, 5);
+				if (Math.Floor(site.X / tileSize) == tx && Math.Floor(site.Z / tileSize) == tz)
+					(data.Snowmen ??= new List<Snowmen.Site>()).Add(site);
+			}
+			return data;
+
+			void Reserve(double x, double z, double radius)
+			{
+				if (x + radius >= ox && x - radius <= ox + tileSize && z + radius >= oz && z - radius <= oz + tileSize)
+					data.Footprints.Add((x, z, radius));
+			}
+		}
+
 		internal static Data Build(int tx, int tz, float tileSize, bool snowTracks = false, bool decorateHouses = false, bool snowmen = false)
 		{
 			Data data = new Data();

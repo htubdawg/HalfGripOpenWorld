@@ -936,6 +936,8 @@ namespace HalfGripOpenWorld
 		{
 			public bool IsHost => !EventLink.InRoom || HalfGripTools.Net.IsHost;
 
+			public bool IsFromHost(ulong from) => EventLink.InRoom && from == HalfGripTools.Net.HostId;
+
 			public void ToHost(byte[] data)
 			{
 				EventLink.DeerToHost(data);

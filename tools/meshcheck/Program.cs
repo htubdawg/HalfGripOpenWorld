@@ -119,6 +119,7 @@ internal static class Program
 			("ribbons", Ribbons),
 			("sidewalks", Sidewalks),
 			("plants", Plants),
+			("room-props", RoomProps),
 			("parks", ParkChecks),
 			("pondice", PondIceChecks),
 			("lakeice", LakeIceChecks),
@@ -572,35 +573,11 @@ internal static class Program
 		double worst = 0;
 		int side = quads + 3;
 		double step = tile / quads;
-		float pixel = tile / pixels;
 		foreach (long key in order)
 		{
 			int tx = (int)(key >> 32), tz = (int)(uint)key;
 			double x0 = tx * (double)tile - step, z0 = tz * (double)tile - step;
-			float[] h = new float[side * side];
-			for (int j = 0; j < side; j++)
-			{
-				for (int i = 0; i < side; i++)
-				{
-					h[j * side + i] = (float)WorldGen.Height(x0 + i * step, z0 + j * step);
-				}
-			}
-			// The covers as the streamer works them out (Streamer.Colours).
-			Cover[] covers = new Cover[pixels * pixels];
-			for (int pj = 0; pj < pixels; pj++)
-			{
-				for (int pi = 0; pi < pixels; pi++)
-				{
-					float lx = (pi + 0.5f) * pixel, lz = (pj + 0.5f) * pixel;
-					float gx = lx / (float)step + 1f, gz = lz / (float)step + 1f;
-					int i = Math.Min(side - 2, (int)gx), j = Math.Min(side - 2, (int)gz);
-					float fx = gx - i, fz = gz - j;
-					float a = h[j * side + i], b = h[j * side + i + 1], c = h[(j + 1) * side + i], d = h[(j + 1) * side + i + 1];
-					float height = (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
-					float sx = ((b - a) + (d - c)) * 0.5f / (float)step, sz = ((c - a) + (d - b)) * 0.5f / (float)step;
-					covers[pj * pixels + pi] = LandUse.Classify(tx * (double)tile + lx, tz * (double)tile + lz, height - Network.Lift, Math.Sqrt(sx * sx + sz * sz), out int _);
-				}
-			}
+			float[] h = PlantGround(tx, tz, tile, pixels, side, step, out Cover[] covers);
 			Foliage.Scatter(tx, tz, tile, pixels, covers, Network.Clearance(tx, tz, tile, pixels), h, side, (float)step, new List<(double x, double z, double r)>(), out Plant[] trees, out Plant[] grass);
 			TerrainGrid ground = new TerrainGrid(x0, z0, side, h);
 			foreach (Plant[] list in new[] { trees, grass })
@@ -620,6 +597,92 @@ internal static class Program
 		}
 		Console.WriteLine("plants:  " + order.Count + " tiles by water; " + bad + " of " + plants + " trees and grass tufts standing in water, deepest " + worst.ToString("0.00"));
 		return bad == 0;
+	}
+
+	private static float[] PlantGround(int tx, int tz, float tile, int pixels, int side, double step, out Cover[] covers)
+	{
+		double x0 = tx * (double)tile - step, z0 = tz * (double)tile - step;
+		float[] h = new float[side * side];
+		for (int j = 0; j < side; j++)
+			for (int i = 0; i < side; i++)
+				h[j * side + i] = (float)WorldGen.Height(x0 + i * step, z0 + j * step);
+		// The covers as the streamer works them out (Streamer.Colours).
+		covers = new Cover[pixels * pixels];
+		float pixel = tile / pixels;
+		for (int pj = 0; pj < pixels; pj++)
+		{
+			for (int pi = 0; pi < pixels; pi++)
+			{
+				float lx = (pi + 0.5f) * pixel, lz = (pj + 0.5f) * pixel;
+				float gx = lx / (float)step + 1f, gz = lz / (float)step + 1f;
+				int i = Math.Min(side - 2, (int)gx), j = Math.Min(side - 2, (int)gz);
+				float fx = gx - i, fz = gz - j;
+				float a = h[j * side + i], b = h[j * side + i + 1], c = h[(j + 1) * side + i], d = h[(j + 1) * side + i + 1];
+				float height = (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
+				float sx = ((b - a) + (d - c)) * 0.5f / (float)step, sz = ((c - a) + (d - b)) * 0.5f / (float)step;
+				covers[pj * pixels + pi] = LandUse.Classify(tx * (double)tile + lx, tz * (double)tile + lz, height - Network.Lift, Math.Sqrt(sx * sx + sz * sz), out _);
+			}
+		}
+		return h;
+	}
+
+	private static bool RoomProps()
+	{
+		const float tile = WorldGen.TileSize;
+		const int side = 53, pixels = 64, seed = 18;
+		const float step = tile / (side - 3);
+		IEnumerable<(double x, double z)> sites = ChristmasMesh.VillageTrees.Select(s => (s.x, s.z))
+			.Concat(Snowmen.Sites.Select(s => (s.X, s.Z)))
+			.Concat(Parks.Benches.Select(p => (p.X, p.Z)))
+			.Concat(Network.Homes.Where(h => h.House).Take(50).Select(h => (h.MailX, h.MailZ)));
+		var tiles = sites.Select(s => ((int)Math.Floor(s.x / tile), (int)Math.Floor(s.z / tile))).Distinct().ToArray();
+		var host = new RaceSeason(seed, SeasonMode.Auto, new DateTime(2026, 12, 21));
+		var guest = new RaceSeason(seed, SeasonMode.Auto, null);
+		var off = new RaceSeason(seed, SeasonMode.Off, host.Date);
+		var winter = new RaceSeason(seed, SeasonMode.ForceWinter, new DateTime(2026, 6, 1));
+		var options = new[] { TileOptions(guest), TileOptions(off), TileOptions(winter) };
+		if (!guest.Accept(host.Packet()) || TileOptions(guest) != TileOptions(host)) return false;
+		var hostOptions = TileOptions(host);
+		int pineCount = 0, propCount = 0;
+		foreach (var (tx, tz) in tiles)
+		{
+			long key = ((long)tx << 32) | (uint)tz;
+			float[] heights = PlantGround(tx, tz, tile, pixels, side, step, out Cover[] covers);
+			float[] clearance = Network.Clearance(tx, tz, tile, pixels);
+			var (hostPines, hostProps) = Build(hostOptions);
+			pineCount += hostPines.Length;
+			propCount += hostProps.Length;
+			foreach (var option in options)
+			{
+				var (pines, props) = Build(option);
+				if (pines.Length != hostPines.Length || props.Length != hostProps.Length) return false;
+				for (int i = 0; i < pines.Length; i++)
+				{
+					if (!TreeSnowRoom.TryRead(TreeSnowRoom.Write(seed, key, i), seed, out long tileKey, out int index) ||
+						tileKey != key || index != i || !pines[index].Equals(hostPines[i])) return false;
+				}
+				for (int i = 0; i < props.Length; i++)
+				{
+					if (!PropBreakRoom.TryRead(PropBreakRoom.Write(seed, key, i, 1, 2, 3), seed, out long tileKey, out int index, out _, out _, out _) ||
+						tileKey != key || index != i || props[index].IsBench != hostProps[i].IsBench ||
+						!props[index].Position.Equals(hostProps[i].Position)) return false;
+				}
+			}
+			(Plant[], Buildings.Prop[]) Build((bool snow, bool trim, bool grass) option)
+			{
+				Buildings.Data data = Buildings.BuildTile(tx, tz, tile, option.snow, option.trim);
+				Foliage.Scatter(tx, tz, tile, pixels, covers, clearance, heights, side, step, data.Footprints, out Plant[] trees, out _, option.grass);
+				return (trees, data.Props?.ToArray() ?? Array.Empty<Buildings.Prop>());
+			}
+		}
+		Console.WriteLine($"room-props: {pineCount} pine strikes and {propCount} prop breaks in {tiles.Length} tiles agree across seasons and host date arrival");
+		return pineCount > 0 && propCount > 0;
+
+		static (bool snow, bool trim, bool grass) TileOptions(RaceSeason season)
+		{
+			double? snow = season.Date.HasValue ? new Storms(season.Seed, season).SnowCover : null;
+			return (!snow.HasValue || snow > 0.25, !season.Date.HasValue || season.Decorations, !(snow > 0.25));
+		}
 	}
 
 	private static bool SnowChecks()
@@ -930,15 +993,24 @@ internal static class Program
 	{
 		ChristmasMesh tree = new ChristmasMesh();
 		int faults = 0, sites = 0;
-		foreach (var triangles in tree.Faces)
+		var swatches = new HashSet<int>();
+		foreach (var triangles in new[] { tree.Body, tree.Lights })
 		{
 			if (triangles.Count == 0) faults++;
 			for (int i = 0; i < triangles.Count; i += 3)
 			{
 				Vector3 a = tree.Vertices[triangles[i]], b = tree.Vertices[triangles[i + 1]], c = tree.Vertices[triangles[i + 2]];
 				if (!(Vector3.Cross(b - a, c - a).sqrMagnitude > 0.0001f)) faults++;
+				Vector2 uv = tree.Uv[triangles[i]];
+				int colour = (int)(uv.x * ChristmasMesh.Colours.Length);
+				if ((uint)colour >= ChristmasMesh.Colours.Length ||
+					(colour == ChristmasMesh.Lamps) != (triangles == tree.Lights) ||
+					uv.x != (colour + 0.5f) / ChristmasMesh.Colours.Length || uv.y != 0.5f ||
+					!uv.Equals(tree.Uv[triangles[i + 1]]) || !uv.Equals(tree.Uv[triangles[i + 2]])) faults++;
+				swatches.Add(colour);
 			}
 		}
+		if (swatches.Count != ChristmasMesh.Colours.Length) faults++;
 		foreach (var site in ChristmasMesh.Sites())
 		{
 			sites++;

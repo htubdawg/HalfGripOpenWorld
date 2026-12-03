@@ -8,7 +8,8 @@ namespace HalfGripOpenWorld
 	internal sealed class ChristmasMesh
 	{
 		internal readonly List<Vector3> Vertices = new List<Vector3>();
-		internal readonly List<int>[] Faces = { new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>() };
+		internal readonly List<Vector2> Uv = new List<Vector2>();
+		internal readonly List<int> Body = new List<int>(), Lights = new List<int>();
 		internal static readonly Color[] Colours = { new Color32(93, 58, 39, 255), new Color32(19, 81, 59, 255),
 			new Color32(38, 111, 76, 255), new Color32(195, 37, 43, 255), new Color32(255, 204, 92, 255) };
 		internal const int Lamps = 4;
@@ -125,10 +126,15 @@ namespace HalfGripOpenWorld
 			Vertices.Add(a);
 			Vertices.Add(b);
 			Vertices.Add(c);
+			var swatch = new Vector2((material + 0.5f) / Colours.Length, 0.5f);
+			Uv.Add(swatch);
+			Uv.Add(swatch);
+			Uv.Add(swatch);
+			List<int> faces = material == Lamps ? Lights : Body;
 			bool reverse = Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0;
-			Faces[material].Add(first);
-			Faces[material].Add(first + (reverse ? 2 : 1));
-			Faces[material].Add(first + (reverse ? 1 : 2));
+			faces.Add(first);
+			faces.Add(first + (reverse ? 2 : 1));
+			faces.Add(first + (reverse ? 1 : 2));
 		}
 
 		private static Vector3 Ring(double angle, float radius, float y)

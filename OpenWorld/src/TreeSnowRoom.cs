@@ -7,7 +7,7 @@ namespace HalfGripOpenWorld
 	internal static class TreeSnowRoom
 	{
 		internal const byte Tag = 0xC2;
-		private const byte Version = 1;
+		private const byte Version = 2; // Earlier builds used season-dependent tree indices.
 		private const int Size = 18;
 
 		internal static byte[] Write(int seed, long tile, int tree)

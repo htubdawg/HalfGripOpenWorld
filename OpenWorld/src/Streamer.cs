@@ -830,6 +830,8 @@ namespace HalfGripOpenWorld
 			{
 				foreach (long key in drop)
 				{
+					Unkey(key, out int tx, out int tz);
+					Decorations?.RemoveTile(tx, tz);
 					Destroy(tiles[key]);
 					tiles.Remove(key);
 					breakableProps.Remove(key);
@@ -1005,31 +1007,7 @@ namespace HalfGripOpenWorld
 			double elevation = h[(side / 2) * side + side / 2] - Network.Lift;
 			bool roadSnow = snow.HasValue && storms != null && storms.SnowLine < elevation + 50;
 			bool parkingSnow = !snow.HasValue || snow > 0.25 || roadSnow;
-			bool buildSnowmen = !snow.HasValue || snow > Snowmen.Cover;
-			Buildings.Data buildings = HalfGripOpenWorld.Buildings.Build(tx, tz, TileSize, parkingSnow, buildTrim, buildSnowmen);
-			if (buildTrim && Places.All.Exists(place => place.Kind == PlaceKind.Village &&
-				ChristmasMesh.Near((tx + 0.5) * TileSize, (tz + 0.5) * TileSize, place.X, place.Z, 540)))
-			{
-				foreach (var site in ChristmasMesh.VillageTrees)
-					Reserve(site.x, site.z, 13);
-			}
-			if (buildSnowmen)
-			{
-				if (buildings.Snowmen != null)
-					foreach (var site in buildings.Snowmen) Reserve(site.X, site.Z, 5);
-				foreach (var site in Snowmen.Sites)
-				{
-					Reserve(site.X, site.Z, 5);
-					if (TileOf(site.X) == tx && TileOf(site.Z) == tz)
-						(buildings.Snowmen ??= new List<Snowmen.Site>()).Add(site);
-				}
-			}
-			void Reserve(double x, double z, double radius)
-			{
-				double ox = tx * (double)TileSize, oz = tz * (double)TileSize;
-				if (x + radius >= ox && x - radius <= ox + TileSize && z + radius >= oz && z - radius <= oz + TileSize)
-					buildings.Footprints.Add((x, z, radius));
-			}
+			Buildings.Data buildings = HalfGripOpenWorld.Buildings.BuildTile(tx, tz, TileSize, parkingSnow, buildTrim);
 			Foliage.Scatter(tx, tz, TileSize, Pixels, covers, Network.Clearance(tx, tz, TileSize, Pixels), h, side, (float)step, buildings.Footprints, out Plant[] trees, out Plant[] grass, includeGrass: !(snow > 0.25));
 			RoadMeshData circuit = CircuitMesh.Build(tx, tz, TileSize, out RoadMeshData gravel);
 			RoadMeshData road = RoadMesh.Build(tx, tz, TileSize, new TerrainGrid(x0, z0, side, h), out RoadMeshData verges, out RoadMeshData sidewalks, out RoadMeshData tracks, out RoadMeshData median, out RoadMeshData access);
@@ -1322,6 +1300,15 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		internal void AddTownDecorations(bool lamps, bool trees, bool trim)
+		{
+			foreach (var pair in tiles)
+			{
+				Unkey(pair.Key, out int tx, out int tz);
+				Decorations.AddTile(pair.Value.transform, tx, tz, lamps, trees, trim);
+			}
+		}
+
 		private void MakeTile(Heights data)
 		{
 			float started = Time.realtimeSinceStartup;
@@ -1462,6 +1449,7 @@ namespace HalfGripOpenWorld
 				treesOf[Key(data.Tx, data.Tz)] = data.Trees;
 			}
 			tiles[Key(data.Tx, data.Tz)] = go;
+			Decorations?.AddTile(go.transform, data.Tx, data.Tz);
 			if (data.Map != null)
 			{
 				maps[Key(data.Tx, data.Tz)] = data.Map;

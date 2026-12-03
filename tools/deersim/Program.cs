@@ -23,6 +23,7 @@ internal static class Program
 		Scenario("claims at once", seed, ClaimsAtOnce);
 		Scenario("kills at once", seed, KillsAtOnce);
 		Scenario("knockdown and recovery", seed, Knockdown);
+		Scenario("duplicate host impact during a claim", seed, DuplicateImpact);
 		Scenario("a late joiner", seed, LateJoiner);
 		Scenario("twenty players at random", seed, Busy);
 		Scenario("stale and bad messages", seed, Stale);
@@ -73,6 +74,8 @@ internal static class Program
 		}
 
 		public bool IsHost => Id == 0;
+
+		public bool IsFromHost(ulong from) => from == 0;
 
 		public void ToHost(byte[] data) => Net.Send(Id, 0, data);
 
@@ -249,11 +252,19 @@ internal static class Program
 			Group = 0, Member = 0, How = DeerKills.How.Knockdown, T = 10.0,
 			Y = DeerKills.CentreHeight, Vx = 29.0, Vy = 4.0, Spin = 4.0, Scale = 1.0,
 		};
+		int guestPoses = 0;
+		Action<DeerKills.Kill> updateBody = guest.Room.KillChanged;
+		guest.Room.KillChanged = impact =>
+		{
+			updateBody(impact);
+			guestPoses++;
+		};
 		Check(guest.Room.Claim(hit), "guest reports a sub-20-mph hit");
 		hit.T += 0.1;
 		Check(host.Room.Claim(hit), "host reports the same hit");
 		Check(host.Room.Claim(new Reaction { Group = 0, Kind = ReactKind.Flee, Way = FleeWay.Bolt, T0 = hit.T }), "host announces a bolt");
 		net.Quiet();
+		Check(guestPoses == 2, "the rejected claim's reply follows the broadcast and does not restart the host's pose");
 		Machine late = net.Add();
 		late.Room.Hello();
 		net.Quiet();
@@ -279,6 +290,40 @@ internal static class Program
 		net.Quiet();
 		Agree(net, 1, "after another hit followed by a fatal one");
 		Check(net.Machines.All(m => m.Room.IsDead(0, 0)), "a fatal hit still kills the deer");
+	}
+
+	private static void DuplicateImpact(Net net, Random rnd)
+	{
+		Machine host = net.Add(), guest = net.Add();
+		DeerKills.Kill hit = KillOf(0, 0, 10.0, rnd);
+		hit.How = DeerKills.How.Knockdown;
+		Check(host.Room.Claim(hit), "host broadcasts the first knockdown");
+		net.Quiet();
+
+		var shown = new List<double>();
+		var bodies = new DeerKills(RaceSeed);
+		bodies.Set(guest.Bodies[DeerKills.Key(0, 0)]);
+		Action<DeerKills.Kill> updateBody = guest.Room.KillChanged;
+		guest.Room.KillChanged = impact =>
+		{
+			updateBody(impact);
+			bodies.Set(impact);
+			shown.Add(impact.T);
+			if (impact.T == 10.0)
+			{
+				Check(guest.Room.Pending == 0, "the duplicate host impact clears the pending claim");
+				Check(!guest.Room.IsDead(0, 0) && bodies.Count == 0, "the settled knockdown restores the live deer and kill count");
+			}
+		};
+		// The host answers Hello with the earlier broadcast before it receives the guest's next claim.
+		guest.Room.Hello();
+		hit.T = 20.0;
+		hit.How = DeerKills.How.Car;
+		Check(guest.Room.Claim(hit), "guest shows a fatal hit while a duplicate is in flight");
+		net.Quiet();
+		Check(shown.SequenceEqual(new[] { 20.0, 10.0, 20.0 }), "the guest restores the settled pose until the host accepts the next impact");
+		Check(guest.Room.IsDead(0, 0) && bodies.Count == 1, "the accepted fatal hit counts once");
+		Agree(net, 1, "after the duplicate and the claim answer");
 	}
 
 	private static void LateJoiner(Net net, Random rnd)

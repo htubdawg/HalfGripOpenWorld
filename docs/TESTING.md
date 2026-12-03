@@ -55,7 +55,7 @@ owner has reported on it.
 98. High-street lamp posts (0.42.0).
    - Drive along the high streets in a town and a village with ForceDecorations. Look for a green wreath with a red bow facing the street, red ribbon spiralling down the pole and a separate string of small bulbs. Check the posts stand on the sidewalk and leave entrances and junctions clear.
    - Cross 17:00 and 07:00 with the weather skip. The lantern and its string should glow at night. Start a fresh race with Off and check the posts and night lanterns stay while the wreaths, ribbons and strings disappear. In a room, check that the trim appears once the guest receives the host's in-season date.
-   - Drive far enough to shift the origin and return to check the posts and their colliders are still aligned. During the Christmas performance comparison, the hidden-decorations phase should remove the trim and firs while the street lanterns stay visible.
+   - Drive far enough to unload the lamp tiles and shift the origin. Return to check that each post and its collider reload once and stay aligned. During the Christmas performance comparison, the hidden-decorations phase should remove the trim and firs while the street lanterns stay visible.
 
 
 99. Santa's nighttime flyover (`gpt-christmas-branch`).
@@ -72,15 +72,15 @@ owner has reported on it.
 
 
 101. Village firs, winter props and parking follow-ups.
-     - In a December Auto race, visit a village church green. Check the trunk sits on the lawn with the boughs clear of doors, paths and passing traffic. Check the bulbs at night. Repeat in July with ForceDecorations.
+     - In a December Auto race, visit a village church green. Check the trunk sits on the lawn with the boughs clear of doors, paths and passing traffic. Check the bulbs and star at night. Leave the tile radius and return after an origin shift to check the fir and collider reload together. Repeat in July with ForceDecorations.
      - Compare the same pines in ForceWinter and Off. Check that their silhouettes, needles and trunks line up. Look for snow on the boughs and bark showing through. The game log reports the number of prepared winter textures.
      - Drive into snowmen at homes, on park lawns and beside the Shoopz store. Check that each makes solid contact and breaks in a flurry like the snow knocked from a pine. Circle nearby to confirm the snowman stays broken. Drive more than 160 game units away and return to confirm it rebuilds. Repeat after streaming the tile out and back in.
      - At Shoopz, a public car park, a shop and a retail lot, check there is one rounded pile clear of entrances, aisles and marked bays. Where snow extends beyond the lot, check that it rests on unused grass. Check that tight sites have shorter, lower piles. In snowfall that deepens the lot cover, compare pile heights. Drive against the edge of a pile to check that the visible shape and collider agree.
      - Follow the varying tyre tracks and look for occasional diagonal cuts across open pavement. Drive into Shoopz via its entrance and out via its exit in ForceWinter and Off. Check that the paving joins the road and lot smoothly and the arrows are readable from the car.
-     - In a room, check that joining during December Auto brings in the seasonal props after receiving the host's date. With one player set to Off, check that their race follows their own override.
+     - In a room, check that joining during December Auto brings in the seasonal props after receiving the host's date. Compare trunks on a tile loaded before the date and on a tile loaded afterward. Strike a snowy pine and break a bench and a mailbox with both players nearby, then check that each effect lands on the same object. Repeat with one player set to Off to check that the trunks and breakable props still line up while the winter effects follow the local setting.
 
 102. Winter lakes and park ponds.
-     - In ForceWinter, approach a lake from beyond the loaded tiles and check its ice colour in the far view. Drive onto the lake and a park pond. Check that the ice supports the car and reduces tyre grip. Cross a lake tile boundary and check for seams in the surface or grip. Repeat after streaming away and returning.
+     - In ForceWinter, approach a lake from beyond the loaded tiles and check its ice colour in the far view. Drive onto the lake and a park pond. Check that the ice supports the car and reduces tyre grip. Stop on the ice for several seconds and check that the car stays in place without a reset. Cross a lake tile boundary and check for seams in the surface or grip. Repeat after streaming away and returning.
      - In Off, check that lakes and ponds are open water. In a winter Auto room, check that an Auto guest gets the same ice after receiving the host's date. Check that rivers and the bay stay open in winter, including where a river meets a lake.
 
 103. Gameplay follow-ups (0.43.5).
