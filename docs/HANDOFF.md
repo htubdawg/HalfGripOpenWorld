@@ -18,8 +18,10 @@ a deadlock on 15, a deadlock and two unfinished trips on 18, and an overlap and 
 also has the seed 18 failures and a blocked box on 17. The room suite found playback error on seed 3, stand-in coverage or hit failures
 on 19, 27 and 28, and too few state comparisons on 31. The baseline reproduced the coverage and hit failures on 19 and 27. The other
 room seeds passed on the baseline. In a test copy with `NearBridge` disabled, the household fleet rises from 3,248 to 3,252 cars,
-the micro failures on 13, 15 and 32 disappear, and room seeds 3 and 28 pass. The micro failures on 17 and 18 match the baseline
-in that copy. Keep bridge decks and approaches clear while investigating the traffic failures.
+the micro failures on 13, 15 and 32 disappear, and room seeds 3, 28 and 31 pass. The micro failures on 17 and 18 match the baseline
+in that copy. On seed 3, all 178 samples above the 15-unit threshold came from one car going about 48 units/s. The displayed pose
+was 0.23–0.27 seconds old. Projecting it forward at its reported velocity leaves a 2.3–7.3 unit difference against the current
+simulation pose. Keep bridge decks and approaches clear while investigating the traffic failures.
 
 Item 5 has code review and passing `water`, `pondice` and `lakeice` checks. The car reset thresholds are below the ice. The deer and
 traffic water checks still keep those actors off water, and Auto guests wait for the host's date before adding ice. The ice, lamp and
