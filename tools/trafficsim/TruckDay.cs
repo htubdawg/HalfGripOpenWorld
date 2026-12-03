@@ -73,18 +73,38 @@ internal static partial class Program
 		Array.Reverse(z);
 		double reverse = TruckRig.BendLimit(x, z, x.Length, gravity);
 		double expected = Math.Sqrt(TruckRig.BendG * gravity * radius);
-		Check(Math.Abs(forward - expected) < 0.01 && Math.Abs(reverse - expected) < 0.01,
+		Check(Math.Abs(forward - expected) < 0.05 && Math.Abs(reverse - expected) < 0.05,
 			"truck bend limit", "wrong speed on the same bend in opposite directions");
-		Array.Clear(z, 0, z.Length);
+		for (int i = 0; i < x.Length; i++)
+		{
+			x[i] = i * 6.0;
+			z[i] = 0.0;
+		}
 		Check(TruckRig.BendLimit(x, z, x.Length, gravity) == double.MaxValue,
 			"truck bend limit", "curve limit applied to a straight");
-		Console.WriteLine("  trucks' bend limit: " + (forward / Traffic.Mph).ToString("0.0") + " mph on the test bend, both directions");
+		z[4] = 3.0;
+		Check(TruckRig.BendLimit(x, z, x.Length, gravity) == double.MaxValue,
+			"truck bend limit", "an isolated waypoint offset slowed a truck on a straight");
+		Console.WriteLine("  trucks' bend limit: " + (forward / Traffic.Mph).ToString("0.0")
+			+ " mph on the test bend, both directions, with no slowdown for the waypoint offset");
+	}
+
+	private static void TruckRollCheck()
+	{
+		double load = TruckRig.AntiRollLoad(-0.1, 0.1, 650.0, 350.0, 1000.0);
+		double reverse = TruckRig.AntiRollLoad(0.1, -0.1, 350.0, 650.0, 1000.0);
+		double limit = TruckRig.AntiRollLoad(-0.3, 0.3, 900.0, 100.0, 1000.0);
+		Check(Math.Abs(load - 200.0) < 1e-6 && Math.Abs(load + reverse) < 1e-6 && limit == 100.0,
+			"truck anti-roll", "load transfer should restore roll in both directions without pulling on the road");
+		Check(TruckRig.AntiRollLoad(0.0, 0.0, 500.0, 500.0, 1000.0) == 0.0,
+			"truck anti-roll", "level axle should have no load transfer");
 	}
 
 	private static void TruckDay(int seed)
 	{
 		TiltCheck();
 		TruckBendCheck();
+		TruckRollCheck();
 		double start = Schedules.StartOf(StartHourOf(seed));
 		Meso.Ensure();
 		int road = -1;

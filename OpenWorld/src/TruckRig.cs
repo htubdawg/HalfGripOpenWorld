@@ -12,32 +12,56 @@ namespace HalfGripOpenWorld
 	/// </summary>
 	internal struct TruckRig
 	{
-		/// <summary>The most across a truck takes a bend at (g): well short of tipping.</summary>
-		internal const double BendG = 0.16;
-		/// <summary>Current speed that permits comfortable braking for every sampled bend ahead.</summary>
+		/// <summary>Target sustained lateral acceleration for a road bend, as a share of gravity.</summary>
+		internal const double BendG = 0.24;
+		private const int BendSpan = 4;
+
+		/// <summary>Current speed that permits braking for sustained curves along the lane.</summary>
 		internal static double BendLimit(double[] xs, double[] zs, int count, double gravity)
 		{
-			double limitSquared = double.MaxValue, distance = 0.0;
-			for (int k = 1; k + 1 < count; k++)
+			int span = count >= 2 * BendSpan + 3 ? BendSpan : BendSpan - 1;
+			int windows = count - 2 * span;
+			if (windows < 3)
 			{
-				double ax = xs[k] - xs[k - 1], az = zs[k] - zs[k - 1];
-				double bx = xs[k + 1] - xs[k], bz = zs[k + 1] - zs[k];
-				double la = Math.Sqrt(ax * ax + az * az), lb = Math.Sqrt(bx * bx + bz * bz);
-				// The preceding sample interval also spans part of this bend.
-				double lead = distance;
-				distance += la;
-				if (la < 1e-3 || lb < 1e-3)
-				{
-					continue;
-				}
-				double turn = Math.Abs(Math.Atan2(ax * bz - az * bx, ax * bx + az * bz));
-				double curvature = turn / ((la + lb) * 0.5);
+				return double.MaxValue;
+			}
+			double limitSquared = double.MaxValue, distance = 0.0;
+			double first = Curvature(xs, zs, 0, span), second = Curvature(xs, zs, 1, span);
+			for (int i = 2; i < windows; i++)
+			{
+				double third = Curvature(xs, zs, i, span);
+				// Use the median of three overlapping estimates, each spanning about a rig length.
+				// One offset in the lane graph can't turn a straight road into a hairpin.
+				double curvature = first + second + third
+					- Math.Min(first, Math.Min(second, third)) - Math.Max(first, Math.Max(second, third));
 				if (curvature > 1e-5)
 				{
-					limitSquared = Math.Min(limitSquared, BendG * gravity / curvature + Driver.Brake * lead);
+					limitSquared = Math.Min(limitSquared, BendG * gravity / curvature + 2.0 * Driver.Brake * distance);
 				}
+				double dx = xs[i - 1] - xs[i - 2], dz = zs[i - 1] - zs[i - 2];
+				distance += Math.Sqrt(dx * dx + dz * dz);
+				first = second;
+				second = third;
 			}
 			return limitSquared == double.MaxValue ? double.MaxValue : Math.Sqrt(limitSquared);
+		}
+
+		private static double Curvature(double[] xs, double[] zs, int start, int span)
+		{
+			int mid = start + span, end = mid + span;
+			double ax = xs[mid] - xs[start], az = zs[mid] - zs[start];
+			double bx = xs[end] - xs[mid], bz = zs[end] - zs[mid];
+			double la = Math.Sqrt(ax * ax + az * az), lb = Math.Sqrt(bx * bx + bz * bz);
+			return la > 1e-3 && lb > 1e-3
+				? Math.Abs(Math.Atan2(ax * bz - az * bx, ax * bx + az * bz)) / ((la + lb) * 0.5)
+				: 0.0;
+		}
+
+		/// <summary>An anti-roll bar transfers load toward the compressed side of its axle.</summary>
+		internal static double AntiRollLoad(double travelA, double travelB, double loadA, double loadB, double spring)
+		{
+			// Neither tyre can pull against the road. Keep the axle's total support unchanged.
+			return Math.Clamp(spring * (travelB - travelA), -loadA, loadB);
 		}
 
 		/// <summary>The pose point ahead of the drive tandem: the nose is 5.66 m ahead of it, the pose point a car's half length behind the nose.</summary>

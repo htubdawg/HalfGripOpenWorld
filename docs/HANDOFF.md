@@ -11,7 +11,10 @@ Deer hit below 20 mph get up from where they landed and run to the herd. Knockdo
 participants need the same build. Kerb parking clears bridge decks and abutments. Physics trucks have lower centres of mass, a longer curve
 speed preview and a corrected kingpin velocity adjustment. Breakable benches and mailboxes have underside faces.
 
-Live gameplay verification is in [checklist item 103](TESTING.md), including the east highway curve in both directions.
+In the owner's 0.43.5 playtest, physics trucks still nearly flipped and slowed too much. In 0.43.6 the speed preview measures sustained
+curves on the lane path before steering offsets. Wheel forces use the contacted surface normals and point velocity for damping. Anti-roll
+bars transfer load between paired tyres, and the tyres give sooner in abrupt lateral slip. Steering interpolates its target between samples.
+Live checks are in [items 103 and 104](TESTING.md), including the east highway curve in both directions.
 
 ## Next Christmas work on `gpt-christmas-branch`
 

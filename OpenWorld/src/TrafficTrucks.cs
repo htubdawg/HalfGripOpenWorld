@@ -502,10 +502,7 @@ namespace HalfGripOpenWorld
 					continue;
 				}
 				double dx = r.X - cx, dz = r.Z - cz;
-				int n = live.Mi.WayAhead(c, 6.0, b.WayX, b.WayZ, out bool jump);
-				// The longer curve preview can see a tunnel beyond the physics handoff distance.
-				jump &= n < 16;
-				DodgeWay(b.WayX, b.WayZ, n);
+				bool jump = SetTruckWay(c, b);
 				if (!show || jump || dx * dx + dz * dz > (double)PhysicsFar * PhysicsFar)
 				{
 					live.GiveBody(c, r.X, r.Z);
@@ -513,7 +510,6 @@ namespace HalfGripOpenWorld
 					trucksLetGo.Add(c);
 					continue;
 				}
-				b.Ways = n;
 				b.Want = (float)a.A;
 				bool astray = live.Mi.IsAstray(c, out double off);
 				if (astray != b.Astray)
@@ -600,8 +596,7 @@ namespace HalfGripOpenWorld
 				b.Place(rig.Tractor.position, rig.Tractor.rotation, rig.Trailer.position, rig.Trailer.rotation, (float)a.V);
 				b.Car = c;
 				Paint(b, c);
-				int n = live.Mi.WayAhead(c, 6.0, b.WayX, b.WayZ, out bool _);
-				b.Ways = n;
+				SetTruckWay(c, b);
 				b.Want = (float)a.A;
 				live.TakeBody(c, b.Reading(now - Meso.Step));
 				rig.Go.SetActive(false);
@@ -609,6 +604,16 @@ namespace HalfGripOpenWorld
 				madeTrucks++;
 				Mod.Info("Traffic: truck " + c + " made a physics truck at " + rig.K.Px.ToString("0") + ", " + rig.K.Pz.ToString("0") + " (" + (a.V / 3.3 * 3.6).ToString("0") + " km/h)");
 			}
+		}
+
+		private bool SetTruckWay(int car, TruckBody body)
+		{
+			int n = live.Mi.WayAhead(car, 6.0, body.WayX, body.WayZ, out bool jump);
+			body.Ways = n;
+			body.BendSpeed = TruckRig.BendLimit(body.WayX, body.WayZ, n, TruckBody.G);
+			DodgeWay(body.WayX, body.WayZ, n);
+			// The curve preview can see a tunnel beyond the physics handoff distance.
+			return jump && n < 16;
 		}
 
 		/// <summary>A physics truck let go: its drawn rig takes over from where its bodies are (no jump), and the bodies go.</summary>
@@ -856,7 +861,7 @@ namespace HalfGripOpenWorld
 					remoteTrucksDone.Add(c);
 					ulong was = b.RemoteFrom;
 					b.FromRemote();
-					b.Ways = live.Mi.WayAhead(c, 6.0, b.WayX, b.WayZ, out bool _);
+					SetTruckWay(c, b);
 					b.Want = (float)a.A;
 					truckBodies[c] = b;
 					madeTrucks++;
@@ -913,7 +918,7 @@ namespace HalfGripOpenWorld
 					b.Place(rig.Tractor.position, rig.Tractor.rotation, rig.Trailer.position, rig.Trailer.rotation, (float)a.V);
 					b.Car = c;
 					Paint(b, c);
-					b.Ways = live.Mi.WayAhead(c, 6.0, b.WayX, b.WayZ, out bool _);
+					SetTruckWay(c, b);
 					b.Want = (float)a.A;
 					rig.Go.SetActive(false);
 					truckBodies[c] = b;

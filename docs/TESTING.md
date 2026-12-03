@@ -87,5 +87,9 @@ owner has reported on it.
      - Drive toward a herd across a field, then shoot a deer in a separate encounter. Check that the remaining deer promptly run away from the threat. In a room, try the shot from a guest while an alert is still being shared.
      - Strike a deer just below 20 mph on level ground. It should go airborne, land, get up and run from where it landed. Check that a hit above the threshold is fatal. In a room running the same build, compare the impact and recovery across clients.
      - Drive past both ends of a bridge on a road that allows kerb parking. Check that parked cars leave the deck and approaches clear and still use eligible stretches farther away.
-     - Follow a physics tractor trailer through the curve near the east end of the highway in both directions. Check that it slows for the bend and that both units stay upright with the kingpin connected.
      - Break a park bench and a mailbox. Check from below while each is tumbling and after it comes to rest on its side.
+
+104. Truck cornering (0.43.6).
+     - Follow a physics tractor trailer through the curve near the east end of the highway in both directions with the road clear ahead. Check that it maintains highway pace on the approach and only eases off for sustained curvature. Watch for sudden braking at lane seams or once it has left the bend.
+     - Watch the inside tyres, both body angles and the kingpin through the same bend. Check for sustained wheel lift or sudden roll and verify both units stay upright. Repeat as the truck first becomes a physics rig on the bend.
+     - Check that trucks still yield or brake for traffic and obstacles. A hard impact should still be able to jackknife, roll or separate the rig.

@@ -19,12 +19,11 @@ namespace HalfGripOpenWorld
 	/// the fifth wheel is put back on it (Unity 6 has no joint projection).</para>
 	///
 	/// <para>The wheels: ten contacts (the steer axle's two, the drive tandem's four, the trailer tandem's four, a pair of duals one contact),
-	/// each a spring and damper along the body's up from a raycast, set so that at rest each body's origin stands on the ground as the model
-	/// has it. The tyre's grip at each: across, what cancels its sideways slip (a share of it each step, never more than the friction allows);
+	/// each a raycast spring and damper with opposing wheels linked by an anti-roll bar. The springs are set so that each body's origin
+	/// stands on the ground at rest as the model has it. The tyre's grip at each: across, what cancels its sideways slip (a share of it each step, never more than the friction allows);
 	/// along, the engine on the drive tandem and the brakes on every wheel (tractor and trailer together, as air brakes do); the two together
-	/// never past the friction circle, so a wheel that asks too much slides. Nothing is scripted: a jackknife is the drive tandem sliding
-	/// under braking or a hit, the trailer pushing on the pin; a rollover is the grip at the ground against a centre of mass above
-	/// wheels 1.8 m apart (a loaded van can tip before its tyres slide).</para>
+	/// never past the friction circle, so a wheel that asks too much slides. Lateral grip is lower so a truck can scrub sideways when
+	/// it steers sharply. The cab and trailer can still jackknife or roll from an impact.</para>
 	///
 	/// <para>Driven as a physics car is (<see cref="TrafficBody"/>): its micro agent decides; it steers by pure pursuit along the way ahead,
 	/// from the drive tandem on the tractor's wheelbase, and works its pedals from the driver's acceleration, slowing to take a bend at no
@@ -42,10 +41,11 @@ namespace HalfGripOpenWorld
 		internal const float Stretch = 0.5f;
 		/// <summary>Real masses (kg): a day cab with its fuel, a 53-foot van loaded (the rig near the US limit of 80,000 lb).</summary>
 		internal const float TractorKg = 8000f, TrailerKg = 27000f;
-		/// <summary>The tyres' friction (dry road).</summary>
-		private const float Mu = 0.8f;
+		/// <summary>Dry longitudinal grip and the lower lateral grip of a loaded truck's tyres.</summary>
+		private const float Mu = 0.8f, SideMu = 0.48f;
 		/// <summary>The springs' static sag and travel (units), and their damping (a share of critical).</summary>
-		private const float Sag = 0.45f, Travel = 1.2f, Damping = 0.45f;
+		private const float Sag = 0.45f, Travel = 1.2f, Damping = 0.65f;
+		private const float AntiRollRate = 1.1f;
 		/// <summary>The hardest the brakes stop (a share of g) and the engine's most (units a second²).</summary>
 		private const float BrakeG = 0.6f;
 		private static readonly float MostAccel = (float)Driver.Accel;
@@ -57,7 +57,7 @@ namespace HalfGripOpenWorld
 		/// <summary>
 		/// The gravity a truck feels (units a second²): real gravity at the world's scale (9.81 m/s², 3.3 units a metre), or the scene's if
 		/// that is more. A truck's springs, grip, tipping and bends are worked out at real scale; whatever the scene's gravity leaves short is
-		/// added to both bodies each physics step, so a truck neither floats over bumps nor tips in an ordinary bend whatever the game sets.
+		/// added to both bodies each physics step.
 		/// </summary>
 		internal static float G => Mathf.Max(-Physics.gravity.y, 9.81f * 3.3f);
 		/// <summary>How long a wreck burns before it explodes and goes.</summary>
@@ -101,6 +101,7 @@ namespace HalfGripOpenWorld
 		internal readonly double[] WayX = new double[40], WayZ = new double[40];
 		internal int Ways;
 		internal float Want;
+		internal double BendSpeed = double.MaxValue;
 
 		internal int GroundMask;
 		internal ParticleSystem Smoke, Fire;
@@ -145,11 +146,13 @@ namespace HalfGripOpenWorld
 		{
 			public Vector3 At;
 			public bool Steers, Drives;
-			public float Last;
+			public float Travel, Load;
+			public RaycastHit Hit;
 			public int[] Drawn;
 		}
 
 		private Wheel[] front, back;
+		private readonly RaycastHit[] groundHits = new RaycastHit[16];
 		private float kT, cT, kR, cR;
 
 		/// <summary>The pose point (a car's half length behind the nose) in the tractor's frame.</summary>
@@ -549,44 +552,77 @@ namespace HalfGripOpenWorld
 			spin = Mathf.Repeat(spin + v * dt / (TruckModel.TyreRadius * TruckMesh.Scale) * Mathf.Rad2Deg, 360f);
 		}
 
-		/// <summary>
-		/// One body's tyre contacts for a physics step: the spring and damper from each raycast, the grip across and along at the ground (the
-		/// engine's share on the driving ones, the brakes on all), inside the friction circle; the wheels drawn where they touch.
-		/// </summary>
+		private bool WheelGround(Vector3 top, Vector3 down, float distance, out RaycastHit ground)
+		{
+			int count = Physics.RaycastNonAlloc(top, down, groundHits, distance, GroundMask, QueryTriggerInteraction.Ignore);
+			ground = default;
+			float nearest = float.PositiveInfinity;
+			for (int i = 0; i < count; i++)
+			{
+				RaycastHit hit = groundHits[i];
+				// The suspension rests on the road and banks, with traffic and barriers handled by the body colliders.
+				if (hit.distance < nearest && hit.normal.y >= 0.65f && hit.collider.attachedRigidbody == null)
+				{
+					ground = hit;
+					nearest = hit.distance;
+				}
+			}
+			return nearest < float.PositiveInfinity;
+		}
+
+		/// <summary>Measure the suspension and balance each axle before applying tyre forces.</summary>
 		private void Wheels(Rigidbody rb, Wheel[] ws, float k, float c, float steerDeg, float drivePer, float brakeAccel, bool hold, float dt)
 		{
 			Transform t = rb.transform;
 			Vector3 up = t.up;
 			float mPer = rb.mass / ws.Length;
 			float r = TruckModel.TyreRadius * TruckMesh.Scale;
+			float[] dead = rb == Tractor ? tractorDead : trailerDead;
+			Transform[] drawn = rb == Tractor ? TractorWheels : TrailerWheels;
+			float[] model = rb == Tractor ? TruckModel.TractorWheels : TruckModel.TrailerWheels;
+			for (int i = 0; i < ws.Length; i++)
+			{
+				ref Wheel w = ref ws[i];
+				Vector3 top = t.TransformPoint(w.At + Vector3.up * Travel);
+				w.Load = 0f;
+				w.Travel = Travel;
+				if (WheelGround(top, -up, 2f * Travel + r, out w.Hit))
+				{
+					w.Travel = Mathf.Max(-Travel, w.Hit.distance - Travel - r);
+					// Point velocity gives the damper a physical closing speed, including on the first
+					// contact after an unloaded wheel. Changing raycast triangles can't spike it.
+					Vector3 point = w.Hit.point;
+					float closing = -Vector3.Dot(rb.GetPointVelocity(point), w.Hit.normal);
+					float damping = Mathf.Clamp(c * closing, -k * Sag, k * Sag);
+					w.Load = Held(dead, w.Drawn) * Mathf.Max(0f, k * (Sag - w.Travel) + damping);
+				}
+			}
+			// The model lists each axle in order, with the two sides adjacent after combining duals.
+			for (int i = 0; i + 1 < ws.Length; i += 2)
+			{
+				ref Wheel a = ref ws[i];
+				ref Wheel b = ref ws[i + 1];
+				if (a.Load > 0f && b.Load > 0f)
+				{
+					float load = (float)TruckRig.AntiRollLoad(a.Travel, b.Travel, a.Load, b.Load, k * AntiRollRate);
+					a.Load += load;
+					b.Load -= load;
+				}
+			}
 			for (int i = 0; i < ws.Length; i++)
 			{
 				Wheel w = ws[i];
-				// From a little over the wheel's middle down: d is how far the wheel hangs below its place in the model (0 at rest under
-				// the weight, the spring then holding k Sag), negative pushed up into the arch.
-				Vector3 top = t.TransformPoint(w.At + new Vector3(0f, Travel, 0f));
-				float d;
-				if (Physics.Raycast(top, -up, out RaycastHit hit, Travel + r + Travel, GroundMask, QueryTriggerInteraction.Ignore))
+				if (w.Load > 0f)
 				{
-					d = Mathf.Max(-Travel, hit.distance - Travel - r);
-					float closing = (ws[i].Last - d) / dt;
-					ws[i].Last = d;
-					// A pair of duals with one burst holds half; a single burst tyre, nothing.
-					float held = Held(rb == Tractor ? tractorDead : trailerDead, w.Drawn);
-					float normal = held * Mathf.Max(0f, k * (Sag - d) + c * closing);
-					rb.AddForceAtPosition(up * normal, hit.point, ForceMode.Force);
-					// The tyre's ways at the ground.
-					Vector3 fwd = t.forward;
-					if (w.Steers && steerDeg != 0f)
-					{
-						fwd = Quaternion.AngleAxis(steerDeg, up) * fwd;
-					}
-					fwd = Vector3.ProjectOnPlane(fwd, hit.normal).normalized;
-					Vector3 side = Vector3.Cross(hit.normal, fwd).normalized;
-					Vector3 vel = rb.GetPointVelocity(hit.point);
+					Vector3 normal = w.Hit.normal;
+					Vector3 point = w.Hit.point;
+					Vector3 fwd = w.Steers ? Quaternion.AngleAxis(steerDeg, up) * t.forward : t.forward;
+					fwd = Vector3.ProjectOnPlane(fwd, normal).normalized;
+					Vector3 side = Vector3.Cross(normal, fwd);
+					Vector3 vel = rb.GetPointVelocity(point);
 					float vLong = Vector3.Dot(vel, fwd), vSide = Vector3.Dot(vel, side);
-					// Across: what cancels half the slip this step (no more than the friction allows, below).
-					float fy = -vSide * mPer / dt * 0.5f;
+					float sideGrip = SideMu * w.Load;
+					float fy = Mathf.Clamp(-vSide * mPer / dt * 0.5f, -sideGrip, sideGrip);
 					float fx = 0f;
 					if (hold && Mathf.Abs(vLong) < 2f)
 					{
@@ -600,9 +636,8 @@ namespace HalfGripOpenWorld
 					{
 						fx += drivePer;
 					}
-					// Rolling: a little always.
 					fx -= vLong * mPer * 0.004f;
-					float most = Mu * normal;
+					float most = Mu * w.Load;
 					float f2 = fx * fx + fy * fy;
 					if (f2 > most * most && f2 > 1e-6f)
 					{
@@ -610,19 +645,13 @@ namespace HalfGripOpenWorld
 						fx *= scale;
 						fy *= scale;
 					}
-					rb.AddForceAtPosition(fwd * fx + side * fy, hit.point, ForceMode.Force);
+					rb.AddForceAtPosition(normal * w.Load + fwd * fx + side * fy, point, ForceMode.Force);
 				}
-				else
-				{
-					d = Travel;
-					ws[i].Last = d;
-				}
-				// The wheels drawn where they touch (their middle down by d less the sag from the model's place), turned and steered.
 				foreach (int j in w.Drawn)
 				{
-					Transform wt = (rb == Tractor ? TractorWheels : TrailerWheels)[j];
-					Vector3 at = TruckMesh.WheelAt(rb == Tractor ? TruckModel.TractorWheels : TruckModel.TrailerWheels, j, out bool _);
-					wt.localPosition = new Vector3(at.x, at.y - d, at.z);
+					Transform wt = drawn[j];
+					Vector3 at = TruckMesh.WheelAt(model, j, out _);
+					wt.localPosition = new Vector3(at.x, at.y - w.Travel, at.z);
 					wt.localRotation = Quaternion.Euler(0f, w.Steers ? steerDeg : 0f, 0f) * Quaternion.Euler(spin, 0f, 0f);
 				}
 			}
@@ -650,6 +679,15 @@ namespace HalfGripOpenWorld
 				k++;
 			}
 			double tx = WayX[k] - x, tz = WayZ[k] - z, tl = Math.Sqrt(tx * tx + tz * tz);
+			if (k > 0 && tl > look)
+			{
+				double px = WayX[k - 1] - x, pz = WayZ[k - 1] - z;
+				double near = Math.Sqrt(px * px + pz * pz);
+				double fraction = (look - near) / (tl - near);
+				tx = px + fraction * (tx - px);
+				tz = pz + fraction * (tz - pz);
+				tl = Math.Sqrt(tx * tx + tz * tz);
+			}
 			if (tl < 1.0)
 			{
 				return;
@@ -670,11 +708,10 @@ namespace HalfGripOpenWorld
 			drive = brake = 0f;
 			hold = false;
 			float a = Want;
-			double limit = TruckRig.BendLimit(WayX, WayZ, Ways, G);
-			if (limit < double.MaxValue)
+			if (BendSpeed < double.MaxValue)
 			{
 				// Ease off before reaching the envelope so we don't accelerate into the bend between steps.
-				a = Mathf.Min(a, (float)((limit - v) / 0.5));
+				a = Mathf.Min(a, (float)((BendSpeed - v) / 0.8));
 			}
 			if (a <= 0.05f && v < 0.6f)
 			{
