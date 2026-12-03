@@ -665,7 +665,7 @@ internal static class Program
 				{
 					if (!PropBreakRoom.TryRead(PropBreakRoom.Write(seed, key, i, 1, 2, 3), seed, out long tileKey, out int index, out _, out _, out _) ||
 						tileKey != key || index != i || props[index].IsBench != hostProps[i].IsBench ||
-						!props[index].Position.Equals(hostProps[i].Position)) return false;
+						!props[index].Position.Equals(hostProps[i].Position) || !props[index].Forward.Equals(hostProps[i].Forward)) return false;
 				}
 			}
 			(Plant[], Buildings.Prop[]) Build((bool snow, bool trim, bool grass) option)
@@ -842,7 +842,16 @@ internal static class Program
 					if (Math.Abs(treeU - site.u) < site.along + 13 && Math.Abs(treeV - site.v) < site.across + 13)
 						return false;
 				}
-				double peak = piles.Vertices.Select((p, i) => p.y - piles.Ground[i]).Max();
+				var (low, _, _) = piles.Stages[0];
+				var (mid, _, _) = piles.Stages[1];
+				var (high, _, _) = piles.Stages[2];
+				double peak = high.Select((p, i) => (p.y - low[i].y) / 0.58).Max();
+				for (int i = 0; i < high.Length; i++)
+				{
+					if (low[i].x != high[i].x || low[i].z != high[i].z || mid[i].x != high[i].x || mid[i].z != high[i].z ||
+						Math.Abs(mid[i].y - Mathf.Lerp(low[i].y, high[i].y, 0.28f / 0.58f)) > 0.001f)
+						return false;
+				}
 				if (peak > ParkingSnow.PileHeight + 0.01 || peak > pileWidth || peak < 3) return false;
 				count++;
 				foreach (Vector3 edge in mesh.Vertices)
@@ -851,10 +860,22 @@ internal static class Program
 					if (Math.Abs(u - site.u) < site.along && Math.Abs(v - site.v) < site.across) return false;
 				}
 			}
-			for (int i = 0; i < piles.Faces.Length; i += 3)
+			foreach (var (vertices, normals, bounds) in piles.Stages)
 			{
-				Vector3 a = piles.Vertices[piles.Faces[i]], b = piles.Vertices[piles.Faces[i + 1]], c = piles.Vertices[piles.Faces[i + 2]];
-				if (Vector3.Cross(b - a, c - a).y <= 0.0001f) return false;
+				Vector3 min = bounds.min, max = bounds.max;
+				const float tolerance = 0.0001f;
+				for (int i = 0; i < vertices.Length; i++)
+				{
+					Vector3 p = vertices[i];
+					if (normals[i].y <= 0 || p.x < min.x - tolerance || p.x > max.x + tolerance ||
+						p.y < min.y - tolerance || p.y > max.y + tolerance || p.z < min.z - tolerance || p.z > max.z + tolerance)
+						return false;
+				}
+				for (int i = 0; i < piles.Faces.Length; i += 3)
+				{
+					Vector3 a = vertices[piles.Faces[i]], b = vertices[piles.Faces[i + 1]], c = vertices[piles.Faces[i + 2]];
+					if (Vector3.Cross(b - a, c - a).y <= 0.0001f) return false;
+				}
 			}
 			var edges = mesh.Vertices;
 			foreach (Vector3 edge in edges)
@@ -4503,6 +4524,7 @@ internal static class Program
 			.Select(p => ((int)Math.Floor(p.x / size), (int)Math.Floor(p.z / size)))
 			.Distinct();
 		int benches = 0, mailboxes = 0, open = 0;
+		RoadMeshData bench = Buildings.PropMesh(true), mailbox = Buildings.PropMesh(false);
 		foreach ((int x, int z) in tiles)
 		{
 			List<Buildings.Prop> props = Buildings.Build(x, z, size).Props;
@@ -4513,7 +4535,7 @@ internal static class Program
 			foreach (Buildings.Prop prop in props)
 			{
 				int bottoms = 0;
-				RoadMeshData mesh = prop.Mesh;
+				RoadMeshData mesh = prop.IsBench ? bench : mailbox;
 				foreach (int[] triangles in mesh.Triangles)
 				{
 					for (int i = 0; i < triangles.Length; i += 3)

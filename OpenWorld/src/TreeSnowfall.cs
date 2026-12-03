@@ -10,6 +10,7 @@ namespace HalfGripOpenWorld
 		private const float Duration = 2.8f;
 		private readonly (Vector3 centre, float at, float radius)[] flurries = new (Vector3, float, float)[16];
 		private int next;
+		private float latest = float.NegativeInfinity;
 		private Shader shader;
 		private ParticleSystem particles;
 		private ParticleSystemRenderer flakes;
@@ -22,7 +23,8 @@ namespace HalfGripOpenWorld
 		internal void Drop(Vector3 foot, float height, float radius)
 		{
 			Vector3 centre = transform.InverseTransformPoint(foot);
-			flurries[next] = (centre, Time.time, Mathf.Clamp(radius * 2f, 22f, 38f));
+			latest = Time.time;
+			flurries[next] = (centre, latest, Mathf.Clamp(radius * 2f, 22f, 38f));
 			next = (next + 1) % flurries.Length;
 			if (!visible || visualFailed) return;
 			try
@@ -58,9 +60,10 @@ namespace HalfGripOpenWorld
 
 		internal float At(Vector3 car)
 		{
+			float now = Time.time;
+			if (now - latest >= Duration) return 0f;
 			Vector3 local = transform.InverseTransformPoint(car);
 			float snow = 0f;
-			float now = Time.time;
 			foreach (var (centre, at, radius) in flurries)
 			{
 				float age = now - at;

@@ -11,6 +11,7 @@ namespace HalfGripOpenWorld
 	{
 		private const float Units = 3.3f, TrailLife = 1.6f;
 		private const int SparksPerSecond = 16;
+		private const int TrailSamples = 1 + (int)(SparksPerSecond * TrailLife);
 		private const double PreviewDuration = 10.0, PreviewInterval = 20.0;
 		private static Task<SantaRoute> planning;
 		private static readonly (float x, float y, float z, float phase, float scale)[] Formation =
@@ -22,7 +23,9 @@ namespace HalfGripOpenWorld
 
 		private readonly List<UnityEngine.Object> owned = new List<UnityEngine.Object>();
 		private readonly Transform[][] team = new Transform[Formation.Length][];
-		private readonly ParticleSystem.Particle[] sparkParticles = new ParticleSystem.Particle[2 * (1 + (int)(SparksPerSecond * TrailLife))];
+		private readonly ParticleSystem.Particle[] sparkParticles = new ParticleSystem.Particle[2 * TrailSamples];
+		private readonly (int sample, double x, float y, double z, Quaternion rotation, float effort)[] trail =
+			new (int, double, float, double, Quaternion, float)[TrailSamples];
 		private readonly ParticleSystem.Particle[] haloParticles = new ParticleSystem.Particle[2];
 		private WorldAssets assets;
 		private Deer deer;
@@ -82,6 +85,7 @@ namespace HalfGripOpenWorld
 				return;
 			}
 
+			if (preview) ResetTrail();
 			preview = false;
 			RaceSeason season = Weather.Season;
 			if (season?.Date == null || !season.Decorations)
@@ -104,6 +108,7 @@ namespace HalfGripOpenWorld
 
 		private void BeginPreview(Transform car, double now)
 		{
+			ResetTrail();
 			Vector3 forward = Vector3.ProjectOnPlane(car.forward, Vector3.up).normalized;
 			if (forward == Vector3.zero) forward = Vector3.forward;
 			Vector3 crossing = car.position + forward * (42f * Units);
@@ -192,7 +197,7 @@ namespace HalfGripOpenWorld
 			SleighAssets.Emit(red, new Color(3.8f, 0.065f, 0.015f));
 			core.sharedMaterial = red;
 
-			harness = new SleighHarness(rig, lit, assets, owned);
+			harness = new SleighHarness(rig, team, lit, assets, owned);
 			sparkles = Particles("Runner sparkles", "runner-spark.png", sparkParticles.Length);
 			halos = Particles("Lead nose halo", "nose-halo.png", haloParticles.Length);
 			if (sparkles == null || halos == null) Mod.Log.LogWarning("Santa's particle shader is unavailable");
@@ -293,8 +298,7 @@ namespace HalfGripOpenWorld
 			}
 			if (sparkles == null) return;
 
-			// Rebuild the trail from where the runners were at each birth. This survives origin shifts,
-			// starts full midway through the night and keeps the same spacing at any frame rate.
+			// Cache each birth in world coordinates. A clock jump just fills the missing part of the trail.
 			int count = 0;
 			float fadeOut = Mathf.Clamp01((float)(duration - flight) / TrailLife);
 			int last = (int)(flight * SparksPerSecond);
@@ -303,20 +307,30 @@ namespace HalfGripOpenWorld
 				double birth = (double)index / SparksPerSecond;
 				float age = (float)((flight - birth) / TrailLife);
 				if (age >= 1f) break;
-				Quaternion turn = FlightPose(birth, out Vector3 centre, out float effort);
+				ref var spark = ref trail[index % TrailSamples];
+				// Zero marks an empty slot, including after switching out of the preview route.
+				if (spark.sample != index + 1)
+				{
+					Quaternion rotation = FlightPose(birth, out Vector3 position, out float effort);
+					Origin.World(position, out double x, out double z);
+					spark = (index + 1, x, position.y, z, rotation, effort);
+				}
+				Vector3 centre = Origin.Local(spark.x, spark.y, spark.z);
 				for (int side = -1; side <= 1; side += 2)
 				{
 					uint hash = (uint)Noise.Mix((ulong)(index * 2 + (side + 1) / 2));
 					float jitter = (hash & 255) / 255f - 0.5f;
-					Vector3 point = centre + turn * ModelPoint(side * (0.76f + jitter * age * 0.4f), 0.18f, -1.63f);
+					Vector3 point = centre + spark.rotation * ModelPoint(side * (0.76f + jitter * age * 0.4f), 0.18f, -1.63f);
 					point.y -= age * 0.53f * Units;
-					float alpha = fadeOut * Mathf.Pow(1f - age, 1.45f) * (0.65f + 0.27f * effort);
+					float alpha = fadeOut * Mathf.Pow(1f - age, 1.45f) * (0.65f + 0.27f * spark.effort);
 					float size = (0.12f + ((hash >> 8) & 255) * (0.16f / 255f)) * Units;
 					sparkParticles[count++] = Particle(rig.InverseTransformPoint(point), size, new Color(1f, 0.88f, 0.62f, alpha));
 				}
 			}
 			sparkles.SetParticles(sparkParticles, count);
 		}
+
+		private void ResetTrail() => Array.Clear(trail, 0, trail.Length);
 
 		private static ParticleSystem.Particle Particle(Vector3 point, float size, Color tint)
 		{

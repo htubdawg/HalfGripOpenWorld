@@ -127,6 +127,32 @@ internal static class Program
 		}
 	}
 
+	private static bool CheckStormSlotCache()
+	{
+		const int seed = 12345;
+		var shared = DecemberStorms(seed);
+		// Alternate distant clock times on several workers, then check a rewind against fresh weather.
+		var times = new[] { -50.0, 450.0, 450.0 + 32 * Storms.Slot, 450.0 + 64 * Storms.Slot };
+		var expected = Array.ConvertAll(times, t => WeatherAt(DecemberStorms(seed), t));
+		System.Threading.Tasks.Parallel.For(0, 4, worker =>
+		{
+			for (int i = 0; i < 200; i++)
+			{
+				int index = (i + worker) % times.Length;
+				if (WeatherAt(shared, times[index]) != expected[index])
+					throw new InvalidOperationException($"Storm slot cache changed the weather at {times[index]} seconds");
+			}
+		});
+		Console.WriteLine("Storm slots reproduce weather through simultaneous reads, eviction and rewind");
+		return true;
+
+		static (double rain, double cloud) WeatherAt(Storms storms, double time)
+		{
+			storms.At(5000, 7000, time, 200, out double rain, out double cloud);
+			return (rain, cloud);
+		}
+	}
+
 	/// <summary>The six weather frames and timing checks use a reproducible winter race.</summary>
 	private static Storms DecemberStorms(int seed)
 	{
@@ -138,7 +164,7 @@ internal static class Program
 		string output = args.Length > 0 ? args[0] : "storms.ppm";
 		int seed = args.Length > 1 ? int.Parse(args[1]) : 12345;
 		double apart = (args.Length > 2 ? double.Parse(args[2]) : 10.0) * 60.0;
-		bool ok = CheckSeason() && CheckSnow() && CheckTileSnowSamples();
+		bool ok = CheckSeason() && CheckSnow() && CheckTileSnowSamples() && CheckStormSlotCache();
 
 		Console.WriteLine("seed   rainy  wet day  snow line  wind      raining: mean  min  max   overcast  wet");
 		double all = 0.0;

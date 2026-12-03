@@ -9,20 +9,23 @@ namespace HalfGripOpenWorld
 	{
 		private const int Sides = 5;
 		private readonly Vector3[] controls = new Vector3[7], samples = new Vector3[25];
-		private readonly Rope reins, leather, brass;
+		private readonly Rope reins, traces;
+		private static readonly Bounds HarnessBounds = new Bounds(SantaFlyover.ModelPoint(0f, 0.8f, 4.5f),
+			new Vector3(10f, 13f, 36f));
 
-		internal SleighHarness(Transform rig, Shader lit, WorldAssets assets, List<UnityEngine.Object> owned)
+		internal SleighHarness(Transform rig, Transform[][] deer, Shader lit, WorldAssets assets, List<UnityEngine.Object> owned)
 		{
+			Material leather = SleighAssets.Lit(lit, assets, "Leather harness", new Color(0.29f, 0.15f, 0.078f), 0.21f);
+			Material brass = SleighAssets.Lit(lit, assets, "Brass harness rings", new Color(0.55f, 0.35f, 0.14f), 0.37f);
 			reins = new Rope(rig, SleighAssets.Lit(lit, assets, "Red driving reins", new Color(0.53f, 0.11f, 0.13f), 0.25f), owned);
-			leather = new Rope(rig, SleighAssets.Lit(lit, assets, "Leather harness", new Color(0.29f, 0.15f, 0.078f), 0.21f), owned);
-			brass = new Rope(rig, SleighAssets.Lit(lit, assets, "Brass harness rings", new Color(0.55f, 0.35f, 0.14f), 0.37f), owned);
+			traces = new Rope(rig, leather, owned);
+			BuildFittings(rig, deer, leather, brass, owned);
 		}
 
 		internal void Draw(Transform rig, Vector3[] hooks, Transform[][] deer, float flight)
 		{
 			reins.Begin();
-			leather.Begin();
-			brass.Begin();
+			traces.Begin();
 			for (int side = -1; side <= 1; side += 2)
 			{
 				controls[0] = hooks[(side + 1) / 2];
@@ -47,46 +50,50 @@ namespace HalfGripOpenWorld
 				Vector3 rearSplit = samples[12], frontSplit = samples[18];
 				Link(reins, rearSplit, Bit(rig, deer[rear], -side), 0.13f, 0.052f);
 				Link(reins, frontSplit, Bit(rig, deer[front], -side), 0.13f, 0.052f);
-				Link(leather, P(-side * 0.72f, 0.48f, 1.03f), Collar(rig, deer[rear], side), 0.13f, 0.074f);
-				Link(leather, Collar(rig, deer[rear], side), Collar(rig, deer[front], side), 0.17f, 0.074f);
-				Link(leather, Collar(rig, deer[front], -side), Collar(rig, deer[4], side), 0.17f, 0.074f);
-			}
-			foreach (Transform[] bones in deer)
-			{
-				// Small leather nose band and breast collar, shaped in each animal's posed frame.
-				for (int i = 0; i <= 12; i++)
-				{
-					float a = i * Mathf.PI / 6f;
-					float c = Mathf.Cos(a), s = Mathf.Sin(a);
-					samples[i] = Local(rig, bones[5], P(c * 0.082f, s * 0.083f - 0.021f, 0.178f + s * 0.027f));
-				}
-				leather.Add(samples, 13, 0.048f);
-				for (int i = 0; i <= 12; i++)
-				{
-					float a = i * Mathf.PI / 6f;
-					float c = Mathf.Cos(a), s = Mathf.Sin(a);
-					samples[i] = Local(rig, bones[2], P(c * 0.166f, s * 0.29f - 0.087f, 0.02f - s * 0.09f));
-				}
-				leather.Add(samples, 13, 0.065f);
-				for (int side = -1; side <= 1; side += 2)
-				{
-					Ring(rig, bones[5], BitPoint(side), 0.027f);
-					Ring(rig, bones[2], CollarPoint(side), 0.035f);
-				}
+				Link(traces, P(-side * 0.72f, 0.48f, 1.03f), Collar(rig, deer[rear], side), 0.13f, 0.074f);
+				Link(traces, Collar(rig, deer[rear], side), Collar(rig, deer[front], side), 0.17f, 0.074f);
+				Link(traces, Collar(rig, deer[front], -side), Collar(rig, deer[4], side), 0.17f, 0.074f);
 			}
 			reins.Upload();
-			leather.Upload();
-			brass.Upload();
+			traces.Upload();
 		}
 
-		private void Ring(Transform rig, Transform bone, Vector3 centre, float radius)
+		/// <summary>The nosebands and collars move rigidly with their bones, with one draw per material for the team.</summary>
+		private void BuildFittings(Transform rig, Transform[][] deer, Material leather, Material brass, List<UnityEngine.Object> owned)
 		{
-			for (int i = 0; i <= 8; i++)
+			var bones = new Transform[deer.Length * 2];
+			for (int i = 0; i < deer.Length; i++)
 			{
-				float angle = i * Mathf.PI / 4f;
-				samples[i] = Local(rig, bone, centre + P(0f, radius * Mathf.Cos(angle), radius * Mathf.Sin(angle)));
+				bones[i * 2] = deer[i][5];
+				bones[i * 2 + 1] = deer[i][2];
 			}
-			brass.Add(samples, 9, 0.021f);
+			var straps = new Rope(rig, leather, owned, bones);
+			var rings = new Rope(rig, brass, owned, bones);
+			for (int k = 0; k < bones.Length; k++)
+			{
+				bool head = k % 2 == 0;
+				for (int i = 0; i <= 12; i++)
+				{
+					float a = i * Mathf.PI / 6f;
+					float c = Mathf.Cos(a), s = Mathf.Sin(a);
+					samples[i] = head ? P(c * 0.082f, s * 0.083f - 0.021f, 0.178f + s * 0.027f)
+						: P(c * 0.166f, s * 0.29f - 0.087f, 0.02f - s * 0.09f);
+				}
+				straps.Add(samples, 13, head ? 0.048f : 0.065f, k);
+				for (int side = -1; side <= 1; side += 2)
+				{
+					Vector3 centre = head ? BitPoint(side) : CollarPoint(side);
+					float radius = head ? 0.027f : 0.035f;
+					for (int i = 0; i <= 8; i++)
+					{
+						float angle = i * Mathf.PI / 4f;
+						samples[i] = centre + P(0f, radius * Mathf.Cos(angle), radius * Mathf.Sin(angle));
+					}
+					rings.Add(samples, 9, 0.021f, k);
+				}
+			}
+			straps.Upload();
+			rings.Upload();
 		}
 
 		private void Link(Rope rope, Vector3 a, Vector3 b, float sag, float radius)
@@ -113,16 +120,40 @@ namespace HalfGripOpenWorld
 			private readonly Mesh mesh;
 			private readonly List<int> triangles = new List<int>();
 			private readonly List<Vector3> vertices = new List<Vector3>(), normals = new List<Vector3>();
+			private readonly Matrix4x4[] boneToRig;
+			private readonly List<BoneWeight> weights;
 			private bool topologyReady;
 
-			internal Rope(Transform parent, Material material, List<UnityEngine.Object> owned)
+			internal Rope(Transform parent, Material material, List<UnityEngine.Object> owned, Transform[] bones = null)
 			{
 				GameObject go = SantaFlyover.Child(material.name, parent);
-				mesh = new Mesh { name = material.name };
-				mesh.MarkDynamic();
+				mesh = new Mesh { name = material.name, bounds = HarnessBounds };
 				owned.Add(mesh);
-				go.AddComponent<MeshFilter>().sharedMesh = mesh;
-				MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+				Renderer renderer;
+				if (bones == null)
+				{
+					mesh.MarkDynamic();
+					go.AddComponent<MeshFilter>().sharedMesh = mesh;
+					renderer = go.AddComponent<MeshRenderer>();
+				}
+				else
+				{
+					boneToRig = new Matrix4x4[bones.Length];
+					var bindPoses = new Matrix4x4[bones.Length];
+					for (int i = 0; i < bones.Length; i++)
+					{
+						boneToRig[i] = parent.worldToLocalMatrix * bones[i].localToWorldMatrix;
+						bindPoses[i] = boneToRig[i].inverse;
+					}
+					weights = new List<BoneWeight>();
+					mesh.bindposes = bindPoses;
+					var skinned = go.AddComponent<SkinnedMeshRenderer>();
+					skinned.sharedMesh = mesh;
+					skinned.rootBone = parent;
+					skinned.bones = bones;
+					skinned.localBounds = HarnessBounds;
+					renderer = skinned;
+				}
 				renderer.sharedMaterial = material;
 				renderer.shadowCastingMode = ShadowCastingMode.Off;
 			}
@@ -133,9 +164,11 @@ namespace HalfGripOpenWorld
 				normals.Clear();
 			}
 
-			internal void Add(Vector3[] path, int count, float radius)
+			internal void Add(Vector3[] path, int count, float radius, int bone = -1)
 			{
 				int first = vertices.Count;
+				Matrix4x4 toRig = bone >= 0 ? boneToRig[bone] : Matrix4x4.identity;
+				if (bone >= 0) radius /= toRig.MultiplyVector(Vector3.right).magnitude;
 				for (int i = 0; i < count; i++)
 				{
 					Vector3 axis = (path[Mathf.Min(i + 1, count - 1)] - path[Mathf.Max(i - 1, 0)]).normalized;
@@ -144,8 +177,10 @@ namespace HalfGripOpenWorld
 					for (int k = 0; k < Sides; k++)
 					{
 						Vector3 n = a * Ring[k].x + b * Ring[k].y;
-						normals.Add(n);
-						vertices.Add(path[i] + n * radius);
+						Vector3 point = path[i] + n * radius;
+						normals.Add(bone >= 0 ? toRig.MultiplyVector(n).normalized : n);
+						vertices.Add(bone >= 0 ? toRig.MultiplyPoint3x4(point) : point);
+						if (bone >= 0) weights.Add(new BoneWeight { boneIndex0 = bone, weight0 = 1f });
 						if (topologyReady || i == count - 1) continue;
 						int v = first + i * Sides + k, next = first + i * Sides + (k + 1) % Sides;
 						triangles.Add(v);
@@ -167,8 +202,13 @@ namespace HalfGripOpenWorld
 					mesh.SetTriangles(triangles, 0, false);
 					triangles.Clear();
 					topologyReady = true;
+					mesh.bounds = HarnessBounds;
+					if (weights != null)
+					{
+						mesh.boneWeights = weights.ToArray();
+						mesh.UploadMeshData(true);
+					}
 				}
-				mesh.RecalculateBounds();
 			}
 		}
 	}

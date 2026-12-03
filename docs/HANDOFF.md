@@ -21,12 +21,21 @@ room seeds passed on the baseline. In a test copy with `NearBridge` disabled, th
 the micro failures on 13, 15 and 32 disappear, and room seeds 3, 28 and 31 pass. The micro failures on 17 and 18 match the baseline
 in that copy. On seed 3, all 178 samples above the 15-unit threshold came from one car going about 48 units/s. The displayed pose
 was 0.23–0.27 seconds old. Projecting it forward at its reported velocity leaves a 2.3–7.3 unit difference against the current
-simulation pose. Keep bridge decks and approaches clear while investigating the traffic failures.
+simulation pose. A rerun reproduced the 18.0-unit 95th-percentile error on seed 3. All 31 traffic state comparisons still matched
+the host. The standalone TruckDay run passed on seed 1. Keep bridge decks and approaches clear while investigating the traffic failures.
 
 Item 5 has code review and passing `water`, `pondice` and `lakeice` checks. The car reset thresholds are below the ice. The deer and
 traffic water checks still keep those actors off water, and Auto guests wait for the host's date before adding ice. The ice, lamp and
-fir changes need live verification in [items 98, 101 and 102](TESTING.md). Shared breakable prop meshes are the next performance
-item in the review.
+fir changes need live verification in [items 98, 101 and 102](TESTING.md).
+
+For review items 9 and 12–15, benches and mailboxes share one mesh per prop type. Box colliders match their parts, and prop
+shadows follow the configured tree-shadow reach. The tile worker prepares the three parking-pile shapes, normals and bounds. The game swaps
+meshes at the existing stage thresholds and attaches pile collision within two tiles of the car. The building shadow pass caches
+the shader check and retains the normals used by URP's shadow bias. Storm cells use a bounded slot cache that regenerates earlier
+weather after a clock rewind. Santa's fixed harness fittings follow the deer bones in two batches, and the trail reuses each
+spark's birth pose in world coordinates. For item 16, inactive flurries skip the player proximity calculation. Snowmen still use
+individual impact objects. The mod compiles cleanly. The storm, deer, snow, prop underside and room object checks pass.
+The live pile, prop and flyover checks are in [items 99, 101 and 103](TESTING.md).
 
 ## Gameplay fixes on `gpt-christmas-branch`
 

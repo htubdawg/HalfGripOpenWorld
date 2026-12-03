@@ -223,15 +223,39 @@ namespace HalfGripOpenWorld
 
 		internal sealed class PileMesh
 		{
-			internal Vector3[] Vertices;
-			internal float[] Ground;
+			internal (Vector3[] vertices, Vector3[] normals, Bounds bounds)[] Stages;
 			internal int[] Faces;
 		}
 
-		internal PileMesh Piles() => pileFaces.Count == 0 ? null : new PileMesh
+		internal PileMesh Piles()
 		{
-			Vertices = pileVertices.ToArray(), Ground = pileGround.ToArray(), Faces = pileFaces.ToArray()
-		};
+			if (pileFaces.Count == 0) return null;
+			var stages = new (Vector3[], Vector3[], Bounds)[3];
+			int[] faces = pileFaces.ToArray();
+			for (int stage = 0; stage < stages.Length; stage++)
+			{
+				float scale = stage == 0 ? 0.42f : stage == 1 ? 0.70f : 1f;
+				Vector3[] points = pileVertices.ToArray();
+				var facing = new Vector3[points.Length];
+				var bounds = new Bounds(points[0], Vector3.zero);
+				for (int i = 0; i < points.Length; i++)
+				{
+					points[i].y = Mathf.Lerp(pileGround[i], points[i].y, scale);
+					bounds.Encapsulate(points[i]);
+				}
+				for (int i = 0; i < faces.Length; i += 3)
+				{
+					int a = faces[i], b = faces[i + 1], c = faces[i + 2];
+					Vector3 normal = Vector3.Cross(points[b] - points[a], points[c] - points[a]);
+					facing[a] += normal;
+					facing[b] += normal;
+					facing[c] += normal;
+				}
+				for (int i = 0; i < facing.Length; i++) facing[i].Normalize();
+				stages[stage] = (points, facing, bounds);
+			}
+			return new PileMesh { Stages = stages, Faces = faces };
+		}
 
 		internal static int PileStage(double cover, int previous)
 		{

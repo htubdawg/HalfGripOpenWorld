@@ -141,15 +141,36 @@ namespace HalfGripOpenWorld
 		internal readonly struct Prop
 		{
 			internal readonly bool IsBench;
-			internal readonly Vector3 Position;
-			internal readonly RoadMeshData Mesh;
+			internal readonly Vector3 Position, Forward;
 
-			internal Prop(bool isBench, Vector3 position, RoadMeshData mesh)
+			internal Prop(bool isBench, Vector3 position, double alongX, double alongZ)
 			{
 				IsBench = isBench;
 				Position = position;
-				Mesh = mesh;
+				Forward = new Vector3((float)-alongZ, 0f, (float)alongX);
 			}
+		}
+
+		internal static readonly (Vector3 centre, Vector3 size, int material)[] MailboxParts =
+		{
+			(new Vector3(0f, 2.1f, 0f), new Vector3(0.5f, 4.2f, 0.5f), Wood),
+			(new Vector3(0f, 4.75f, 0f), new Vector3(2f, 1.1f, 1.1f), Metal)
+		};
+
+		internal static readonly (Vector3 centre, Vector3 size, int material)[] BenchParts =
+		{
+			(new Vector3(-2.4f, 0.8f, 0f), new Vector3(0.4f, 1.6f, 1.4f), Metal),
+			(new Vector3(2.4f, 0.8f, 0f), new Vector3(0.4f, 1.6f, 1.4f), Metal),
+			(new Vector3(0f, 1.65f, 0f), new Vector3(6f, 0.3f, 1.6f), Wood),
+			(new Vector3(0f, 2.5f, -0.8f), new Vector3(6f, 1.4f, 0.3f), Wood)
+		};
+
+		internal static RoadMeshData PropMesh(bool bench)
+		{
+			Builder builder = new Builder(0, 0, false, false);
+			foreach (var (centre, size, material) in bench ? BenchParts : MailboxParts)
+				builder.Solid(centre.x, centre.z, centre.y - size.y * 0.5f, 1, 0, size.x, size.z, size.y, material, closeBottom: true);
+			return builder.Done();
 		}
 
 		private static readonly ulong Salt = Noise.Mix(WorldGen.Seed + 601);
@@ -884,10 +905,7 @@ namespace HalfGripOpenWorld
 			// Along the box is towards the road.
 			double ax = home.MailDirX, az = home.MailDirZ;
 			float y = (float)WorldGen.Height(home.MailX, home.MailZ) - 0.4f;
-			Builder prop = new Builder(0.0, 0.0, false, false);
-			prop.Solid(0.0, 0.0, 0f, ax, az, 0.5f, 0.5f, 4.2f, Wood, closeBottom: true);
-			prop.Solid(0.0, 0.0, 4.2f, ax, az, 2.0f, 1.1f, 1.1f, Metal, closeBottom: true);
-			(data.Props ??= new List<Prop>()).Add(new Prop(false, b.Local(home.MailX, home.MailZ, y), prop.Done()));
+			(data.Props ??= new List<Prop>()).Add(new Prop(false, b.Local(home.MailX, home.MailZ, y), ax, az));
 			data.Footprints.Add((home.MailX, home.MailZ, 1.5));
 		}
 
@@ -936,14 +954,7 @@ namespace HalfGripOpenWorld
 				lo = Math.Min(lo, (float)WorldGen.Height(bench.X + ax * u + bench.Dx * v, bench.Z + az * u + bench.Dz * v));
 			}
 			float y = lo - 0.3f;
-			Builder prop = new Builder(0.0, 0.0, false, false);
-			foreach (double u in new[] { -2.4, 2.4 })
-			{
-				prop.Solid(ax * u, az * u, 0f, ax, az, 0.4f, 1.4f, 1.6f, Metal, closeBottom: true);
-			}
-			prop.Solid(0.0, 0.0, 1.5f, ax, az, 6f, 1.6f, 0.3f, Wood, closeBottom: true);
-			prop.Solid(-bench.Dx * 0.8, -bench.Dz * 0.8, 1.8f, ax, az, 6f, 0.3f, 1.4f, Wood, closeBottom: true);
-			(data.Props ??= new List<Prop>()).Add(new Prop(true, b.Local(bench.X, bench.Z, y), prop.Done()));
+			(data.Props ??= new List<Prop>()).Add(new Prop(true, b.Local(bench.X, bench.Z, y), ax, az));
 			data.Footprints.Add((bench.X, bench.Z, 3.5));
 		}
 

@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Concurrent;
+using System.Threading;
 
 namespace HalfGripOpenWorld
 {
@@ -326,8 +326,20 @@ namespace HalfGripOpenWorld
 			return c;
 		}
 
-		// The sky, wetness and streamed road samples all look back over the same immutable storm cells.
-		private readonly ConcurrentDictionary<long, Cell[]> cells = new ConcurrentDictionary<long, Cell[]>();
+		private sealed class CachedSlot
+		{
+			internal readonly long Number;
+			internal readonly Cell[] Cells;
+
+			internal CachedSlot(long number, Cell[] cells)
+			{
+				Number = number;
+				Cells = cells;
+			}
+		}
+
+		// Keep the common weather and road history slots hot. Skips and worker samples can revisit any slot.
+		private readonly CachedSlot[] cells = new CachedSlot[32];
 
 		private Cell[] MakeSlot(long slot)
 		{
@@ -338,7 +350,15 @@ namespace HalfGripOpenWorld
 			return result;
 		}
 
-		private Cell[] Cells(long slot) => cells.TryGetValue(slot, out Cell[] made) ? made : cells.GetOrAdd(slot, MakeSlot);
+		private Cell[] Cells(long slot)
+		{
+			int index = (int)(slot & (cells.Length - 1));
+			CachedSlot cached = Volatile.Read(ref cells[index]);
+			if (cached != null && cached.Number == slot) return cached.Cells;
+			Cell[] made = MakeSlot(slot);
+			Volatile.Write(ref cells[index], new CachedSlot(slot, made));
+			return made;
+		}
 
 		/// <summary>
 		/// The weather at world (x, z) at race time <paramref name="t"/> seconds, for ground <paramref name="height"/> above sea level:

@@ -57,7 +57,10 @@ namespace HalfGripOpenWorld
 		private Material[] trackMaterials;
 		private Material waterMaterial;
 		private Material lakeIceMaterial, pondIceMaterial;
-		private Material[] buildingMaterials;
+		private Material[] buildingMaterials, propMaterials;
+		private bool buildingShadowPass;
+		private Mesh benchMesh, mailboxMesh;
+		private int detailX = int.MinValue, detailZ = int.MinValue, propShadowReach = -1;
 		private Material[] circuitMaterials;
 		private Material gravelMaterial;
 		private Material[] parkingTracksMaterial;
@@ -266,6 +269,8 @@ namespace HalfGripOpenWorld
 			sidewalkMaterial = sidewalks;
 			trackMaterials = tracks;
 			buildingMaterials = buildings;
+			buildingShadowPass = buildings[Buildings.Stone].shader.name == "Universal Render Pipeline/Lit";
+			propMaterials = new[] { buildings[Buildings.Wood], buildings[Buildings.Metal] };
 			foliage = plants;
 			Instance = this;
 			player = car;
@@ -331,6 +336,7 @@ namespace HalfGripOpenWorld
 		{
 			int cx = TileOf(x);
 			int cz = TileOf(z);
+			UpdateTileDetail(cx, cz);
 			for (int dz = -radius; dz <= radius; dz++)
 			{
 				for (int dx = -radius; dx <= radius; dx++)
@@ -823,6 +829,7 @@ namespace HalfGripOpenWorld
 
 			// Near a tunnel the highway wraps through, the ground round the other end's mouth is wanted too (see Wrap).
 			bool far = WrapTarget(x, z, out int fx, out int fz);
+			UpdateTileDetail(cx, cz);
 			float farKeep = (WrapRadius + 1.5f) * (WrapRadius + 1.5f);
 
 			// Far tiles go (with some slack, so a car driving along a tile edge does not make and drop the same row over and over).
@@ -1454,14 +1461,23 @@ namespace HalfGripOpenWorld
 			go.SetActive(false);
 			go.transform.SetParent(tile, false);
 			pileMaterial ??= Foliage.Plain(material.shader, new Color(0.84f, 0.89f, 0.93f));
-			Mesh mesh = new Mesh { name = "OpenWorld Parking Snow Piles" };
-			go.AddComponent<TileMesh>().Mesh = mesh;
-			go.AddComponent<MeshFilter>().sharedMesh = mesh;
+			ParkingSnow.PileMesh piles = data.Buildings.ParkingPiles;
+			Mesh[] stages = new Mesh[piles.Stages.Length];
+			for (int i = 0; i < stages.Length; i++)
+			{
+				var (vertices, normals, bounds) = piles.Stages[i];
+				var mesh = new Mesh { name = "OpenWorld Parking Snow Piles", vertices = vertices, normals = normals };
+				mesh.SetTriangles(piles.Faces, 0, false);
+				mesh.bounds = bounds;
+				go.AddComponent<TileMesh>().Mesh = stages[i] = mesh;
+			}
+			var filter = go.AddComponent<MeshFilter>();
 			var renderer = go.AddComponent<MeshRenderer>();
 			renderer.sharedMaterial = pileMaterial;
 			renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 			var collider = go.AddComponent<MeshCollider>();
-			data.Surfaces.SetPiles(collider, renderer, mesh, data.Buildings.ParkingPiles);
+			data.Surfaces.SetPiles(collider, renderer, filter, stages);
+			data.Surfaces.SetPileCollision(WithinTileReach(data.Surfaces.Key, TrunkReach + 1));
 		}
 
 		private GameObject MakeSnowmen(Transform tile, Heights data)
@@ -1596,13 +1612,59 @@ namespace HalfGripOpenWorld
 			for (int i = 0; i < props.Count; i++)
 			{
 				Buildings.Prop prop = props[i];
-				GameObject go = Part(tile, prop.IsBench ? "Park Bench" : "Mailbox", data, prop.Mesh, buildingMaterials, true, 1f, 1f);
+				var go = new GameObject(prop.IsBench ? "Park Bench" : "Mailbox") { layer = roadLayer };
+				go.transform.SetParent(tile, false);
 				go.transform.localPosition = prop.Position;
-				go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+				go.transform.localRotation = Quaternion.LookRotation(prop.Forward);
+				go.AddComponent<MeshFilter>().sharedMesh = prop.IsBench
+					? (benchMesh ??= SharedPropMesh(true)) : (mailboxMesh ??= SharedPropMesh(false));
+				var renderer = go.AddComponent<MeshRenderer>();
+				renderer.sharedMaterials = propMaterials;
+				foreach (var (centre, size, _) in prop.IsBench ? Buildings.BenchParts : Buildings.MailboxParts)
+				{
+					var box = go.AddComponent<BoxCollider>();
+					box.center = centre;
+					box.size = size;
+				}
 				loaded[i] = go.AddComponent<BreakableProp>();
-				loaded[i].Setup(this, key, i, prop.IsBench);
+				loaded[i].Setup(this, key, i, prop.IsBench, renderer);
+				loaded[i].SetShadows(WithinTileReach(key, propShadowReach));
 			}
 			breakableProps[key] = loaded;
+		}
+
+		private static Mesh SharedPropMesh(bool bench)
+		{
+			RoadMeshData data = Buildings.PropMesh(bench);
+			var mesh = new Mesh { name = bench ? "OpenWorld Park Bench" : "OpenWorld Mailbox",
+				vertices = data.Vertices, normals = data.Normals, uv = data.Uv, subMeshCount = 2 };
+			mesh.SetTriangles(data.Triangles[Buildings.Wood], 0, false);
+			mesh.SetTriangles(data.Triangles[Buildings.Metal], 1, true);
+			mesh.UploadMeshData(true);
+			return mesh;
+		}
+
+		private bool WithinTileReach(long key, int reach)
+		{
+			Unkey(key, out int x, out int z);
+			return Math.Abs((long)x - detailX) <= reach && Math.Abs((long)z - detailZ) <= reach;
+		}
+
+		private void UpdateTileDetail(int x, int z)
+		{
+			int reach = Mod.TreeShadowReach.Value;
+			if (detailX == x && detailZ == z && propShadowReach == reach) return;
+			detailX = x;
+			detailZ = z;
+			propShadowReach = reach;
+			foreach (var pair in breakableProps)
+			{
+				bool shadows = WithinTileReach(pair.Key, reach);
+				foreach (BreakableProp prop in pair.Value)
+					if (prop != null) prop.SetShadows(shadows);
+			}
+			foreach (TileSnow tile in surfaceTiles.Values)
+				tile.SetPileCollision(WithinTileReach(tile.Key, TrunkReach + 1));
 		}
 
 		internal bool CanBreakProp(Rigidbody body) => body != null && !body.isKinematic &&
@@ -1661,7 +1723,7 @@ namespace HalfGripOpenWorld
 			// Flat paving receives terrain shadows. Bridges and raised median barriers also cast them.
 			bool raisedRoad = name == "Roads" && (r.Triangles[RoadMesh.Concrete].Length != 0 || r.Triangles[RoadMesh.Boards].Length != 0);
 			bool building = name == "Buildings";
-			if (building && materials[Buildings.Stone].shader.name == "Universal Render Pipeline/Lit" && Buildings.HasSplitRoofFinish(r.Triangles))
+			if (building && buildingShadowPass && Buildings.HasSplitRoofFinish(r.Triangles))
 			{
 				BuildingShadows(go.transform, mesh, r, materials[Buildings.Stone]);
 				partRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -1922,6 +1984,8 @@ namespace HalfGripOpenWorld
 			if (parkingTracksMaterial != null) WorldAssets.Free(parkingTracksMaterial);
 			WorldAssets.Free(new[] { pileMaterial, snowmanMaterial, lakeIceMaterial, pondIceMaterial });
 			if (snowmanMesh != null) Destroy(snowmanMesh);
+			if (benchMesh != null) Destroy(benchMesh);
+			if (mailboxMesh != null) Destroy(mailboxMesh);
 			snowMaterials.Clear();
 			snowSourcePixels.Clear();
 			preparedSnow.Clear();
@@ -1995,9 +2059,9 @@ namespace HalfGripOpenWorld
 		private int pileStage;
 		private MeshCollider pileCollider;
 		private MeshRenderer pileRenderer;
-		private Mesh pileMesh;
-		private ParkingSnow.PileMesh pileData;
-		private Vector3[] pileVertices;
+		private MeshFilter pileFilter;
+		private Mesh[] pileStages;
+		private bool pileCollision;
 		private Texture2D ground;
 		private Color32[] bare;
 		private byte[] mask;
@@ -2008,14 +2072,20 @@ namespace HalfGripOpenWorld
 		internal GameObject ParkingTracks;
 		internal GameObject SnowmanGroup;
 
-		internal void SetPiles(MeshCollider collider, MeshRenderer renderer, Mesh mesh, ParkingSnow.PileMesh data)
+		internal void SetPiles(MeshCollider collider, MeshRenderer renderer, MeshFilter filter, Mesh[] stages)
 		{
 			pileCollider = collider;
 			pileRenderer = renderer;
 			pileRenderer.enabled = !ChristmasPerf.BareMaterials;
-			pileMesh = mesh;
-			pileData = data;
-			pileVertices = (Vector3[])data.Vertices.Clone();
+			pileFilter = filter;
+			pileStages = stages;
+		}
+
+		internal void SetPileCollision(bool nearby)
+		{
+			if (pileCollider == null || pileCollision == nearby) return;
+			pileCollision = nearby;
+			pileCollider.sharedMesh = nearby && pileStage != 0 ? pileStages[pileStage - 1] : null;
 		}
 
 		internal TileSnow(Streamer streamer, long key, int tx, int tz, double elevation, Texture2D texture, Color32[] colours, byte[] snowMask,
@@ -2194,18 +2264,9 @@ namespace HalfGripOpenWorld
 			int stage = ParkingSnow.PileStage(cover, pileStage);
 			if (stage == pileStage) return;
 			pileStage = stage;
-			if (stage != 0)
-			{
-				float scale = stage == 1 ? 0.42f : stage == 2 ? 0.70f : 1f;
-				for (int i = 0; i < pileVertices.Length; i++)
-					pileVertices[i].y = Mathf.Lerp(pileData.Ground[i], pileData.Vertices[i].y, scale);
-				pileCollider.sharedMesh = null;
-				pileMesh.vertices = pileVertices;
-				if (pileMesh.subMeshCount == 0 || pileMesh.GetIndexCount(0) == 0) pileMesh.triangles = pileData.Faces;
-				pileMesh.RecalculateNormals();
-				pileMesh.RecalculateBounds();
-				pileCollider.sharedMesh = pileMesh;
-			}
+			Mesh mesh = stage != 0 ? pileStages[stage - 1] : null;
+			pileFilter.sharedMesh = mesh;
+			if (pileCollision) pileCollider.sharedMesh = mesh;
 			pileCollider.gameObject.SetActive(stage != 0);
 		}
 	}
@@ -2252,13 +2313,20 @@ namespace HalfGripOpenWorld
 		private long tile;
 		private int index;
 		private bool isBench, broken;
+		private MeshRenderer propRenderer;
 
-		internal void Setup(Streamer owner, long tile, int index, bool isBench)
+		internal void Setup(Streamer owner, long tile, int index, bool isBench, MeshRenderer renderer)
 		{
 			streamer = owner;
 			this.tile = tile;
 			this.index = index;
 			this.isBench = isBench;
+			propRenderer = renderer;
+		}
+
+		internal void SetShadows(bool enabled)
+		{
+			propRenderer.shadowCastingMode = enabled ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
 		}
 
 		private void OnCollisionEnter(Collision hit)
@@ -2284,7 +2352,6 @@ namespace HalfGripOpenWorld
 		{
 			if (broken) return;
 			broken = true;
-			GetComponent<MeshCollider>().convex = true;
 			Rigidbody debris = gameObject.AddComponent<Rigidbody>();
 			debris.mass = isBench ? 40f : 12f;
 			debris.interpolation = RigidbodyInterpolation.Interpolate;
