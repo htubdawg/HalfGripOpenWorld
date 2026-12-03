@@ -30,8 +30,8 @@ namespace HalfGripOpenWorld
 		/// <summary>The first byte of every traffic message (never an <see cref="EventRoom.Version"/> nor <see cref="DeerRoom.Tag"/>).</summary>
 		internal const byte Tag = 0x7B;
 
-		/// <summary>The messages' layout. Raise it with any change to what they carry.</summary>
-		internal const byte Version = 4;
+		/// <summary>The traffic protocol version. Both message layouts and lockstep simulation rules must agree.</summary>
+		internal const byte Version = 5;
 
 		/// <summary>The most bytes in one reliable message (HalfGripTools' limit, as the old room's) and one unreliable (its <c>Net.MaxUnreliable</c> is 1100).</summary>
 		internal const int MostReliable = 3800, MostUnreliable = 1100;

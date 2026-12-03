@@ -1758,7 +1758,7 @@ namespace HalfGripOpenWorld
 			}
 			// Its front to the second junction's stop line: to this one's (dist, short of its hold), through it, along the short lane.
 			double toLine2 = dist + cn.Length + Meso.Reach(to) - Meso.JoinAt(c);
-			if (!RoomPast(i, c2, out who, ahead, toLine2))
+			if (!RoomPast(i, c2, out who, ahead, toLine2, routeAhead: 1))
 			{
 				why = Why.Room;
 				return false;
@@ -1773,7 +1773,7 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>Whether there is room for car <paramref name="i"/> past connector <paramref name="c"/>'s box (kept clear: a car only goes in if it can get out), else the car in the way.</summary>
-		private bool RoomPast(int i, int c, out int who, int extra = 0, double before = 0.0)
+		private bool RoomPast(int i, int c, out int who, int extra = 0, double before = 0.0, int routeAhead = 0)
 		{
 			who = -1;
 			Lanes.Connector cn = Lanes.Connectors[c];
@@ -1825,6 +1825,12 @@ namespace HalfGripOpenWorld
 				Agent t = Agents[k];
 				who = k;
 				return t.X + Gone(t.V, t.X) - Len(k) - entry >= need;
+			}
+			Meso.Vehicle vehicle = M.Cars[i];
+			if (!vehicle.Through)
+			{
+				int exit = M.Target(vehicle, c, vehicle.Next + routeAhead + 1);
+				if (exit != to && M.Full(exit, i)) return false;
 			}
 			int used = M.Used(to) - (M.Queues[to].Cars.Contains(i) ? M.Slots(i) : 0);
 			if (used > 0 && used + M.Slots(i) > M.Queues[to].Storage)
@@ -1940,6 +1946,12 @@ namespace HalfGripOpenWorld
 					}
 					if (area.Yield == mine)
 					{
+						// A driver who has waited through two signal cycles can take a gap offered
+						// by an uncommitted approaching driver who can stop before their own line.
+						if (direct && !b.Driven && !b.Committed && a.StoodSince >= 0.0 && TrafficSignals.Has(cn.Node) &&
+							T - a.StoodSince > 2.0 * TrafficSignals.Cycle(cn.Node) &&
+							Driver.Stopping(b.V, Driver.Brake) + Driver.Gap0 < -dj)
+							continue;
 						who = j;
 						return false;
 					}
@@ -2420,6 +2432,10 @@ namespace HalfGripOpenWorld
 				Log(Kind.Out, i);
 				Remove(i, to);
 				int exit = M.ExitLane(v, Meso.CarriagewayOf(to));
+				// Through traffic normally moves right over a long stretch. On short links, keep the
+				// connector's exit lane so a queue at the next junction can use both lanes.
+				if (v.Through && (Meso.Reach(exit) < 2.0 * Traffic.TruckLength + Meso.Jam || M.Full(exit, i)))
+					exit = to;
 				M.Enter(v, exit, c0, Math.Min(x, Meso.Reach(exit)), T, true, a.V);
 				HandedOut++;
 				return;
@@ -3009,10 +3025,35 @@ namespace HalfGripOpenWorld
 				M.Where(i, out int _, out int _, out double along);
 				double free = Meso.FreeAlong(v, M.Now, out double fs);
 				int phys = v.Lane;
+				if (v.Conn >= 0)
+				{
+					Lanes.Connector last = Lanes.Connectors[v.Conn];
+					// The meso may already have picked its preferred lane. Keep the connector's actual exit
+					// lane while the vehicle still straddles the join, so the trailer stays on its own path.
+					if (last.Turn != Lanes.Jump && LaneMicro[last.To] &&
+						Meso.CarriagewayOf(last.To) == Meso.CarriagewayOf(phys) && along - Len(i) < Meso.JoinAt(v.Conn))
+						phys = last.To;
+				}
 				Lanes.Lane pl = Lanes.All[phys];
 				if (pl.Kind == Lanes.Bay && along < Meso.StartOf(phys) + Lanes.Axle)
 				{
 					phys = pl.Parent;
+				}
+				// There is no place to stop on a lane shorter than half a car. If the meso has already
+				// moved a vehicle there, keep its front on the previous connector until there is room.
+				if (v.Conn >= 0 && Lanes.All[phys].Length < Lanes.Axle)
+				{
+					Lanes.Connector last = Lanes.Connectors[v.Conn];
+					if (last.To == phys && last.Turn != Lanes.Jump)
+					{
+						double x = Math.Max(0.0, last.Length - Lanes.Axle);
+						Agents[i] = new Agent { Conn = v.Conn, X = x, V = 0.0 };
+						v.Micro = true;
+						Insert(i);
+						Log(Kind.FlipIn, i);
+						inBoxes.Add(i);
+						continue;
+					}
 				}
 				converting.Add((i, along, along < free - 0.01 ? 0.0 : fs, phys));
 			}
@@ -3055,7 +3096,45 @@ namespace HalfGripOpenWorld
 				Insert(car);
 				Log(Kind.FlipIn, car);
 			}
-			// No faster than each can stop behind whatever is ahead of it now, past the junction too (twice, the cars ahead settled first).
+			// The meso reserves time, so two vehicles already marked as crossing can still overlap on
+			// handoff. Put a follower that cannot fit back behind the incoming stop line.
+			inBoxes.Sort((a, b) => Agents[a].Conn != Agents[b].Conn
+				? Agents[a].Conn.CompareTo(Agents[b].Conn) : ByX(b, a));
+			bool queued = false;
+			int previousCrossing = -1;
+			double rear = 0.0;
+			foreach (int car in inBoxes)
+			{
+				Agent a = Agents[car];
+				int connector = a.Conn;
+				double x = previousCrossing == connector ? Math.Min(a.X, rear - Driver.Gap0) : a.X;
+				previousCrossing = connector;
+				if (x >= 0.0)
+				{
+					a.X = x;
+					rear = x - Len(car);
+					continue;
+				}
+				Meso.Vehicle v = M.Cars[car];
+				int incoming = Lanes.Connectors[connector].From;
+				a.Conn = -1;
+				a.Lane = incoming;
+				a.X = Math.Min(StopLine(incoming), Meso.Reach(incoming) + x);
+				a.V = 0.0;
+				rear = a.X - Meso.Reach(incoming) - Len(car);
+				MoveQueue(car, v.Lane, incoming);
+				v.Conn = -1;
+				v.Next = Math.Max(0, v.Next - 1);
+				v.Entered = T;
+				v.From = a.X;
+				v.V = 0.0;
+				M.Aim(v, incoming, a.X);
+				converting.Add((car, a.X, 0.0, incoming));
+				queued = true;
+			}
+			if (queued)
+				converting.Sort((p, q) => p.lane != q.lane ? p.lane.CompareTo(q.lane) : q.x != p.x ? q.x.CompareTo(p.x) : p.car.CompareTo(q.car));
+			// No faster than each can stop behind whatever is ahead of it now, past the junction too.
 			Index();
 			for (int pass = 0; pass < 2; pass++)
 			{

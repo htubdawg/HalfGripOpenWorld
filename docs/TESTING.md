@@ -94,3 +94,8 @@ owner has reported on it.
      - Follow a physics tractor trailer through the curve near the east end of the highway in both directions with the road clear ahead. Check that it maintains highway pace on the approach and only eases off for sustained curvature. Watch for sudden braking at lane seams or once it has left the bend.
      - Watch the inside tyres, both body angles and the kingpin through the same bend. Check for sustained wheel lift or sudden roll and verify both units stay upright. Repeat as the truck first becomes a physics rig on the bend.
      - Check that trucks still yield or brake for traffic and obstacles. A hard impact should still be able to jackknife, roll or separate the rig.
+
+105. Traffic handoffs (0.43.7).
+     - Follow the highway in both directions and watch tractor trailers as distant traffic comes into view. Check that trailers stay in their lane through the junction and following cars wait clear of their tails.
+     - Watch both lanes between closely spaced highway junctions during a red light. Check that the queue uses both lanes and clears on subsequent greens. Check that parked cars still leave bridge decks and approaches clear.
+     - With both clients on 0.43.7, approach the same moving traffic from different directions. Check that stand-ins follow the cars smoothly and that the driver can still take over a nearby body.

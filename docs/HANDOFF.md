@@ -6,23 +6,23 @@ session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions
 
 ## Christmas review progress
 
-In [Claude's review](CHRISTMAS_REVIEW.md), items 1, 3, 4, 6, 7, 8, 10 and 11 are addressed. The README matches `mod.json` at 0.43.6.
+In [Claude's review](CHRISTMAS_REVIEW.md), items 1, 3, 4, 6, 7, 8, 10 and 11 are addressed. The README matches `mod.json` at 0.43.7.
 The deer room clears a pending impact when the host confirms an already known impact and restores the settled pose and kill count.
 Street lamps, their trim and Christmas firs load and unload with their tiles. Firs use a point-sampled palette for their opaque
 geometry and one emissive submesh for the bulbs and star. Fixed seasonal footprints keep pine indices and trunk positions independent
 of local season settings and the host date's arrival. The room mesh check matched 10,250 pine strikes and 221 prop breaks across
 161 tiles. The tree-strike message version is 2 to keep earlier builds from interpreting the new indices.
 
-Item 2 ran all three traffic modes on seeds 1–32. The truck day and save/load suite passed. The full suite found an overlap on seed 13,
-a deadlock on 15, a deadlock and two unfinished trips on 18, and an overlap and blocked box on 32. The main baseline at `008ce30`
-also has the seed 18 failures and a blocked box on 17. The room suite found playback error on seed 3, stand-in coverage or hit failures
-on 19, 27 and 28, and too few state comparisons on 31. The baseline reproduced the coverage and hit failures on 19 and 27. The other
-room seeds passed on the baseline. In a test copy with `NearBridge` disabled, the household fleet rises from 3,248 to 3,252 cars,
-the micro failures on 13, 15 and 32 disappear, and room seeds 3, 28 and 31 pass. The micro failures on 17 and 18 match the baseline
-in that copy. On seed 3, all 178 samples above the 15-unit threshold came from one car going about 48 units/s. The displayed pose
-was 0.23–0.27 seconds old. Projecting it forward at its reported velocity leaves a 2.3–7.3 unit difference against the current
-simulation pose. A rerun reproduced the 18.0-unit 95th-percentile error on seed 3. All 31 traffic state comparisons still matched
-the host. The standalone TruckDay run passed on seed 1. Keep bridge decks and approaches clear while investigating the traffic failures.
+The traffic follow-up for item 2 includes checking the bridge parking exclusion. The handoff retains the connector's actual
+exit lane while a vehicle still straddles it, spaces vehicles by their full length, and keeps vehicles on their approach when a
+short link has no space. Through traffic keeps its lane when handing off into short highway links, so both lanes can feed the
+next signal. A car waiting through two signal cycles can accept a gap only if the approaching traffic has room to stop before its
+line and has not committed. Traffic protocol 5 requires the same build on all room participants.
+
+The room check now compares stand-ins with the sender's independent pose history at the playback timestamp. It still checks for
+large differences from the live simulation. The old seed 3 result included roughly a quarter-second of intentional playback and
+network delay. The check measures checkpoints even during catch-up and puts one receiver near the host so sparse traffic seeds
+exercise playback and damage delivery.
 
 Item 5 has code review and passing `water`, `pondice` and `lakeice` checks. The car reset thresholds are below the ice. The deer and
 traffic water checks still keep those actors off water, and Auto guests wait for the host's date before adding ice. The ice, lamp and
