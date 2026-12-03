@@ -4,6 +4,10 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
+## Review findings to work through first
+
+[`CHRISTMAS_REVIEW.md`](CHRISTMAS_REVIEW.md) lists issues and performance fixes from a review of 0.43.6, agreed with the owner: the README's version, a trafficsim run, the decorations built for the whole map, main-thread snow textures, per-prop meshes and more. Work through it before new features.
+
 ## Gameplay fixes on `gpt-christmas-branch`
 
 0.43.5 makes off-road threats and gunfire trigger a prompt flight. The herd uses the refuge farthest from the threat on its side of the road.
