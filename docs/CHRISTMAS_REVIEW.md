@@ -44,9 +44,27 @@ Not run: tools/check.sh (no HalfGripTools.dll here) and trafficsim. TrafficParki
    (not river channels above sea level), or rivers will report inland, which matters to anything that
    freezes or grips by it.
 
+7. Tree and prop indices sent over the network can point at different objects on different machines.
+   `TreeSnowRoom` and `PropBreakRoom` address a pine or prop by `(tile, index)`. In `Streamer.Compute`,
+   `Reserve` adds footprints for village firs and snowmen based on two flags.
+
+   - `buildTrim = HouseDecorationSeason != false`
+   - `buildSnowmen = !snow.HasValue || snow > Snowmen.Cover`
+
+   The flags depend on the local Season config and whether the host's date arrived before the tile was built.
+   A guest building a tile before the date arrives sees null and reserves all the sites. `Foliage.Scatter`
+   excludes pines at the reserved footprints, so pine indices and trunk collider placement can differ.
+   A strike can then shed snow from the wrong tree on another machine.
+
+   Make the pine set independent of season state. One option is to always reserve the fixed fir and snowman
+   sites. A tree's world position or a stable hash can also identify strikes, with a separate check that trunk
+   collider placement agrees. Verify that `Buildings.Props` keeps the same ordered list with each flag enabled
+   and disabled. Compare tile builds with different local Season settings and before and after the host date
+   arrives, and check that tree strikes and prop breaks still reach the same objects.
+
 ## Performance
 
-7. Snow material misses still run synchronously on the main thread. TileSnow.Settle and Show call
+8. Snow material misses still run synchronously on the main thread. TileSnow.Settle and Show call
    Streamer.SnowMaterial, which on a miss does RoadMesh.SnowPixels over the whole texture, then SnowTexture
    with Apply(mipmaps), all on the main thread. On the first snowy tiles of a race there can be dozens of
    (material, stage, kind, surface) keys: road classes, verges, sidewalks, tracks, parking, every roof slot.
@@ -60,39 +78,39 @@ Not run: tools/check.sh (no HalfGripTools.dll here) and trafficsim. TrafficParki
    - Don't generate mips on the CPU per stage. Use mipChain false where the source was point-filtered, or
      `Graphics.CopyTexture` from a worker-filled mip chain.
 
-8. Breakable mailboxes and benches: each prop is its own Mesh (Part builds a new Mesh per prop from
+9. Breakable mailboxes and benches: each prop is its own Mesh (Part builds a new Mesh per prop from
    prop.Done()), its own non-convex MeshCollider, and casts shadows. Before, they were merged into the tile's
    building mesh. That adds a draw call, a shadow draw and a mesh per prop.
    Fix: build one shared mailbox mesh and one shared bench mesh, place them by transform, use
    Box/CapsuleColliders, and turn shadows off past the usual shadow reach.
 
-9. Christmas fir: 5 submeshes and 5 materials per tree, so 5 draw calls each (plus shadow passes). This is
+10. Christmas fir: 5 submeshes and 5 materials per tree, so 5 draw calls each (plus shadow passes). This is
     already plan step 3: use one point-sampled palette material for the opaque parts and one emissive submesh
     for the bulbs and star.
 
-10. Streamer.UpdateTiles: while snow is set and `done` isn't empty, it does `done.ToArray()` plus Array.Sort
+11. Streamer.UpdateTiles: while snow is set and `done` isn't empty, it does `done.ToArray()` plus Array.Sort
     with a lambda every frame (allocation and GC). Keep a reusable list, sort only when the queue changes,
     and skip entries that already have SnowPreparedFrame >= 0 before sorting.
 
-11. Parking piles: TileSnow.ShowPiles rewrites vertices, RecalculateNormals, RecalculateBounds and re-cooks
+12. Parking piles: TileSnow.ShowPiles rewrites vertices, RecalculateNormals, RecalculateBounds and re-cooks
     the MeshCollider on the main thread at each stage change (plan step 4). Prepare the three stage meshes on
     the tile worker and swap sharedMesh. Re-cook the collider only for piles within reach of the car.
 
-12. Part(): `materials[Buildings.Stone].shader.name` allocates a string for every building part. Cache
+13. Part(): `materials[Buildings.Stone].shader.name` allocates a string for every building part. Cache
     whether the shader is URP Lit once. BuildingShadows duplicates the buildings' vertices and normals in a
     second mesh (memory). OK if measured, but drop the normals (shadow casters don't need them) and share the
     index buffer where you can.
 
-13. Storms.cells (ConcurrentDictionary) keeps every time slot ever asked for the race's lifetime, and the
+14. Storms.cells (ConcurrentDictionary) keeps every time slot ever asked for the race's lifetime, and the
     sky, forecast and debug skip query many. Prune slots older than the longest cell lifetime behind the
     earliest time still asked for (wetness and cover look back at most 900 s), or cap it.
 
-14. Santa: DrawEffects rebuilds the whole spark trail every frame (~26 FlightPose calls plus SetParticles),
+15. Santa: DrawEffects rebuilds the whole spark trail every frame (~26 FlightPose calls plus SetParticles),
     and SleighHarness rebuilds the nosebands, collars and rings every frame though they're fixed to bones.
     This is plan step 5: build the fixed pieces once as children of their bones, and keep only the reins and
     traces dynamic. Low priority (night only, one rig).
 
-15. Minor: Snowman objects are each a GameObject with a CapsuleCollider and renderer per instance (~1 in 5
+16. Minor: Snowman objects are each a GameObject with a CapsuleCollider and renderer per instance (~1 in 5
     homes). That's acceptable, but they could share the PineTrunks pattern (one object per tile, indexed
     colliders) to cut GameObject count. TreeSnowfall.At can return early when no flurry is younger than
     Duration (plan step 6).
@@ -106,6 +124,3 @@ Not run: tools/check.sh (no HalfGripTools.dll here) and trafficsim. TrafficParki
   SnowCover added.
 - NearBridge's index range (Locate caps i at n-2).
 - Deterministic generator files (WorldGen, Network.SnowRoad, Rivers, Plots, Town) use only allowed maths.
-
-## Dropped after review with the owner
-- Pine and prop indices differing between machines: a mismatched Season config is the player's choice, and a guest's spawn tiles built before the host's date arrives only differ in seasons where no snow is lying or no tree near the spawn is affected.
