@@ -4,7 +4,21 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-## Next work on `gpt-christmas-branch`
+## Open gameplay issues on `gpt-christmas-branch`
+
+1. **Deer sometimes fail to flee.** Reproduce with a car driving at a herd off-road and by shooting a herd member. In both cases,
+   check why the remaining deer can appear stuck and confirm they run away from the threat.
+2. **Deer should survive vehicle impacts below 20 mph.** A low-speed hit can still bounce a deer into the air. After it lands,
+   it should get back up and resume fleeing. Verify survival and recovery after a hit just below 20 mph.
+3. **Keep roadside parking clear of bridges.** Exclude parking on bridge decks and along their approaches. Check both ends of
+   a bridge and confirm roadside parking still works on eligible stretches farther away.
+4. **Tractor trailers nearly tip on the curve near the east end of the highway.** Reproduce the near-tip with a physics truck.
+   Check the tractor and trailer's physical balance and their joint, and consider limiting truck speed through curves if needed.
+   Verify the rig stays upright on that curve in both directions.
+5. **Broken park benches and mailboxes have see-through undersides.** Break both props and inspect them after they tumble into view
+   as physics objects. Add the missing underside faces and verify both props look solid from below.
+
+## Next Christmas work on `gpt-christmas-branch`
 
 All five park ponds now freeze in December through February or ForceWinter. The ice shares its visible surface with a low-grip
 collider, and Auto guests pick up the host's date. The lot checks found 74 ploughed piles, including 40 that extend onto clear
