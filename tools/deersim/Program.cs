@@ -22,6 +22,7 @@ internal static class Program
 		int seed = args.Length > 0 ? int.Parse(args[0]) : 1;
 		Scenario("claims at once", seed, ClaimsAtOnce);
 		Scenario("kills at once", seed, KillsAtOnce);
+		Scenario("knockdown and recovery", seed, Knockdown);
 		Scenario("a late joiner", seed, LateJoiner);
 		Scenario("twenty players at random", seed, Busy);
 		Scenario("stale and bad messages", seed, Stale);
@@ -238,6 +239,46 @@ internal static class Program
 		}
 		net.Quiet();
 		Agree(net, 10, "after kills at once");
+	}
+
+	private static void Knockdown(Net net, Random rnd)
+	{
+		Machine host = net.Add(), guest = net.Add();
+		var hit = new DeerKills.Kill
+		{
+			Group = 0, Member = 0, How = DeerKills.How.Knockdown, T = 10.0,
+			Y = DeerKills.CentreHeight, Vx = 29.0, Vy = 4.0, Spin = 4.0, Scale = 1.0,
+		};
+		Check(guest.Room.Claim(hit), "guest reports a sub-20-mph hit");
+		hit.T += 0.1;
+		Check(host.Room.Claim(hit), "host reports the same hit");
+		Check(host.Room.Claim(new Reaction { Group = 0, Kind = ReactKind.Flee, Way = FleeWay.Bolt, T0 = hit.T }), "host announces a bolt");
+		net.Quiet();
+		Machine late = net.Add();
+		late.Room.Hello();
+		net.Quiet();
+		Agree(net, 1, "after a knockdown and late join");
+		Check(net.Machines.All(m => !m.Room.IsDead(0, 0)), "a knockdown is never a kill");
+		var body = new DeerKills.Body(hit, hit.T);
+		double Flat(double x, double z) => 0.0;
+		DeerKills.Pose flying = body.At(hit.T + 0.1, Flat, 9.81);
+		DeerKills.Pose landed = flying;
+		for (double t = hit.T + 0.15; t < hit.T + 6.0 && !landed.Down; t += 0.05)
+		{
+			landed = body.At(t, Flat, 9.81);
+		}
+		DeerKills.Pose standing = body.At(hit.T + 8.0, Flat, 9.81);
+		Check(!flying.Down && flying.Y > hit.Y && flying.Rise == 0.0, "the body goes airborne");
+		Check(landed.Down && landed.Rise == 0.0, "the deer lands before getting up");
+		Check(standing.Rise == 1.0 && standing.Roll == 0.0 && Math.Abs(standing.Y - hit.Y) < 1e-9, "the deer gets back onto its hooves");
+		hit.T += 10.0;
+		Check(guest.Room.Claim(hit), "a recovered deer can be hit again");
+		net.Quiet();
+		hit.How = DeerKills.How.Car;
+		Check(host.Room.Claim(hit), "a fatal hit can supersede a knockdown");
+		net.Quiet();
+		Agree(net, 1, "after another hit followed by a fatal one");
+		Check(net.Machines.All(m => m.Room.IsDead(0, 0)), "a fatal hit still kills the deer");
 	}
 
 	private static void LateJoiner(Net net, Random rnd)

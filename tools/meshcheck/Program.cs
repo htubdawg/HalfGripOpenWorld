@@ -140,6 +140,8 @@ internal static class Program
 			("farview", FarChecks),
 			("facades", Facades),
 			("homes", Homes),
+			("prop-undersides", PropUndersides),
+			("bridge-parking", BridgeParking),
 			("clear", ClearOfRoads),
 			("backroads", BackRoads),
 			("alongside", Alongside),
@@ -4413,6 +4415,63 @@ internal static class Program
 		return bad == 0;
 	}
 
+	private static bool PropUndersides()
+	{
+		const float size = WorldGen.TileSize;
+		var tiles = Network.Homes.Select(h => (x: h.MailX, z: h.MailZ))
+			.Concat(Parks.Benches.Select(b => (x: b.X, z: b.Z)))
+			.Select(p => ((int)Math.Floor(p.x / size), (int)Math.Floor(p.z / size)))
+			.Distinct();
+		int benches = 0, mailboxes = 0, open = 0;
+		foreach ((int x, int z) in tiles)
+		{
+			List<Buildings.Prop> props = Buildings.Build(x, z, size).Props;
+			if (props == null)
+			{
+				continue;
+			}
+			foreach (Buildings.Prop prop in props)
+			{
+				int bottoms = 0;
+				RoadMeshData mesh = prop.Mesh;
+				foreach (int[] triangles in mesh.Triangles)
+				{
+					for (int i = 0; i < triangles.Length; i += 3)
+					{
+						int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+						if (mesh.Normals[a].y < -0.99f && mesh.Normals[b].y < -0.99f && mesh.Normals[c].y < -0.99f
+							&& Vector3.Cross(mesh.Vertices[b] - mesh.Vertices[a], mesh.Vertices[c] - mesh.Vertices[a]).y < 0f)
+						{
+							bottoms++;
+						}
+					}
+				}
+				open += bottoms != (prop.IsBench ? 8 : 4) ? 1 : 0;
+				benches += prop.IsBench ? 1 : 0;
+				mailboxes += prop.IsBench ? 0 : 1;
+			}
+		}
+		Console.WriteLine("prop undersides: " + benches + " benches, " + mailboxes + " mailboxes, " + open + " with missing base triangles");
+		return benches > 0 && mailboxes > 0 && open == 0;
+	}
+
+	private static bool BridgeParking()
+	{
+		var road = new Network.Road
+		{
+			S = new double[] { 0, 20, 40, 60, 80, 100, 120, 140, 160 },
+			X = new double[9],
+			Bridge = new[] { false, false, false, true, true, true, false, false, false },
+			Abut = new[] { false, false, true, true, true, true, true, false, false },
+		};
+		bool ok = TrafficParking.NearBridge(road, 80)
+			&& TrafficParking.NearBridge(road, 40) && TrafficParking.NearBridge(road, 120)
+			&& TrafficParking.NearBridge(road, 15) && TrafficParking.NearBridge(road, 145)
+			&& !TrafficParking.NearBridge(road, 5) && !TrafficParking.NearBridge(road, 155);
+		Console.WriteLine("bridge parking: " + (ok ? "deck and both approaches excluded, distant spots available" : "FAIL"));
+		return ok;
+	}
+
 	private static bool Homes()
 	{
 		int farms = 0, houses = 0, mailBad = 0, houseBad = 0, far = 0;
@@ -5048,7 +5107,7 @@ internal static class Program
 			for (int when = 0; when < 3; when++)
 			{
 				double t0 = 300.0 + when * 700.0 + g.Index % 7 * 9.0;
-				FleeWay way = (FleeWay)((g.Index + when) % 3);
+				FleeWay way = (FleeWay)((g.Index + when) % 4);
 				double side = g.Index % 2 == 0 ? 60.0 : -60.0;
 				var alert = new Reaction { Seed = 1, Group = g.Index, Seq = 0, Kind = ReactKind.Alert, T0 = t0, FromX = g.Site.X + g.Tx * side, FromZ = g.Site.Z + g.Tz * side };
 				var flee = alert;
@@ -5296,7 +5355,7 @@ internal static class Program
 		var k2 = k1;
 		k2.X = 2.0;
 		bool first = kills.Set(k1), again = kills.Set(k2), elsewhere = kills.Set(new DeerKills.Kill { Seed = 6, Group = 4, Member = 0, Scale = 1.0 });
-		bool replaced = kills.Dead[DeerKills.Key(3, 1)].Kill.X == 2.0;
+		bool replaced = kills.TryGetBody(DeerKills.Key(3, 1), out DeerKills.Body replacedBody) && replacedBody.Kill.X == 2.0;
 		Console.WriteLine("         kills: the first taken " + first + ", the host's in place of it " + (again && replaced) + ", another race's " + elsewhere);
 		ok &= first && again && replaced && !elsewhere && kills.Count == 1;
 

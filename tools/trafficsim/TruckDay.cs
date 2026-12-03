@@ -58,9 +58,33 @@ internal static partial class Program
 		Check(worst < 0.01, "truck tilt", "a drawn truck's wheels off the ground on a grade by " + worst.ToString("0.000"));
 	}
 
+	private static void TruckBendCheck()
+	{
+		const double gravity = 9.81 * 3.3, radius = 150.0;
+		double[] x = new double[40], z = new double[x.Length];
+		for (int i = 0; i < x.Length; i++)
+		{
+			double angle = i * 6.0 / radius;
+			x[i] = radius * Math.Cos(angle);
+			z[i] = radius * Math.Sin(angle);
+		}
+		double forward = TruckRig.BendLimit(x, z, x.Length, gravity);
+		Array.Reverse(x);
+		Array.Reverse(z);
+		double reverse = TruckRig.BendLimit(x, z, x.Length, gravity);
+		double expected = Math.Sqrt(TruckRig.BendG * gravity * radius);
+		Check(Math.Abs(forward - expected) < 0.01 && Math.Abs(reverse - expected) < 0.01,
+			"truck bend limit", "wrong speed on the same bend in opposite directions");
+		Array.Clear(z, 0, z.Length);
+		Check(TruckRig.BendLimit(x, z, x.Length, gravity) == double.MaxValue,
+			"truck bend limit", "curve limit applied to a straight");
+		Console.WriteLine("  trucks' bend limit: " + (forward / Traffic.Mph).ToString("0.0") + " mph on the test bend, both directions");
+	}
+
 	private static void TruckDay(int seed)
 	{
 		TiltCheck();
+		TruckBendCheck();
 		double start = Schedules.StartOf(StartHourOf(seed));
 		Meso.Ensure();
 		int road = -1;

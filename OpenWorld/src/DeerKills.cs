@@ -5,11 +5,9 @@ using System.IO;
 namespace HalfGripOpenWorld
 {
 	/// <summary>
-	/// The deer killed in one race, by a car or a gun, and how each body moves after: thrown by a car it flies, tumbling, lands
-	/// (bouncing once if it came down hard), slides to a stop and lies on its side; shot it falls over sideways where it stood. A kill
-	/// is found by the machine whose car or gun did it (<c>Deer</c>) and settled by the room's host (<see cref="DeerRoom"/>: the first
-	/// claim on a deer is its kill); every machine plays the same body from the same start on the race clock (<see cref="Body.At"/>),
-	/// so a deer one player hits lies dead in the same place on every screen, also for a player who joins later.
+	/// Deer impacts and the resulting body motion. Vehicle hits can throw and tumble a deer before it lands and slides to a stop.
+	/// A deer knocked down by a slow hit then stands up. A deer killed by a shot falls where it stood. The host settles reports from
+	/// each machine, and the bodies use the shared race clock so late joiners see the same result.
 	///
 	/// No Unity types: the body's motion is in world coordinates and doubles, on fixed steps from its start, so it comes out the same
 	/// however long the frames are (<c>tools/meshcheck</c> checks it lands on the ground and stays there).
@@ -20,7 +18,7 @@ namespace HalfGripOpenWorld
 		internal const byte Tag = DeerRoom.Tag;
 
 		/// <summary>The kill's layout. Raise it with any change to what it carries.</summary>
-		internal const byte Version = 2;
+		internal const byte Version = 3;
 
 		/// <summary>A grown doe's body centre above her hooves, and how far it is off the ground when she lies on her side (units).</summary>
 		internal const double CentreHeight = 2.37, Lift = 0.55;
@@ -30,6 +28,7 @@ namespace HalfGripOpenWorld
 
 		/// <summary>How fast a sliding body loses speed (units a second, a second), and how long a landed body takes to roll onto its side.</summary>
 		internal const double Friction = 22.0, Settle = 0.35;
+		internal const double GetUpSeconds = 0.65;
 
 		/// <summary>The fastest a body is thrown up (units a second; a deer goes over a bonnet and down the road, not into the air), the
 		/// speed it must come down at to bounce, and what a bounce keeps of its way up and along.</summary>
@@ -45,6 +44,7 @@ namespace HalfGripOpenWorld
 		{
 			Car,
 			Shot,
+			Knockdown,
 		}
 
 		/// <summary>One kill, as sent: which deer, how, and where its body starts.</summary>
@@ -60,6 +60,8 @@ namespace HalfGripOpenWorld
 			public double Spin, Turn;
 			/// <summary>Shot: +1 it falls to its right, -1 to its left.</summary>
 			public int Side;
+
+			public bool Fatal => How != How.Knockdown;
 		}
 
 		/// <summary>Where a body is at a moment: its centre, the way it faces, how far it has rolled toward its right, and whether it is down.</summary>
@@ -69,10 +71,11 @@ namespace HalfGripOpenWorld
 			/// <summary>On the ground (sliding or still), and from 0 (in the air or falling) to 1 (lying limp): for the legs' pose.</summary>
 			public bool Down;
 			public double Limp;
+			public double Rise;
 		}
 
 		/// <summary>
-		/// A dead deer's body: the kill and its motion, moved on in <see cref="Step"/>s from the race time it was killed at to the time
+		/// A struck deer's body: the impact and its motion, moved on in <see cref="Step"/>s from the race time it was killed at to the time
 		/// asked (kept, so each frame moves it only on from the last).
 		/// </summary>
 		internal sealed class Body
@@ -97,8 +100,10 @@ namespace HalfGripOpenWorld
 				turn = kill.Turn;
 			}
 
-			/// <summary>Whether it has stopped (lies still for good).</summary>
+			/// <summary>Whether the body has stopped sliding and tumbling.</summary>
 			internal bool Still => still;
+
+			internal double StandingAt => Start + time + GetUpSeconds;
 
 			/// <summary>
 			/// Where the body is at race time <paramref name="t"/>, over the ground <paramref name="ground"/> (scene height at world x, z),
@@ -188,11 +193,15 @@ namespace HalfGripOpenWorld
 					still = true;
 					y = ground(x, z) + lift;
 					roll = Side(roll);
+					time = Longest;
 					landed = landed < 0.0 ? time : landed;
 				}
+				double rise = !Kill.Fatal && still ? Math.Clamp((t - Start - time) / GetUpSeconds, 0.0, 1.0) : 0.0;
+				rise = rise * rise * (3.0 - 2.0 * rise);
 				return new Pose
 				{
-					X = x, Y = y, Z = z, Yaw = yaw, Roll = roll,
+					X = x, Y = y + rise * (CentreHeight * s - lift), Z = z, Yaw = yaw, Roll = rise > 0.0 ? Math.IEEERemainder(roll, 2.0 * Math.PI) * (1.0 - rise) : roll,
+					Rise = rise,
 					Down = landed >= 0.0,
 					Limp = landed < 0.0 ? 0.0 : Math.Min(1.0, (time - landed) / (Settle * 2.0)),
 				};
@@ -249,7 +258,7 @@ namespace HalfGripOpenWorld
 		/// <summary>The race's seed the kills are for: a kill for another race (a message late from the last) is dropped.</summary>
 		internal readonly int Seed;
 
-		private readonly Dictionary<int, Body> dead = new Dictionary<int, Body>();
+		private readonly Dictionary<int, Body> bodies = new Dictionary<int, Body>();
 
 		internal DeerKills(int seed)
 		{
@@ -261,15 +270,12 @@ namespace HalfGripOpenWorld
 			return group * 64 + member;
 		}
 
-		/// <summary>The dead deer's bodies, by <see cref="Key"/>.</summary>
-		internal IReadOnlyDictionary<int, Body> Dead => dead;
-
-		internal int Count => dead.Count;
-
-		internal bool IsDead(int group, int member)
+		internal bool TryGetBody(int key, out Body body)
 		{
-			return dead.ContainsKey(Key(group, member));
+			return bodies.TryGetValue(key, out body);
 		}
+
+		internal int Count { get; private set; }
 
 		/// <summary>
 		/// Takes a kill (its body starting at its race time), in place of any this deer had (the host's put in place of this machine's
@@ -281,7 +287,12 @@ namespace HalfGripOpenWorld
 			{
 				return false;
 			}
-			dead[Key(kill.Group, kill.Member)] = new Body(kill, kill.T);
+			int key = Key(kill.Group, kill.Member);
+			if (kill.Fatal && (!bodies.TryGetValue(key, out Body previous) || !previous.Kill.Fatal))
+			{
+				Count++;
+			}
+			bodies[key] = new Body(kill, kill.T);
 			return true;
 		}
 
@@ -330,7 +341,7 @@ namespace HalfGripOpenWorld
 					k.Group = r.ReadInt16();
 					k.Member = r.ReadByte();
 					byte how = r.ReadByte();
-					if (how > (byte)How.Shot)
+					if (how > (byte)How.Knockdown)
 					{
 						return false;
 					}

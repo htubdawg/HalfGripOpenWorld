@@ -503,6 +503,8 @@ namespace HalfGripOpenWorld
 				}
 				double dx = r.X - cx, dz = r.Z - cz;
 				int n = live.Mi.WayAhead(c, 6.0, b.WayX, b.WayZ, out bool jump);
+				// The longer curve preview can see a tunnel beyond the physics handoff distance.
+				jump &= n < 16;
 				DodgeWay(b.WayX, b.WayZ, n);
 				if (!show || jump || dx * dx + dz * dz > (double)PhysicsFar * PhysicsFar)
 				{

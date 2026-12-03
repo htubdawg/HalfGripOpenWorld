@@ -861,8 +861,8 @@ namespace HalfGripOpenWorld
 			double ax = home.MailDirX, az = home.MailDirZ;
 			float y = (float)WorldGen.Height(home.MailX, home.MailZ) - 0.4f;
 			Builder prop = new Builder(0.0, 0.0, false, false);
-			prop.Solid(0.0, 0.0, 0f, ax, az, 0.5f, 0.5f, 4.2f, Wood);
-			prop.Solid(0.0, 0.0, 4.2f, ax, az, 2.0f, 1.1f, 1.1f, Metal);
+			prop.Solid(0.0, 0.0, 0f, ax, az, 0.5f, 0.5f, 4.2f, Wood, closeBottom: true);
+			prop.Solid(0.0, 0.0, 4.2f, ax, az, 2.0f, 1.1f, 1.1f, Metal, closeBottom: true);
 			(data.Props ??= new List<Prop>()).Add(new Prop(false, b.Local(home.MailX, home.MailZ, y), prop.Done()));
 			data.Footprints.Add((home.MailX, home.MailZ, 1.5));
 		}
@@ -915,10 +915,10 @@ namespace HalfGripOpenWorld
 			Builder prop = new Builder(0.0, 0.0, false, false);
 			foreach (double u in new[] { -2.4, 2.4 })
 			{
-				prop.Solid(ax * u, az * u, 0f, ax, az, 0.4f, 1.4f, 1.6f, Metal);
+				prop.Solid(ax * u, az * u, 0f, ax, az, 0.4f, 1.4f, 1.6f, Metal, closeBottom: true);
 			}
-			prop.Solid(0.0, 0.0, 1.5f, ax, az, 6f, 1.6f, 0.3f, Wood);
-			prop.Solid(-bench.Dx * 0.8, -bench.Dz * 0.8, 1.8f, ax, az, 6f, 0.3f, 1.4f, Wood);
+			prop.Solid(0.0, 0.0, 1.5f, ax, az, 6f, 1.6f, 0.3f, Wood, closeBottom: true);
+			prop.Solid(-bench.Dx * 0.8, -bench.Dz * 0.8, 1.8f, ax, az, 6f, 0.3f, 1.4f, Wood, closeBottom: true);
 			(data.Props ??= new List<Prop>()).Add(new Prop(true, b.Local(bench.X, bench.Z, y), prop.Done()));
 			data.Footprints.Add((bench.X, bench.Z, 3.5));
 		}
@@ -1665,7 +1665,7 @@ namespace HalfGripOpenWorld
 				Quad(c - a, c + a, c - a + up, c + a + up, new Vector3((float)dz, 0f, (float)-dx), material, 0f, 1f, 0f, 1f);
 			}
 
-			internal void Solid(double cx, double cz, float y, double dx, double dz, float w, float d, float h, int material)
+			internal void Solid(double cx, double cz, float y, double dx, double dz, float w, float d, float h, int material, bool closeBottom = false)
 			{
 				Vector3 c = new Vector3((float)(cx - ox), y, (float)(cz - oz));
 				Vector3 along = new Vector3((float)dx, 0f, (float)dz);
@@ -1677,6 +1677,10 @@ namespace HalfGripOpenWorld
 				Quad(p2, p3, p2 + up, p3 + up, across, material, w / Bay, h / Storey);
 				Quad(p3, p0, p3 + up, p0 + up, -along, material, d / Bay, h / Storey);
 				Quad(p0 + up, p1 + up, p3 + up, p2 + up, Vector3.up, material, w / Bay, d / Bay);
+				if (closeBottom)
+				{
+					Quad(p0, p1, p3, p2, Vector3.down, material, w / Bay, d / Bay);
+				}
 			}
 
 			/// <summary>World point (x, z) at scene height <paramref name="y"/>, in the tile's frame.</summary>

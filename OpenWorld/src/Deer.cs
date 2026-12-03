@@ -320,8 +320,8 @@ namespace HalfGripOpenWorld
 	/// each frame this machine's car (its colliders' box) against the bodies of the deer drawn near it (<see cref="CarHits"/>), and each
 	/// of this player's gun shots against the deer it passes before what it struck (<see cref="Shoot"/>, from a patch on the gun's ray).
 	/// A car's hit damages the car as a crash does, scaled from the game's own crash numbers to a deer's weight, slows it a little and
-	/// throws the deer; a shot drops it where it stands. Each kill is sent to the room (<see cref="DeerKills"/>), so the body lies in the
-	/// same place on every screen.
+	/// throws the deer. Below 20 mph it gets back up and runs to the herd. A shot drops it where it stands. The room shares each impact
+	/// so the body and its recovery play the same way on every screen.
 	/// </summary>
 	internal sealed class Deer : MonoBehaviour
 	{
@@ -382,6 +382,7 @@ namespace HalfGripOpenWorld
 
 		/// <summary>A car slower than this (units a second, about 3 km/h) goes through a deer without hurting either.</summary>
 		private const float HitSlowest = 3f;
+		private const double FatalHitSpeed = 20.0 * Traffic.Mph;
 
 		/// <summary>How much of the car's speed one grown doe takes off it.</summary>
 		private const float HitSlowing = 0.08f;
@@ -458,6 +459,7 @@ namespace HalfGripOpenWorld
 				if (herds != null && k.Group < herds.Groups.Length && k.Member < herds.Groups[k.Group].Members.Length)
 				{
 					kills.Set(k);
+					recoveries.Remove(DeerKills.Key(k.Group, k.Member));
 				}
 			};
 			Active = this;
@@ -607,6 +609,7 @@ namespace HalfGripOpenWorld
 			}
 			double t = tm.TimeSinceRaceStart;
 			Origin.World(car.transform.position, out double cx, out double cz);
+			SendPendingBolts(t);
 
 			// The nearest deer within reach: the groups near enough first (a group's deer keep within a few hundred units of its spots, and a
 			// body thrown by a fast car lands up to a few hundred more down the road).
@@ -622,15 +625,14 @@ namespace HalfGripOpenWorld
 				for (int m = 0; m < group.Members.Length; m++)
 				{
 					double sx, sz;
-					if (kills.Dead.TryGetValue(DeerKills.Key(g, m), out DeerKills.Body body))
+					if (ImpactPose(g, m, t, out DeerKills.Pose bp))
 					{
-						DeerKills.Pose bp = body.At(t, Herds.Ground, Gravity, DeerHops.Nearest);
 						sx = bp.X;
 						sz = bp.Z;
 					}
 					else
 					{
-						herds.Live(group, m, t, ref move, ref scratch, out DeerState s);
+						LiveState(g, m, t, out DeerState s);
 						sx = s.X;
 						sz = s.Z;
 					}
@@ -663,13 +665,13 @@ namespace HalfGripOpenWorld
 				v.G = g;
 				v.M = m;
 				Herds.Group group = herds.Groups[g];
-				if (kills.Dead.TryGetValue(key, out DeerKills.Body body))
+				if (ImpactPose(g, m, t, out DeerKills.Pose impact))
 				{
-					DrawBody(v, group.Members[m], body.At(t, Herds.Ground, Gravity, DeerHops.Nearest), dt);
+					DrawBody(v, group.Members[m], impact, dt);
 				}
 				else
 				{
-					herds.Live(group, m, t, ref move, ref scratch, out DeerState s);
+					LiveState(g, m, t, out DeerState s);
 					v.Dead = false;
 					v.WorldX = s.X;
 					v.WorldZ = s.Z;
@@ -725,6 +727,50 @@ namespace HalfGripOpenWorld
 					+ (Math.Sqrt(best) / 3.3).ToString("0") + " m " + Sky.Compass(bx, bz) + " (" + herds.Groups.Length + " groups, " + herds.DeerCount + " deer this race; out feeding: "
 					+ (Herds.Activity(herds.Hour(t)) * 100.0).ToString("0") + "%; killed: " + kills.Count + ", " + hitCount + " by this car, " + trafficKills + " by the traffic here, " + shotCount + " shot here; reacting: " + reacting + ")";
 			}
+		}
+
+		private readonly Dictionary<int, (Reacted herdRun, Reacted recovery)> recoveries = new Dictionary<int, (Reacted, Reacted)>();
+
+		private bool ImpactPose(int g, int m, double t, out DeerKills.Pose pose)
+		{
+			pose = default;
+			if (!kills.TryGetBody(DeerKills.Key(g, m), out DeerKills.Body body))
+			{
+				return false;
+			}
+			pose = body.At(t, Herds.Ground, Gravity, DeerHops.Nearest);
+			return body.Kill.Fatal || pose.Rise < 1.0;
+		}
+
+		private void LiveState(int g, int m, double t, out DeerState state)
+		{
+			Herds.Group group = herds.Groups[g];
+			int key = DeerKills.Key(g, m);
+			if (kills.TryGetBody(key, out DeerKills.Body body) && !body.Kill.Fatal)
+			{
+				DeerKills.Pose pose = body.At(t, Herds.Ground, Gravity, DeerHops.Nearest);
+				Reacted herdRun = pose.Rise >= 1.0 ? Herds.RecoveryTarget(group, body.StandingAt, t) : null;
+				if (herdRun != null)
+				{
+					if (!recoveries.TryGetValue(key, out var recovery) || recovery.herdRun != herdRun)
+					{
+						recovery = (herdRun, herds.Recover(group, m, herdRun, Math.Max(body.StandingAt, herdRun.R.T0), pose));
+						recoveries[key] = recovery;
+					}
+					// The deer has rejoined once both paths have settled at the same spot.
+					if (t < Math.Max(recovery.recovery.Arrive[m], herdRun.Arrive[m]) + Herds.WatchSeconds)
+					{
+						herds.Fleeing(group, recovery.recovery, m, t, ref scratch, out state);
+						return;
+					}
+				}
+				else if (pose.Rise < 1.0 || t < body.StandingAt + 1.0)
+				{
+					state = new DeerState { X = pose.X, Z = pose.Z, Yaw = pose.Yaw, Motion = DeerMotion.Alert, Flag = true };
+					return;
+				}
+			}
+			herds.Live(group, m, t, ref move, ref scratch, out state);
 		}
 
 		/// <summary>Puts one deer where the herds say and poses it.</summary>
@@ -873,14 +919,16 @@ namespace HalfGripOpenWorld
 			}
 		}
 
-		/// <summary>A kill found here, claimed of the host; the rest of the group flees from it.</summary>
-		private void Kill(DeerKills.Kill kill, double t)
+		/// <summary>Report an impact to the room and start the herd fleeing.</summary>
+		private bool RecordImpact(DeerKills.Kill kill, double t, double threatX, double threatZ)
 		{
 			kill.T = t;
-			if (room.Claim(kill))
+			if (!room.Claim(kill))
 			{
-				Flee(kill.Group, kill.X, kill.Z, t, kill.How == DeerKills.How.Shot);
+				return false;
 			}
+			Bolt(kill.Group, threatX, threatZ, t);
+			return true;
 		}
 
 		/// <summary>The groups this machine's deer messages go through: the game's network (in a room), the host settling.</summary>
@@ -904,6 +952,26 @@ namespace HalfGripOpenWorld
 			}
 		}
 
+		private readonly Dictionary<int, (double x, double z)> pendingBolts = new Dictionary<int, (double, double)>();
+		private readonly List<int> readyBolts = new List<int>();
+
+		private void SendPendingBolts(double t)
+		{
+			readyBolts.Clear();
+			foreach (var entry in pendingBolts)
+			{
+				if (!room.Waiting(entry.Key))
+				{
+					Bolt(entry.Key, entry.Value.x, entry.Value.z, t);
+					readyBolts.Add(entry.Key);
+				}
+			}
+			foreach (int g in readyBolts)
+			{
+				pendingBolts.Remove(g);
+			}
+		}
+
 		private int reacting;
 
 		/// <summary>
@@ -917,6 +985,7 @@ namespace HalfGripOpenWorld
 		{
 			Vector3 vel = car.rb != null ? car.rb.linearVelocity : Vector3.zero;
 			reacting = 0;
+			bool offRoad = Network.SnowRoad(cx, cz) is not RoadKind road || Network.Unpaved(road);
 			for (int g = 0; g < herds.Groups.Length; g++)
 			{
 				Herds.Group group = herds.Groups[g];
@@ -931,7 +1000,7 @@ namespace HalfGripOpenWorld
 				{
 					reacting++;
 				}
-				if (room.Waiting(g) || Herds.Running(group, t))
+				if (room.Waiting(g) || Herds.Running(group, t, interruptDelay: offRoad))
 				{
 					continue;
 				}
@@ -943,7 +1012,7 @@ namespace HalfGripOpenWorld
 					{
 						continue;
 					}
-					herds.Live(group, m, t, ref move, ref scratch, out DeerState s);
+					LiveState(g, m, t, out DeerState s);
 					double ex = s.X - cx, ez = s.Z - cz;
 					double d2 = ex * ex + ez * ez;
 					if (d2 < best)
@@ -960,6 +1029,13 @@ namespace HalfGripOpenWorld
 				double dist = Math.Sqrt(best);
 				double closing = dist > 0.01 ? (vel.x * (nx - cx) + vel.z * (nz - cz)) / dist : 0.0;
 				double notice = closing > 2.0 ? Math.Max(NoticeLeast, Math.Min(NoticeMost, closing * NoticeSeconds)) : NoticeStill;
+				if (offRoad && (dist < 14.0 || (closing > 2.0 && dist / closing < 1.6)))
+				{
+					Bolt(g, cx, cz, t);
+					noticed.Remove(g);
+					crossAfter.Remove(g);
+					continue;
+				}
 				if (!noticed.TryGetValue(g, out float at))
 				{
 					if (dist < notice)
@@ -979,7 +1055,7 @@ namespace HalfGripOpenWorld
 					continue;
 				}
 				int count = room.Count(g);
-				FleeWay way = Herds.ChooseWay(group, count, Herds.OnRoad(group, nx, nz), herds.Hour(t), false);
+				FleeWay way = offRoad ? FleeWay.Bolt : Herds.ChooseWay(group, count, Herds.OnRoad(group, nx, nz), herds.Hour(t));
 				bool flee = dist < 0.4 * at || dist < 14.0 || (closing > 2.0 && dist / closing < 1.6);
 				string why = "";
 				if (way == FleeWay.Across)
@@ -1104,7 +1180,7 @@ namespace HalfGripOpenWorld
 					{
 						continue;
 					}
-					herds.Live(group, m, t, ref move, ref scratch, out DeerState s);
+					LiveState(g, m, t, out DeerState s);
 					if (!AtCrossing(group, s.X, s.Z))
 					{
 						continue;
@@ -1126,7 +1202,7 @@ namespace HalfGripOpenWorld
 						{
 							continue;
 						}
-						FleeWay way = Herds.ChooseWay(group, room.Count(g), true, herds.Hour(t), false);
+						FleeWay way = Herds.ChooseWay(group, room.Count(g), true, herds.Hour(t));
 						if (room.Claim(new Reaction { Group = g, Kind = ReactKind.Flee, Way = way, T0 = t, FromX = c.X, FromZ = c.Z }))
 						{
 							noticed.Remove(g);
@@ -1146,7 +1222,7 @@ namespace HalfGripOpenWorld
 		/// <summary>
 		/// The traffic's moving cars against the live deer drawn near them, as this machine's car is tested (<see cref="CarHits"/>): an
 		/// everyday car's box at its pose now and a frame back along its way. A deer touched by a car going faster than
-		/// <see cref="HitSlowest"/> is killed and thrown (claimed of the host, as a hit by this machine's car is); a physics car driven here
+		/// <see cref="HitSlowest"/> is thrown and the impact is shared with the room. A physics car driven here
 		/// loses some of its way to it. The cars' drivers brake for deer in the road (<see cref="RoadBodies"/>), so this is the one that
 		/// darted out too close.
 		/// </summary>
@@ -1222,32 +1298,35 @@ namespace HalfGripOpenWorld
 			double rightX = Math.Sin(yaw), rightZ = -Math.Cos(yaw);
 			double push = thrown.x * rightX + thrown.z * rightZ;
 			double u = Herds.Unit((ulong)(uint)kills.Seed, (ulong)v.G, (ulong)v.M, 0xD1E), u2 = Herds.Unit((ulong)(uint)kills.Seed, (ulong)v.G, (ulong)v.M, 0xD1F);
-			Kill(new DeerKills.Kill
+			bool accepted = RecordImpact(new DeerKills.Kill
 			{
-				Seed = kills.Seed, Group = v.G, Member = v.M, How = DeerKills.How.Car,
+				Seed = kills.Seed, Group = v.G, Member = v.M, How = speed < FatalHitSpeed ? DeerKills.How.Knockdown : DeerKills.How.Car,
 				X = v.WorldX, Z = v.WorldZ, Y = Herds.Ground(v.WorldX, v.WorldZ) + DeerKills.CentreHeight * size,
 				Vx = thrown.x, Vy = thrown.y, Vz = thrown.z, Yaw = yaw, Scale = size,
 				Spin = (push >= 0.0 ? 1.0 : -1.0) * (2.5 + 4.0 * u) * Math.Min(1.0, impact / 20.0 + 0.3), Turn = (u2 - 0.5) * 3.0,
 				Side = push >= 0.0 ? 1 : -1,
-			}, t);
+			}, t, c.X, c.Z);
 			v.Dead = true;
-			trafficKills++;
+			if (accepted && speed >= FatalHitSpeed)
+			{
+				trafficKills++;
+			}
 			Mod.Info("Deer: hit by a traffic car at " + (impact * SpeedDashboard.SpeedToDisplay).ToString("0") + " on the speedometer");
 		}
 
 		private int trafficKills;
 
-		/// <summary>Group g flees from a point (a kill, a shot), unless it is already galloping off or a claim of this machine's waits.</summary>
-		private void Flee(int g, double x, double z, double t, bool shot)
+		/// <summary>Immediate threats skip the road-crossing and headlight reactions.</summary>
+		private void Bolt(int g, double x, double z, double t)
 		{
-			Herds.Group group = herds.Groups[g];
-			if (room.Waiting(g) || Herds.Running(group, t))
+			if (Herds.Running(herds.Groups[g], t, interruptDelay: true))
 			{
 				return;
 			}
-			bool onRoad = Herds.OnRoad(group, x, z);
-			FleeWay way = Herds.ChooseWay(group, room.Count(g), onRoad, herds.Hour(t), shot);
-			room.Claim(new Reaction { Group = g, Kind = ReactKind.Flee, Way = way, T0 = t, FromX = x, FromZ = z });
+			if (!room.Claim(new Reaction { Group = g, Kind = ReactKind.Flee, Way = FleeWay.Bolt, T0 = t, FromX = x, FromZ = z }))
+			{
+				pendingBolts[g] = (x, z);
+			}
 		}
 
 		/// <summary>A shot of this player's: every group with a live deer within <see cref="ShotHeard"/> of the gun flees from it.</summary>
@@ -1273,12 +1352,12 @@ namespace HalfGripOpenWorld
 					{
 						continue;
 					}
-					herds.Live(group, m, t, ref move, ref scratch, out DeerState s);
+					LiveState(g, m, t, out DeerState s);
 					double ex = s.X - ox, ez = s.Z - oz;
 					if (ex * ex + ez * ez < ShotHeard * ShotHeard)
 					{
 						shotAt[g] = t;
-						Flee(g, ox, oz, t, true);
+						Bolt(g, ox, oz, t);
 						break;
 					}
 				}
@@ -1290,7 +1369,7 @@ namespace HalfGripOpenWorld
 		{
 			int bones = DeerMesh.Offsets.Length;
 			Quaternion[] fly = DeerMesh.Poses[extend], lie = DeerMesh.Poses[stand];
-			float limp = (float)p.Limp * 0.6f;
+			float limp = Mathf.Lerp((float)p.Limp * 0.6f, 1f, (float)p.Rise);
 			for (int i = 0; i < bones; i++)
 			{
 				target[i] = Quaternion.Slerp(fly[i], lie[i], limp);
@@ -1422,7 +1501,7 @@ namespace HalfGripOpenWorld
 
 		/// <summary>
 		/// This machine's car against the live deer drawn near it, at its pose now, last frame's and between (so a fast car does not
-		/// pass through one between frames). A deer touched by a car going faster than <see cref="HitSlowest"/> is killed and thrown, and
+		/// pass through one between frames). A deer touched by a car going faster than <see cref="HitSlowest"/> is thrown, and
 		/// the car is damaged, shaken and slowed.
 		/// </summary>
 		private void CarHits(CarControllerNew car, double t)
@@ -1554,15 +1633,20 @@ namespace HalfGripOpenWorld
 			double push = thrown.x * rightX + thrown.z * rightZ;
 			double u = Herds.Unit((ulong)(uint)kills.Seed, (ulong)v.G, (ulong)v.M, 0xD1E), u2 = Herds.Unit((ulong)(uint)kills.Seed, (ulong)v.G, (ulong)v.M, 0xD1F);
 			double ground = Herds.Ground(v.WorldX, v.WorldZ);
-			Kill(new DeerKills.Kill
+			Origin.World(car.transform.position, out double cx, out double cz);
+			bool accepted = RecordImpact(new DeerKills.Kill
 			{
-				Seed = kills.Seed, Group = v.G, Member = v.M, How = DeerKills.How.Car,
+				Seed = kills.Seed, Group = v.G, Member = v.M, How = speed < FatalHitSpeed ? DeerKills.How.Knockdown : DeerKills.How.Car,
 				X = v.WorldX, Z = v.WorldZ, Y = ground + DeerKills.CentreHeight * size,
 				Vx = thrown.x, Vy = thrown.y, Vz = thrown.z, Yaw = yaw, Scale = size,
 				Spin = (push >= 0.0 ? 1.0 : -1.0) * (2.5 + 4.0 * u) * Math.Min(1.0, impact / 20.0 + 0.3), Turn = (u2 - 0.5) * 3.0,
 				Side = push >= 0.0 ? 1 : -1,
-			}, t);
-			hitCount++;
+			}, t, cx, cz);
+			v.Dead = true;
+			if (accepted && speed >= FatalHitSpeed)
+			{
+				hitCount++;
+			}
 			Mod.Info("Deer: hit at " + (impact * SpeedDashboard.SpeedToDisplay).ToString("0") + " on the speedometer (the car at " + (speed * SpeedDashboard.SpeedToDisplay).ToString("0") + "): "
 				+ damage.ToString("0.0") + " damage" + (CarLink.godMode ? " (god mode: none taken)" : ""));
 		}
@@ -1645,13 +1729,17 @@ namespace HalfGripOpenWorld
 			double yaw = best.StateYaw;
 			double rightX = Math.Sin(yaw), rightZ = -Math.Cos(yaw);
 			int side = d.x * rightX + d.z * rightZ >= 0.0 ? 1 : -1;
-			Kill(new DeerKills.Kill
+			Origin.World(origin, out double ox, out double oz);
+			if (RecordImpact(new DeerKills.Kill
 			{
 				Seed = kills.Seed, Group = best.G, Member = best.M, How = DeerKills.How.Shot,
 				X = best.WorldX, Z = best.WorldZ, Y = Herds.Ground(best.WorldX, best.WorldZ),
 				Yaw = yaw, Scale = herds.Groups[best.G].Members[best.M].Scale, Side = side,
-			}, tm.TimeSinceRaceStart);
-			shotCount++;
+			}, tm.TimeSinceRaceStart, ox, oz))
+			{
+				best.Dead = true;
+				shotCount++;
+			}
 			Mod.Info("Deer: shot at " + (bestT / 3.3f).ToString("0") + " m");
 			return true;
 		}

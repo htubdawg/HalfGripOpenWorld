@@ -13,7 +13,7 @@ namespace HalfGripOpenWorld
 		/// <summary>From this race time the group is calm again (a flee: the start of <see cref="Slot"/>; an alert: some seconds on).</summary>
 		public double End;
 		/// <summary>When the last deer is there.</summary>
-		public double Done;
+		public double Done, FirstGo;
 		public double[] StartX, StartZ, Go, Arrive;
 		public double[][] PX, PZ, PS;
 	}
@@ -126,15 +126,14 @@ namespace HalfGripOpenWorld
 
 		/// <summary>
 		/// Which way a group flees, by chance from its reaction's number: freezing more at night (headlights), darting over the road half
-		/// the time, more when the deer nearest the car stands in it (as real deer do, and to be a hazard on the road), and never over it for a group with spots on one side only or
-		/// startled by a shot.
+		/// the time, more when the deer nearest the car stands in it. A group with spots on only one side stays on that side.
 		/// </summary>
-		internal static FleeWay ChooseWay(Group g, int seq, bool onRoad, double hour, bool shot)
+		internal static FleeWay ChooseWay(Group g, int seq, bool onRoad, double hour)
 		{
 			double u = Unit(g.Salt, 0xC0DEUL, (ulong)seq, 0UL);
 			bool night = hour < 6.0 || hour > 20.0;
 			double freeze = night ? 0.25 : 0.08;
-			double across = shot || !g.Crosses ? 0.0 : onRoad ? 0.7 : 0.5;
+			double across = !g.Crosses ? 0.0 : onRoad ? 0.7 : 0.5;
 			return u < freeze ? FleeWay.Freeze : u < freeze + across ? FleeWay.Across : FleeWay.Away;
 		}
 
@@ -281,7 +280,7 @@ namespace HalfGripOpenWorld
 			// Where to: away on the leader's side, or over the road from it.
 			int sl = SideAt(g, rr.StartX[leader], rr.StartZ[leader]);
 			int ts = r.Way == FleeWay.Across && g.Crosses ? -sl : sl;
-			rr.Dst = Refuge(g, ts);
+			rr.Dst = r.Way == FleeWay.Bolt ? BoltRefuge(g, ts, r.FromX, r.FromZ) : Refuge(g, ts);
 
 			// Who goes when: nearest first, then one after another.
 			int[] order = new int[n];
@@ -298,6 +297,7 @@ namespace HalfGripOpenWorld
 			{
 				go += 1.5 + 2.5 * Unit(g.Salt, 0xF1EEUL, (ulong)r.Seq, 255UL);
 			}
+			rr.FirstGo = go;
 			var points = new List<(double x, double z)>();
 			for (int k = 0; k < n; k++)
 			{
@@ -305,7 +305,12 @@ namespace HalfGripOpenWorld
 				if (k > 0)
 				{
 					double u = Unit(g.Salt, 0xF1EEUL, (ulong)r.Seq, (ulong)k);
-					go += r.Way == FleeWay.Across ? 0.8 + 1.7 * u : 0.35 + 0.8 * u;
+					go += r.Way switch
+					{
+						FleeWay.Across => 0.8 + 1.7 * u,
+						FleeWay.Bolt => 0.1 + 0.15 * u,
+						_ => 0.35 + 0.8 * u,
+					};
 				}
 				rr.Go[d] = go;
 				Run(g, rr, d, points);
@@ -320,6 +325,25 @@ namespace HalfGripOpenWorld
 			rr.Slot = Math.Max(rr.Slot, (long)Math.Floor(r.T0 / SlotSeconds) + 2);
 			rr.End = rr.Slot * SlotSeconds;
 			return rr;
+		}
+
+		/// <summary>Use the farthest refuge on the herd's side when the threat is in its field.</summary>
+		private static int BoltRefuge(Group g, int side, double x, double z)
+		{
+			int refuge = Refuge(g, side);
+			double farthest = 0.0;
+			for (int i = 0; i < g.Spots.Length; i++)
+			{
+				Spot spot = g.Spots[i];
+				double dx = spot.X - x, dz = spot.Z - z;
+				double distance = dx * dx + dz * dz;
+				if (spot.Side == side && distance > farthest)
+				{
+					refuge = i;
+					farthest = distance;
+				}
+			}
+			return refuge;
 		}
 
 		/// <summary>The spot a group flees to on a side: its cover if that is there, else the spot there furthest from the road.</summary>
@@ -526,7 +550,47 @@ namespace HalfGripOpenWorld
 			At(g, d, t, ref mv, ref spare, out s);
 		}
 
-		private void Fleeing(Group g, Reacted rr, int d, double t, ref Move spare, out DeerState s)
+		/// <summary>The herd's flee in progress when the struck deer got back to its feet.</summary>
+		internal static Reacted RecoveryTarget(Group g, double standingAt, double t)
+		{
+			for (int i = g.Reactions.Count - 1; i >= 0; i--)
+			{
+				Reacted rr = g.Reactions[i];
+				if (rr.R.Kind == ReactKind.Flee && rr.R.T0 <= t)
+				{
+					return t < rr.End && rr.R.T0 <= standingAt + 1.0 ? rr : null;
+				}
+			}
+			return null;
+		}
+
+		/// <summary>Run from the actual landing spot to the herd's refuge, using the same paths as the herd.</summary>
+		internal Reacted Recover(Group g, int d, Reacted herdRun, double start, DeerKills.Pose landing)
+		{
+			int n = g.Members.Length;
+			var run = new Reacted
+			{
+				R = herdRun.R,
+				Dst = herdRun.Dst,
+				Slot = herdRun.Slot,
+				StartX = new double[n],
+				StartZ = new double[n],
+				Go = new double[n],
+				Arrive = new double[n],
+				PX = new double[n][],
+				PZ = new double[n][],
+				PS = new double[n][],
+			};
+			run.StartX[d] = landing.X;
+			run.StartZ[d] = landing.Z;
+			run.Go[d] = start;
+			Run(g, run, d, new List<(double x, double z)>());
+			double[] distances = run.PS[d];
+			run.Arrive[d] = start + TimeFor(distances[distances.Length - 1]);
+			return run;
+		}
+
+		internal void Fleeing(Group g, Reacted rr, int d, double t, ref Move spare, out DeerState s)
 		{
 			s = default;
 			if (t < rr.Go[d])
@@ -579,14 +643,14 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>Whether group g is galloping off (some deer still on the way) at race time t: no new reaction until they get there.</summary>
-		internal static bool Running(Group g, double t)
+		internal static bool Running(Group g, double t, bool interruptDelay = false)
 		{
 			for (int i = g.Reactions.Count - 1; i >= 0; i--)
 			{
 				Reacted rr = g.Reactions[i];
 				if (rr.R.T0 <= t && rr.R.Kind == ReactKind.Flee)
 				{
-					return t < rr.Done;
+					return t < rr.Done && !(interruptDelay && rr.R.Way != FleeWay.Bolt && t < rr.FirstGo);
 				}
 			}
 			return false;

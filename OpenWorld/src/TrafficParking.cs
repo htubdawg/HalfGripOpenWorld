@@ -481,7 +481,7 @@ namespace HalfGripOpenWorld
 					// Spaces on a fixed pitch along the stretch, so two cars near one another take neighbouring spaces, never half of one.
 					long index = (long)Math.Round((sAt - lo) / KerbSpacing);
 					sAt = lo + index * KerbSpacing;
-					if (sAt > hi)
+					if (sAt > hi || NearBridge(road, sAt))
 					{
 						continue;
 					}
@@ -521,6 +521,21 @@ namespace HalfGripOpenWorld
 
 		/// <summary>No parking within 10 m of a junction (33 units).</summary>
 		private const double JunctionClear = 33.0;
+
+		/// <summary>Keep the full parked car off decks and their abutment approaches, including between road samples.</summary>
+		internal static bool NearBridge(Network.Road road, double s)
+		{
+			Network.Locate(road, s - CarLong * 0.5, out int first, out _);
+			Network.Locate(road, s + CarLong * 0.5, out int last, out _);
+			for (int i = first; i <= last + 1; i++)
+			{
+				if (road.Bridge[i] || (road.Abut != null && road.Abut[i]))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
 
 		/// <summary>A car at the kerb of <paramref name="road"/> at road distance <paramref name="s"/> on side <paramref name="side"/>, facing the way traffic on that side goes (driving on the right).</summary>
 		private static Spot OnKerb(Network.Road road, double s, int side)

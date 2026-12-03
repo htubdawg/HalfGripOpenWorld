@@ -82,3 +82,10 @@ owner has reported on it.
 102. Winter lakes and park ponds.
      - In ForceWinter, approach a lake from beyond the loaded tiles and check its ice colour in the far view. Drive onto the lake and a park pond. Check that the ice supports the car and reduces tyre grip. Cross a lake tile boundary and check for seams in the surface or grip. Repeat after streaming away and returning.
      - In Off, check that lakes and ponds are open water. In a winter Auto room, check that an Auto guest gets the same ice after receiving the host's date. Check that rivers and the bay stay open in winter, including where a river meets a lake.
+
+103. Gameplay follow-ups (0.43.5).
+     - Drive toward a herd across a field, then shoot a deer in a separate encounter. Check that the remaining deer promptly run away from the threat. In a room, try the shot from a guest while an alert is still being shared.
+     - Strike a deer just below 20 mph on level ground. It should go airborne, land, get up and run from where it landed. Check that a hit above the threshold is fatal. In a room running the same build, compare the impact and recovery across clients.
+     - Drive past both ends of a bridge on a road that allows kerb parking. Check that parked cars leave the deck and approaches clear and still use eligible stretches farther away.
+     - Follow a physics tractor trailer through the curve near the east end of the highway in both directions. Check that it slows for the bend and that both units stay upright with the kingpin connected.
+     - Break a park bench and a mailbox. Check from below while each is tumbling and after it comes to rest on its side.

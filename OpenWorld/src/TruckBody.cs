@@ -23,12 +23,12 @@ namespace HalfGripOpenWorld
 	/// has it. The tyre's grip at each: across, what cancels its sideways slip (a share of it each step, never more than the friction allows);
 	/// along, the engine on the drive tandem and the brakes on every wheel (tractor and trailer together, as air brakes do); the two together
 	/// never past the friction circle, so a wheel that asks too much slides. Nothing is scripted: a jackknife is the drive tandem sliding
-	/// under braking or a hit, the trailer pushing on the pin; a rollover is the grip at the ground against a centre of mass 2 m up over
-	/// wheels 1.8 m apart (a loaded van tips at about 0.45 g, a car slides first).</para>
+	/// under braking or a hit, the trailer pushing on the pin; a rollover is the grip at the ground against a centre of mass above
+	/// wheels 1.8 m apart (a loaded van can tip before its tyres slide).</para>
 	///
 	/// <para>Driven as a physics car is (<see cref="TrafficBody"/>): its micro agent decides; it steers by pure pursuit along the way ahead,
 	/// from the drive tandem on the tractor's wheelbase, and works its pedals from the driver's acceleration, slowing to take a bend at no
-	/// more than <see cref="BendG"/> across. Its reading for the micro is the point a car's half length behind its nose (what the simulation
+	/// more than <see cref="TruckRig.BendG"/> across. Its reading for the micro is the point a car's half length behind its nose (what the simulation
 	/// poses a truck by). Damage from every hit's impulse (<see cref="Hit"/>); its health gone, a wreck: flames and smoke copied from the
 	/// enemy car's, exploding after a while.</para>
 	/// </summary>
@@ -40,8 +40,6 @@ namespace HalfGripOpenWorld
 		internal const float BreakG = 6f;
 		/// <summary>The kingpin put back on the fifth wheel past this (units).</summary>
 		internal const float Stretch = 0.5f;
-		/// <summary>The most across a truck takes a bend at (g): well short of tipping.</summary>
-		internal const double BendG = 0.2;
 		/// <summary>Real masses (kg): a day cab with its fuel, a 53-foot van loaded (the rig near the US limit of 80,000 lb).</summary>
 		internal const float TractorKg = 8000f, TrailerKg = 27000f;
 		/// <summary>The tyres' friction (dry road).</summary>
@@ -100,7 +98,7 @@ namespace HalfGripOpenWorld
 		private float coastLeft;
 
 		/// <summary>Its way ahead (world x, z) and how many points; the driver's acceleration (units a second²).</summary>
-		internal readonly double[] WayX = new double[16], WayZ = new double[16];
+		internal readonly double[] WayX = new double[40], WayZ = new double[40];
 		internal int Ways;
 		internal float Want;
 
@@ -171,9 +169,9 @@ namespace HalfGripOpenWorld
 			float g = G;
 			Tractor.mass = TractorKg * kgToMass;
 			Trailer.mass = TrailerKg * kgToMass;
-			// The tractor's weight low and forward of the tandem (the engine over the steer axle); the loaded van's 2 m up, about mid-length.
-			Tractor.centerOfMass = new Vector3(0f, 1.0f, 1.6f) * s;
-			Trailer.centerOfMass = new Vector3(0f, 2.0f, -7.0f) * s;
+			// The tractor's weight low and forward of the tandem (the engine over the steer axle); the loaded van's cargo low across the floor.
+			Tractor.centerOfMass = new Vector3(0f, 0.9f, 1.6f) * s;
+			Trailer.centerOfMass = new Vector3(0f, 1.65f, -7.0f) * s;
 			Tractor.inertiaTensor = Box(Tractor.mass, 2.5f * s, 2.4f * s, 7.1f * s);
 			Trailer.inertiaTensor = Box(Trailer.mass, 2.6f * s, 3.2f * s, 16.2f * s);
 			Tractor.inertiaTensorRotation = Quaternion.identity;
@@ -507,9 +505,10 @@ namespace HalfGripOpenWorld
 				Vector3 gap = a - b;
 				if (gap.sqrMagnitude > Stretch * Stretch)
 				{
+					// Match the pins' velocities at their original positions, before translating the trailer.
+					Vector3 correction = Tractor.GetPointVelocity(a) - Trailer.GetPointVelocity(b);
 					Trailer.position += gap;
-					// Its velocity at the pin the tractor's there, its turning kept.
-					Trailer.linearVelocity += Tractor.GetPointVelocity(a) - Trailer.GetPointVelocity(b);
+					Trailer.linearVelocity += correction;
 				}
 			}
 			// The gravity the scene leaves short of real (see G).
@@ -663,7 +662,7 @@ namespace HalfGripOpenWorld
 		}
 
 		/// <summary>
-		/// The engine and brakes for the driver's acceleration, less what the hill gives, and no faster into a bend ahead than <see cref="BendG"/>
+		/// The engine and brakes for the driver's acceleration, less what the hill gives, and no faster into a bend ahead than <see cref="TruckRig.BendG"/>
 		/// across (a truck takes a bend slower than the cars the micro's drivers are; it reads back slower, and the cars behind follow it).
 		/// </summary>
 		private void Pedals(float v, out float drive, out float brake, out bool hold)
@@ -671,30 +670,11 @@ namespace HalfGripOpenWorld
 			drive = brake = 0f;
 			hold = false;
 			float a = Want;
-			// The bend ahead: the tightest turn along the way within braking reach.
-			double vMax = double.MaxValue, g = G;
-			for (int k = 1; k + 1 < Ways; k++)
+			double limit = TruckRig.BendLimit(WayX, WayZ, Ways, G);
+			if (limit < double.MaxValue)
 			{
-				double ax = WayX[k] - WayX[k - 1], az = WayZ[k] - WayZ[k - 1], bx = WayX[k + 1] - WayX[k], bz = WayZ[k + 1] - WayZ[k];
-				double la = Math.Sqrt(ax * ax + az * az), lb = Math.Sqrt(bx * bx + bz * bz);
-				if (la < 1e-3 || lb < 1e-3)
-				{
-					continue;
-				}
-				double turn = Math.Abs(Math.Atan2(ax * bz - az * bx, ax * bx + az * bz));
-				double curv = turn / ((la + lb) * 0.5);
-				if (curv < 1e-5)
-				{
-					continue;
-				}
-				double vb = Math.Sqrt(BendG * g / curv);
-				// Reached at a comfortable braking from here.
-				double dist = 6.0 * k;
-				vMax = Math.Min(vMax, Math.Sqrt(vb * vb + 2.0 * Driver.Brake * 0.5 * dist));
-			}
-			if (v > vMax)
-			{
-				a = Mathf.Min(a, -(float)((v * v - vMax * vMax) / (2.0 * 12.0)));
+				// Ease off before reaching the envelope so we don't accelerate into the bend between steps.
+				a = Mathf.Min(a, (float)((limit - v) / 0.5));
 			}
 			if (a <= 0.05f && v < 0.6f)
 			{
@@ -710,7 +690,7 @@ namespace HalfGripOpenWorld
 			}
 			else
 			{
-				brake = Mathf.Min(BrakeG, -need / (float)g);
+				brake = Mathf.Min(BrakeG, -need / G);
 			}
 		}
 

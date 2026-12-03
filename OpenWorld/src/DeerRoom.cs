@@ -22,6 +22,8 @@ namespace HalfGripOpenWorld
 		Across,
 		/// <summary>Frozen, staring, for a few seconds, then away.</summary>
 		Freeze,
+		/// <summary>Promptly flee an immediate threat to the safest nearby spot.</summary>
+		Bolt,
 	}
 
 	/// <summary>One reaction of one group: what, which way, from when (race time), and where from (the car, the shot, the kill).</summary>
@@ -61,7 +63,7 @@ namespace HalfGripOpenWorld
 		internal const byte Tag = 0xD3;
 
 		/// <summary>The messages' layout. Raise it with any change to what they carry.</summary>
-		internal const byte Version = 2;
+		internal const byte Version = 3;
 
 		private enum Msg : byte
 		{
@@ -134,26 +136,27 @@ namespace HalfGripOpenWorld
 			return mine.ContainsKey(g);
 		}
 
-		/// <summary>Every deer killed as this machine shows it (the host's, and this machine's own waiting).</summary>
+		/// <summary>Latest impact for each deer as shown on this machine, including pending claims.</summary>
 		internal IEnumerable<DeerKills.Kill> Kills()
 		{
-			foreach (DeerKills.Kill k in kills.Values)
+			foreach (KeyValuePair<int, DeerKills.Kill> kv in kills)
 			{
-				yield return k;
-			}
-			foreach (KeyValuePair<int, DeerKills.Kill> kv in myKills)
-			{
-				if (!kills.ContainsKey(kv.Key))
+				if (!myKills.ContainsKey(kv.Key))
 				{
 					yield return kv.Value;
 				}
+			}
+			foreach (DeerKills.Kill k in myKills.Values)
+			{
+				yield return k;
 			}
 		}
 
 		internal bool IsDead(int group, int member)
 		{
 			int key = DeerKills.Key(group, member);
-			return kills.ContainsKey(key) || myKills.ContainsKey(key);
+			return (kills.TryGetValue(key, out DeerKills.Kill settledHit) && settledHit.Fatal)
+				|| (myKills.TryGetValue(key, out DeerKills.Kill ownHit) && ownHit.Fatal);
 		}
 
 		/// <summary>The settled reactions and kills, in one string, for the sim to compare machines.</summary>
@@ -210,17 +213,20 @@ namespace HalfGripOpenWorld
 			return true;
 		}
 
-		/// <summary>This machine's kill of a deer, shown at once and claimed of the host. False if the deer is already dead here.</summary>
+		/// <summary>Shows the impact at once and asks the host to settle it.</summary>
 		internal bool Claim(DeerKills.Kill k)
 		{
 			k.Seed = Seed;
-			if (IsDead(k.Group, k.Member))
+			int key = DeerKills.Key(k.Group, k.Member);
+			if (myKills.ContainsKey(key) || !CanApply(k, key))
 			{
 				return false;
 			}
-			// As it will be read on the other machines (sent at float precision), so every machine's body starts the same.
-			DeerKills.Decode(DeerKills.Encode(k), out k);
-			int key = DeerKills.Key(k.Group, k.Member);
+			// Use the transmitted precision on every machine, including the sender.
+			if (!DeerKills.Decode(DeerKills.Encode(k), out k))
+			{
+				return false;
+			}
 			if (link.IsHost)
 			{
 				kills[key] = k;
@@ -233,6 +239,13 @@ namespace HalfGripOpenWorld
 			}
 			KillChanged?.Invoke(k);
 			return true;
+		}
+
+		private bool CanApply(DeerKills.Kill k, int key)
+		{
+			// Prefer a fatal impact to a knockdown. Coalesce competing reports of the same low-speed hit.
+			return !kills.TryGetValue(key, out DeerKills.Kill previous)
+				|| (!previous.Fatal && (k.Fatal || k.T >= previous.T + 2.0));
 		}
 
 		/// <summary>Asks the host for every reaction and kill so far (a machine that is not the host, once its deer are ready).</summary>
@@ -328,15 +341,29 @@ namespace HalfGripOpenWorld
 						int key = DeerKills.Key(k.Group, k.Member);
 						if (type == Msg.KillClaim)
 						{
-							if (link.IsHost && !kills.ContainsKey(key))
+							if (!link.IsHost)
+							{
+								return;
+							}
+							if (CanApply(k, key))
 							{
 								kills[key] = k;
 								link.ToAll(WriteKill(Msg.Kill, k));
 								KillChanged?.Invoke(k);
 							}
+							else
+							{
+								link.ToOne(from, WriteKill(Msg.Kill, kills[key]));
+							}
 							return;
 						}
-						if (link.IsHost || kills.ContainsKey(key))
+						if (link.IsHost)
+						{
+							return;
+						}
+						// Ignore duplicates and snapshots that arrive after a newer impact.
+						bool known = kills.TryGetValue(key, out DeerKills.Kill previous) && SameKill(previous, k);
+						if (known || !CanApply(k, key))
 						{
 							return;
 						}
@@ -409,7 +436,7 @@ namespace HalfGripOpenWorld
 					r.Group = b.ReadInt16();
 					r.Seq = b.ReadInt16();
 					byte kind = b.ReadByte(), way = b.ReadByte();
-					if (kind > (byte)ReactKind.Flee || way > (byte)FleeWay.Freeze)
+					if (kind > (byte)ReactKind.Flee || way > (byte)FleeWay.Bolt)
 					{
 						return false;
 					}

@@ -4,19 +4,14 @@ The one handoff: **overwrite it** at the end of each session with where things s
 session notes; git keeps them (`git log -p docs/HANDOFF.md`). Standing decisions go in `docs/PLAN.md`, open in-game tests in
 `docs/TESTING.md`, finished research in `docs/research/`.
 
-## Open gameplay issues on `gpt-christmas-branch`
+## Gameplay fixes on `gpt-christmas-branch`
 
-1. **Deer sometimes fail to flee.** Reproduce with a car driving at a herd off-road and by shooting a herd member. In both cases,
-   check why the remaining deer can appear stuck and confirm they run away from the threat.
-2. **Deer should survive vehicle impacts below 20 mph.** A low-speed hit can still bounce a deer into the air. After it lands,
-   it should get back up and resume fleeing. Verify survival and recovery after a hit just below 20 mph.
-3. **Keep roadside parking clear of bridges.** Exclude parking on bridge decks and along their approaches. Check both ends of
-   a bridge and confirm roadside parking still works on eligible stretches farther away.
-4. **Tractor trailers nearly tip on the curve near the east end of the highway.** Reproduce the near-tip with a physics truck.
-   Check the tractor and trailer's physical balance and their joint, and consider limiting truck speed through curves if needed.
-   Verify the rig stays upright on that curve in both directions.
-5. **Broken park benches and mailboxes have see-through undersides.** Break both props and inspect them after they tumble into view
-   as physics objects. Add the missing underside faces and verify both props look solid from below.
+0.43.5 makes off-road threats and gunfire trigger a prompt flight. The herd uses the refuge farthest from the threat on its side of the road.
+Deer hit below 20 mph get up from where they landed and run to the herd. Knockdowns and deaths share the room's impact messages, so room
+participants need the same build. Kerb parking clears bridge decks and abutments. Physics trucks have lower centres of mass, a longer curve
+speed preview and a corrected kingpin velocity adjustment. Breakable benches and mailboxes have underside faces.
+
+Live gameplay verification is in [checklist item 103](TESTING.md), including the east highway curve in both directions.
 
 ## Next Christmas work on `gpt-christmas-branch`
 

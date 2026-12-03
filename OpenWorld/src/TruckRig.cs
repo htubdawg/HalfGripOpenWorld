@@ -7,11 +7,39 @@ namespace HalfGripOpenWorld
 	/// tractor's drive tandem trails that point at <see cref="Lead"/>, the kingpin rides <see cref="King"/> ahead of the tandem, the
 	/// trailer's tandem trails the kingpin at <see cref="TrailerBase"/>. Each axle is drawn after the point ahead of it along the line between
 	/// them (a tractrix, which is how an unsteered axle moves: only along its own way), so the trailer cuts inside a bend and swings round
-	/// behind a swerve. <see cref="TrafficCars"/> draws by it and <c>tools/trafficsim</c> checks it keeps the trailer in its lane. Drawing
-	/// only (each machine its own). No Unity types.
+	/// behind a swerve. <see cref="TrafficCars"/> uses these poses to draw each rig. The physics driver uses the curve limit
+	/// checked by <c>tools/trafficsim</c>.
 	/// </summary>
 	internal struct TruckRig
 	{
+		/// <summary>The most across a truck takes a bend at (g): well short of tipping.</summary>
+		internal const double BendG = 0.16;
+		/// <summary>Current speed that permits comfortable braking for every sampled bend ahead.</summary>
+		internal static double BendLimit(double[] xs, double[] zs, int count, double gravity)
+		{
+			double limitSquared = double.MaxValue, distance = 0.0;
+			for (int k = 1; k + 1 < count; k++)
+			{
+				double ax = xs[k] - xs[k - 1], az = zs[k] - zs[k - 1];
+				double bx = xs[k + 1] - xs[k], bz = zs[k + 1] - zs[k];
+				double la = Math.Sqrt(ax * ax + az * az), lb = Math.Sqrt(bx * bx + bz * bz);
+				// The preceding sample interval also spans part of this bend.
+				double lead = distance;
+				distance += la;
+				if (la < 1e-3 || lb < 1e-3)
+				{
+					continue;
+				}
+				double turn = Math.Abs(Math.Atan2(ax * bz - az * bx, ax * bx + az * bz));
+				double curvature = turn / ((la + lb) * 0.5);
+				if (curvature > 1e-5)
+				{
+					limitSquared = Math.Min(limitSquared, BendG * gravity / curvature + Driver.Brake * lead);
+				}
+			}
+			return limitSquared == double.MaxValue ? double.MaxValue : Math.Sqrt(limitSquared);
+		}
+
 		/// <summary>The pose point ahead of the drive tandem: the nose is 5.66 m ahead of it, the pose point a car's half length behind the nose.</summary>
 		internal static readonly double Lead = TruckModel.TractorEnds[1] * 3.3 - Lanes.Axle;
 		/// <summary>The kingpin ahead of the drive tandem.</summary>

@@ -68,10 +68,10 @@ generated from a fixed seed (the same for every player) the way real country com
   bucks with eight-point antlers, now and then a bigger herd, and rarely a fawn. Most are out at dawn and dusk.
 - They graze, walk between their spots in single file and now and then cross the road one at a time (over the highway at a trot,
   bounding the guard rail and K-rail). A car coming makes them look up, then bolt: away into cover, frozen in the headlights first
-  (more at night), or about half the time darting over the road in front of it.
+  (more at night), or about half the time darting over the road in front of it. Gunfire and a car approaching across a field make the herd run promptly.
 - Hitting one damages the car like a crash, more the faster (about 13 at 55 on the speedometer, where a wall does 24; never more
-  than about 22), and throws the deer down the road; a deer can be shot. The traffic brakes, stops and swerves for deer, and now and
-  then hits one.
+  than about 22), and throws the deer down the road. Deer struck below 20 mph get up and flee, and deer can be shot. The traffic
+  brakes, stops and swerves for deer, and now and then hits one.
 - They are somewhere else every race, and in a room everyone has the same deer doing the same thing, the dead lying in the same
   place, also for a player who joins later.
 
