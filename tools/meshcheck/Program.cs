@@ -875,15 +875,37 @@ internal static class Program
 			AddHome(place.X + DetMath.Cos(angle) * Plots.FarmhouseOffset, place.Z + DetMath.Sin(angle) * Plots.FarmhouseOffset, place.X, place.Z);
 		}
 
-		int houses = 0, blocked = 0;
+		int houses = 0, blocked = 0, frontYards = 0, shallowFrontYards = 0, backGardens = 0;
 		var sites = new List<Snowmen.Site>();
 		var boxes = new List<(double x, double z, double dx, double dz, double w, double d)>();
 		foreach (var entry in homes)
 		{
 			Buildings.Data tile = Buildings.Build(entry.Key.tx, entry.Key.tz, size, snowmen: true);
-			houses += tile.Boxes.Count(box => entry.Value.Contains((box.x, box.z)));
+			var homeBoxes = tile.Boxes.Where(box => entry.Value.Contains((box.x, box.z))).ToArray();
+			houses += homeBoxes.Length;
 			boxes.AddRange(tile.Boxes);
-			if (tile.Snowmen != null) sites.AddRange(tile.Snowmen);
+			if (tile.Snowmen == null) continue;
+			sites.AddRange(tile.Snowmen);
+			foreach (Snowmen.Site site in tile.Snowmen)
+			{
+				var home = homeBoxes.FirstOrDefault(box =>
+				{
+					double x = site.X - box.x, z = site.Z - box.z;
+					double u = x * box.dx + z * box.dz, v = z * box.dx - x * box.dz;
+					return Math.Abs(Math.Abs(u) - box.w * 0.28) < 0.01 &&
+						Math.Abs(v) - box.d * 0.5 is >= 2.9 and <= 4.6;
+				});
+				double yaw = site.Yaw * Math.PI / 180;
+				double across = (site.Z - home.z) * home.dx - (site.X - home.x) * home.dz;
+				double facing = Math.Cos(yaw) * home.dx - Math.Sin(yaw) * home.dz;
+				if (facing * Math.Sign(across) < 0.99) return false;
+				if (across < 0)
+				{
+					frontYards++;
+					if (-across - home.d * 0.5 < 4) shallowFrontYards++;
+				}
+				else backGardens++;
+			}
 		}
 		foreach (Snowmen.Site site in sites)
 		{
@@ -897,7 +919,8 @@ internal static class Program
 			})) blocked++;
 		}
 		Console.WriteLine($"snow: {sites.Count} snowmen at {houses} homes ({(double)sites.Count / houses:P1}), {blocked} overlapping a building");
-		return blocked == 0 && houses > 0 && sites.Count >= houses * 0.16 && sites.Count <= houses * 0.24;
+		Console.WriteLine($"snow: {frontYards} facing the road in front yards ({shallowFrontYards} on shallow lawns), {backGardens} facing away in back gardens");
+		return blocked == 0 && shallowFrontYards > 0 && backGardens > 0 && sites.Count >= houses * 0.16 && sites.Count <= houses * 0.24;
 	}
 
 	private static bool ChristmasChecks()

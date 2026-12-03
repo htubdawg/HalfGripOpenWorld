@@ -76,11 +76,13 @@ namespace HalfGripOpenWorld
 		internal static Site? AtHome(ulong hash, double cx, double cz, double dx, double dz, double width, double depth, Buildings.Data buildings)
 		{
 			double side = Plots.Unit(hash, 22) < 0.5 ? -1 : 1;
-			// Try each side of the front door first. Terraces built against the sidewalk can use their back gardens.
-			for (int k = 0; k < 4; k++)
+			// Try both front-yard spots, then a closer pair for shallow lawns, before using the back garden.
+			for (int k = 0; k < 6; k++)
 			{
 				double u = width * 0.28 * (k % 2 == 0 ? side : -side);
-				double v = (depth * 0.5 + 4.5) * (k < 2 ? -1 : 1);
+				double outward = k < 4 ? -1 : 1;
+				double gap = k / 2 == 1 ? 3.0 : 4.5;
+				double v = (depth * 0.5 + gap) * outward;
 				double x = cx + dx * u - dz * v, z = cz + dz * u + dx * v;
 				if (!WorldGen.Inside(x, z) || !Network.Claims(x, z, -1, 0, Network.Verge + Radius) ||
 					Town.Taken(x, z, Radius) || Parks.At(x, z) || Signs.Near(x, z, Radius) ||
@@ -89,7 +91,9 @@ namespace HalfGripOpenWorld
 					!ChristmasMesh.LevelLawn(x, z, Radius)) continue;
 				double y = terrain.At(x, z), water = Rivers.DrawnWater(x, z);
 				if (!double.IsNaN(water) && y - Network.Lift <= water + 0.5) continue;
-				return new Site(x, (float)y, z, Mathf.Atan2((float)dz, (float)-dx) * Mathf.Rad2Deg);
+				// The mesh's face points along local +Z. Turn it toward the road in front or away from the rear wall.
+				float yaw = Mathf.Atan2((float)(-dz * outward), (float)(dx * outward)) * Mathf.Rad2Deg;
+				return new Site(x, (float)y, z, yaw);
 			}
 			return null;
 		}
