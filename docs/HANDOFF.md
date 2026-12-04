@@ -75,6 +75,12 @@ while its own earlier claim waits in `myKills` for the host's answer (`DeerRoom.
 at a deer within one round trip of knocking it down does nothing. To fix it, let a fatal claim replace a pending knockdown in
 `myKills` (as `CanApply` already does for settled kills) and send it to the host as well; add a `tools/deersim` case for it.
 
+Snowmen to fix (same audit, the owner: fix it): a break is local to the machine and only the local player's car can make one
+(`Snowman.OnCollisionEnter` in `Snowmen.cs` tests `hit.rigidbody != player`). A snowman one player broke still stands on everyone
+else's screen, and traffic cars bounce off it. Do as the mailboxes and benches do in `Streamer.cs`: keep a tile's snowmen by index
+(as `breakableProps`), break on any body `CanBreakProp` accepts, send the break to the room with its own tag (as `PropBreakRoom`,
+0xC3), and apply a received break only to a tile that is loaded (`ReceivePropBreak`). The respawn after the player leaves and returns stays local.
+
 ## Christmas plan items on `gpt-christmas-branch`
 
 0.43.0 completes the four remaining implementation items in [the Christmas plan](CHRISTMAS.md). The fixed map has 16 village firs on suitable church greens. 0.43.4 uses the game's existing snow-dusted needle art. All four Forest pines select the same green tile in the 648×670 `uv map foliage` atlas. The snow-dusted tile has the same alpha byte for byte. The race makes one alternate atlas with a pair of GPU texture copies and uses it on the four foliage meshes with the game's white winter tint. The trunks keep their summer materials. See the private HalfGripRefs assets at `89ada8a` for the source.
