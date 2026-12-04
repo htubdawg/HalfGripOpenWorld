@@ -70,6 +70,11 @@ and age weights are recalculated each time. Grip and `WeatherView` still use the
 
 The same-scene winter driving comparison against `8b30468` and the 144 FPS target are still open.
 
+Known gap from the code audit (2026-12-04), left as is for now: on a guest, `DeerRoom.Claim(Kill)` refuses any new claim on a deer
+while its own earlier claim waits in `myKills` for the host's answer (`DeerRoom.cs`, the `myKills.ContainsKey(key)` test). A shot
+at a deer within one round trip of knocking it down does nothing. To fix it, let a fatal claim replace a pending knockdown in
+`myKills` (as `CanApply` already does for settled kills) and send it to the host as well; add a `tools/deersim` case for it.
+
 ## Christmas plan items on `gpt-christmas-branch`
 
 0.43.0 completes the four remaining implementation items in [the Christmas plan](CHRISTMAS.md). The fixed map has 16 village firs on suitable church greens. 0.43.4 uses the game's existing snow-dusted needle art. All four Forest pines select the same green tile in the 648×670 `uv map foliage` atlas. The snow-dusted tile has the same alpha byte for byte. The race makes one alternate atlas with a pair of GPU texture copies and uses it on the four foliage meshes with the game's white winter tint. The trunks keep their summer materials. See the private HalfGripRefs assets at `89ada8a` for the source.
